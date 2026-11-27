@@ -1,0 +1,226 @@
+{
+  "providers": [
+    {
+      "type": "space",
+      "advances": {
+        "": -1,
+        "": -512,
+        "": -256,
+        "": -128,
+        "": -64,
+        "": -32,
+        "": -16,
+        "": -8,
+        "": -4,
+        "": -2,
+        "": 1,
+        "": 2,
+        "": 4,
+        "": 8,
+        "": 16,
+        "": 32,
+        "": 64,
+        "": 128,
+        "": 256,
+        "": 512,
+        "": -0.5,
+        "": 0.5,
+        "": -0.25,
+        "": 0.25
+      }
+    },
+    {
+      "type": "bitmap",
+      "file": "gamecraft:board2d/chess_bg.png",
+      "ascent": 7,
+      "height": 9,
+      "chars": [
+        "",
+        ""
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "gamecraft:board2d/chess_pieces.png",
+      "ascent": 7,
+      "height": 9,
+      "chars": [
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "gamecraft:board2d/checkers.png",
+      "ascent": 7,
+      "height": 9,
+      "chars": [
+        "",
+        ""
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "gamecraft:board2d/sudoku.png",
+      "ascent": 7,
+      "height": 9,
+      "chars": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "gamecraft:board2d/monopoly.png",
+      "ascent": 7,
+      "height": 9,
+      "chars": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "gamecraft:board2d/ludo.png",
+      "ascent": 7,
+      "height": 9,
+      "chars": [
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "gamecraft:board2d/chinese.png",
+      "ascent": 7,
+      "height": 9,
+      "chars": [
+        "",
+        ""
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "gamecraft:board2d/uno_0.png",
+      "ascent": 7,
+      "height": 9,
+      "chars": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "gamecraft:board2d/uno_1.png",
+      "ascent": 7,
+      "height": 9,
+      "chars": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "gamecraft:board2d/uno_2.png",
+      "ascent": 7,
+      "height": 9,
+      "chars": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "gamecraft:board2d/uno_3.png",
+      "ascent": 7,
+      "height": 9,
+      "chars": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "gamecraft:board2d/solitaire_0.png",
+      "ascent": 7,
+      "height": 9,
+      "chars": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "gamecraft:board2d/solitaire_1.png",
+      "ascent": 7,
+      "height": 9,
+      "chars": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "gamecraft:board2d/solitaire_2.png",
+      "ascent": 7,
+      "height": 9,
+      "chars": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "gamecraft:board2d/solitaire_3.png",
+      "ascent": 7,
+      "height": 9,
+      "chars": [
+        "",
+        "",
+        "",
+        "\u0000\u0000"
+      ]
+    }
+  ]
+}

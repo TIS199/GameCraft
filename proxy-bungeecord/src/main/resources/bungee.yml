@@ -1,0 +1,5 @@
+name: GameCraftBungee
+main: io.github.tis199.gamecraft.bungee.GameCraftBungeePlugin
+version: '${version}'
+author: TIS199
+description: BungeeCord cross-server room and network status companion for GameCraft

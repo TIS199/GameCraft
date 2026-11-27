@@ -33,6 +33,7 @@ docs/docs.zip
 *.swp
 *.swo
 *~
+.~lock.*#
 
 # Local server / runtime / test data
 run/

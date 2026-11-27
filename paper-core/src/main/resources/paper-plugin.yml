@@ -1,0 +1,91 @@
+name: GameCraft
+version: '${version}'
+main: io.github.tis199.gamecraft.paper.GameCraftPlugin
+loader: io.github.tis199.gamecraft.paper.GameCraftPluginLoader
+api-version: '1.21.11'
+folia-supported: true
+description: Core lobby platform for GameCraft modules (2D Rhea Dialogs, 3D Mods, Flags, Match Chat, Leaderboards & Modern Plugin Hooks).
+website: https://github.com/TIS199/GameCraft
+authors:
+  - TIS199
+dependencies:
+  server:
+    PlaceholderAPI:
+      load: BEFORE
+      required: false
+      join-classpath: true
+    LuckPerms:
+      load: BEFORE
+      required: false
+      join-classpath: false
+    ViaVersion:
+      load: BEFORE
+      required: false
+      join-classpath: true
+    ViaBackwards:
+      load: BEFORE
+      required: false
+      join-classpath: false
+    ViaRewind:
+      load: BEFORE
+      required: false
+      join-classpath: false
+    Multiverse-Core:
+      load: BEFORE
+      required: false
+      join-classpath: false
+    DiscordSRV:
+      load: BEFORE
+      required: false
+      join-classpath: false
+    WorldGuard:
+      load: BEFORE
+      required: false
+      join-classpath: false
+    floodgate:
+      load: BEFORE
+      required: false
+      join-classpath: true
+    Geyser-Spigot:
+      load: BEFORE
+      required: false
+      join-classpath: true
+    VentureChat:
+      load: BEFORE
+      required: false
+      join-classpath: false
+    BetterChat:
+      load: BEFORE
+      required: false
+      join-classpath: false
+permissions:
+  gamecraft.use:
+    description: Use GameCraft lobby menus, flags, stats, and start games.
+    default: true
+  gamecraft.play.*:
+    description: Play any installed GameCraft game module.
+    default: true
+  gamecraft.mode.switch:
+    description: Switch between 2D Dialog and 3D Mod gameplay modes.
+    default: true
+  gamecraft.flag.change:
+    description: Change your GameCraft country flag via /gc flag.
+    default: true
+  gamecraft.chat.toggle:
+    description: Toggle between private Match Chat and Global Chat.
+    default: true
+  gamecraft.leaderboard:
+    description: View GameCraft leaderboards and player statistics.
+    default: true
+  gamecraft.bypass.world:
+    description: Bypass world allowlist/blacklist restrictions when starting matches.
+    default: op
+  gamecraft.bypass.cooldown:
+    description: Bypass match start cooldowns.
+    default: op
+  gamecraft.bypass.commands:
+    description: Use restricted commands during an active match.
+    default: op
+  gamecraft.admin:
+    description: Administer the GameCraft core, furniture, updates, worlds, and modules.
+    default: op

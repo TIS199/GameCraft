@@ -1,0 +1,28 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="LGPL-3.0-only"
+
+[[mods]]
+modId="gamecraft"
+version="0.1.0-26.3"
+displayName="GameCraft"
+authors="TIS199"
+displayURL="https://github.com/TIS199/GameCraft"
+description='''
+Universal NeoForge server & client mod for GameCraft (Minecraft 26.3).
+Includes full server hosting (external game modules in config/gamecraft/modules/, 2D Rhea Dialogs, country flags, leaderboards, and match chat) plus 3D tabletop, furniture, UNO hand screen, and toast rendering on clients.
+'''
+
+[[dependencies.gamecraft]]
+    modId="neoforge"
+    type="required"
+    versionRange="[26.3,)"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.gamecraft]]
+    modId="minecraft"
+    type="required"
+    versionRange="[26.3,26.4)"
+    ordering="NONE"
+    side="BOTH"

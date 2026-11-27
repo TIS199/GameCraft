@@ -1,0 +1,29 @@
+plugins {
+    id("net.neoforged.moddev")
+}
+
+base {
+    archivesName.set("gamecraft-neoforge-26.2")
+}
+
+version = "0.1.0+26.2"
+
+neoForge {
+    enable {
+        version = "26.2.0.95"
+        isDisableRecompilation = true
+    }
+}
+
+tasks.withType<JavaCompile>().configureEach {
+    options.release.set(25)
+}
+
+dependencies {
+    implementation(project(":gamecraft-api"))
+    implementation(project(":mod-common"))
+    implementation("org.yaml:snakeyaml:2.3")
+    jarJar(project(":gamecraft-api"))
+    jarJar(project(":mod-common"))
+    jarJar("org.yaml:snakeyaml:2.3")
+}

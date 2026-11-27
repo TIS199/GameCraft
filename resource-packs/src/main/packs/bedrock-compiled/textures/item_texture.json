@@ -1,0 +1,606 @@
+{
+  "resource_pack_name": "gamecraft",
+  "texture_name": "atlas.items",
+  "texture_data": {
+    "gamecraft_chess_white_pawn": {
+      "textures": "textures/items/gamecraft_chess_white_pawn"
+    },
+    "gamecraft_chess_white_knight": {
+      "textures": "textures/items/gamecraft_chess_white_knight"
+    },
+    "gamecraft_chess_white_bishop": {
+      "textures": "textures/items/gamecraft_chess_white_bishop"
+    },
+    "gamecraft_chess_white_rook": {
+      "textures": "textures/items/gamecraft_chess_white_rook"
+    },
+    "gamecraft_chess_white_queen": {
+      "textures": "textures/items/gamecraft_chess_white_queen"
+    },
+    "gamecraft_chess_white_king": {
+      "textures": "textures/items/gamecraft_chess_white_king"
+    },
+    "gamecraft_chess_black_pawn": {
+      "textures": "textures/items/gamecraft_chess_black_pawn"
+    },
+    "gamecraft_chess_black_knight": {
+      "textures": "textures/items/gamecraft_chess_black_knight"
+    },
+    "gamecraft_chess_black_bishop": {
+      "textures": "textures/items/gamecraft_chess_black_bishop"
+    },
+    "gamecraft_chess_black_rook": {
+      "textures": "textures/items/gamecraft_chess_black_rook"
+    },
+    "gamecraft_chess_black_queen": {
+      "textures": "textures/items/gamecraft_chess_black_queen"
+    },
+    "gamecraft_chess_black_king": {
+      "textures": "textures/items/gamecraft_chess_black_king"
+    },
+    "gamecraft_checkers_red_man": {
+      "textures": "textures/items/gamecraft_checkers_red_man"
+    },
+    "gamecraft_checkers_red_king": {
+      "textures": "textures/items/gamecraft_checkers_red_king"
+    },
+    "gamecraft_checkers_black_man": {
+      "textures": "textures/items/gamecraft_checkers_black_man"
+    },
+    "gamecraft_checkers_black_king": {
+      "textures": "textures/items/gamecraft_checkers_black_king"
+    },
+    "gamecraft_ludo_red": {
+      "textures": "textures/items/gamecraft_ludo_red"
+    },
+    "gamecraft_ludo_yellow": {
+      "textures": "textures/items/gamecraft_ludo_yellow"
+    },
+    "gamecraft_ludo_blue": {
+      "textures": "textures/items/gamecraft_ludo_blue"
+    },
+    "gamecraft_ludo_green": {
+      "textures": "textures/items/gamecraft_ludo_green"
+    },
+    "gamecraft_chinese_red": {
+      "textures": "textures/items/gamecraft_chinese_red"
+    },
+    "gamecraft_chinese_yellow": {
+      "textures": "textures/items/gamecraft_chinese_yellow"
+    },
+    "gamecraft_chinese_blue": {
+      "textures": "textures/items/gamecraft_chinese_blue"
+    },
+    "gamecraft_chinese_green": {
+      "textures": "textures/items/gamecraft_chinese_green"
+    },
+    "gamecraft_chinese_purple": {
+      "textures": "textures/items/gamecraft_chinese_purple"
+    },
+    "gamecraft_chinese_orange": {
+      "textures": "textures/items/gamecraft_chinese_orange"
+    },
+    "gamecraft_monopoly_house": {
+      "textures": "textures/items/gamecraft_monopoly_house"
+    },
+    "gamecraft_monopoly_hotel": {
+      "textures": "textures/items/gamecraft_monopoly_hotel"
+    },
+    "gamecraft_monopoly_token_red": {
+      "textures": "textures/items/gamecraft_monopoly_token_red"
+    },
+    "gamecraft_monopoly_token_yellow": {
+      "textures": "textures/items/gamecraft_monopoly_token_yellow"
+    },
+    "gamecraft_monopoly_token_blue": {
+      "textures": "textures/items/gamecraft_monopoly_token_blue"
+    },
+    "gamecraft_monopoly_token_green": {
+      "textures": "textures/items/gamecraft_monopoly_token_green"
+    },
+    "gamecraft_monopoly_token_purple": {
+      "textures": "textures/items/gamecraft_monopoly_token_purple"
+    },
+    "gamecraft_monopoly_token_white": {
+      "textures": "textures/items/gamecraft_monopoly_token_white"
+    },
+    "gamecraft_uno_draw_pile": {
+      "textures": "textures/items/gamecraft_uno_draw_pile"
+    },
+    "gamecraft_uno_card_0": {
+      "textures": "textures/items/gamecraft_uno_card_0"
+    },
+    "gamecraft_uno_card_1": {
+      "textures": "textures/items/gamecraft_uno_card_1"
+    },
+    "gamecraft_uno_card_2": {
+      "textures": "textures/items/gamecraft_uno_card_2"
+    },
+    "gamecraft_uno_card_3": {
+      "textures": "textures/items/gamecraft_uno_card_3"
+    },
+    "gamecraft_uno_card_4": {
+      "textures": "textures/items/gamecraft_uno_card_4"
+    },
+    "gamecraft_uno_card_5": {
+      "textures": "textures/items/gamecraft_uno_card_5"
+    },
+    "gamecraft_uno_card_6": {
+      "textures": "textures/items/gamecraft_uno_card_6"
+    },
+    "gamecraft_uno_card_7": {
+      "textures": "textures/items/gamecraft_uno_card_7"
+    },
+    "gamecraft_uno_card_8": {
+      "textures": "textures/items/gamecraft_uno_card_8"
+    },
+    "gamecraft_uno_card_9": {
+      "textures": "textures/items/gamecraft_uno_card_9"
+    },
+    "gamecraft_uno_card_10": {
+      "textures": "textures/items/gamecraft_uno_card_10"
+    },
+    "gamecraft_uno_card_11": {
+      "textures": "textures/items/gamecraft_uno_card_11"
+    },
+    "gamecraft_uno_card_12": {
+      "textures": "textures/items/gamecraft_uno_card_12"
+    },
+    "gamecraft_uno_card_13": {
+      "textures": "textures/items/gamecraft_uno_card_13"
+    },
+    "gamecraft_uno_card_14": {
+      "textures": "textures/items/gamecraft_uno_card_14"
+    },
+    "gamecraft_uno_card_15": {
+      "textures": "textures/items/gamecraft_uno_card_15"
+    },
+    "gamecraft_uno_card_16": {
+      "textures": "textures/items/gamecraft_uno_card_16"
+    },
+    "gamecraft_uno_card_17": {
+      "textures": "textures/items/gamecraft_uno_card_17"
+    },
+    "gamecraft_uno_card_18": {
+      "textures": "textures/items/gamecraft_uno_card_18"
+    },
+    "gamecraft_uno_card_19": {
+      "textures": "textures/items/gamecraft_uno_card_19"
+    },
+    "gamecraft_uno_card_20": {
+      "textures": "textures/items/gamecraft_uno_card_20"
+    },
+    "gamecraft_uno_card_21": {
+      "textures": "textures/items/gamecraft_uno_card_21"
+    },
+    "gamecraft_uno_card_22": {
+      "textures": "textures/items/gamecraft_uno_card_22"
+    },
+    "gamecraft_uno_card_23": {
+      "textures": "textures/items/gamecraft_uno_card_23"
+    },
+    "gamecraft_uno_card_24": {
+      "textures": "textures/items/gamecraft_uno_card_24"
+    },
+    "gamecraft_uno_card_25": {
+      "textures": "textures/items/gamecraft_uno_card_25"
+    },
+    "gamecraft_uno_card_26": {
+      "textures": "textures/items/gamecraft_uno_card_26"
+    },
+    "gamecraft_uno_card_27": {
+      "textures": "textures/items/gamecraft_uno_card_27"
+    },
+    "gamecraft_uno_card_28": {
+      "textures": "textures/items/gamecraft_uno_card_28"
+    },
+    "gamecraft_uno_card_29": {
+      "textures": "textures/items/gamecraft_uno_card_29"
+    },
+    "gamecraft_uno_card_30": {
+      "textures": "textures/items/gamecraft_uno_card_30"
+    },
+    "gamecraft_uno_card_31": {
+      "textures": "textures/items/gamecraft_uno_card_31"
+    },
+    "gamecraft_uno_card_32": {
+      "textures": "textures/items/gamecraft_uno_card_32"
+    },
+    "gamecraft_uno_card_33": {
+      "textures": "textures/items/gamecraft_uno_card_33"
+    },
+    "gamecraft_uno_card_34": {
+      "textures": "textures/items/gamecraft_uno_card_34"
+    },
+    "gamecraft_uno_card_35": {
+      "textures": "textures/items/gamecraft_uno_card_35"
+    },
+    "gamecraft_uno_card_36": {
+      "textures": "textures/items/gamecraft_uno_card_36"
+    },
+    "gamecraft_uno_card_37": {
+      "textures": "textures/items/gamecraft_uno_card_37"
+    },
+    "gamecraft_uno_card_38": {
+      "textures": "textures/items/gamecraft_uno_card_38"
+    },
+    "gamecraft_uno_card_39": {
+      "textures": "textures/items/gamecraft_uno_card_39"
+    },
+    "gamecraft_uno_card_40": {
+      "textures": "textures/items/gamecraft_uno_card_40"
+    },
+    "gamecraft_uno_card_41": {
+      "textures": "textures/items/gamecraft_uno_card_41"
+    },
+    "gamecraft_uno_card_42": {
+      "textures": "textures/items/gamecraft_uno_card_42"
+    },
+    "gamecraft_uno_card_43": {
+      "textures": "textures/items/gamecraft_uno_card_43"
+    },
+    "gamecraft_uno_card_44": {
+      "textures": "textures/items/gamecraft_uno_card_44"
+    },
+    "gamecraft_uno_card_45": {
+      "textures": "textures/items/gamecraft_uno_card_45"
+    },
+    "gamecraft_uno_card_46": {
+      "textures": "textures/items/gamecraft_uno_card_46"
+    },
+    "gamecraft_uno_card_47": {
+      "textures": "textures/items/gamecraft_uno_card_47"
+    },
+    "gamecraft_uno_card_48": {
+      "textures": "textures/items/gamecraft_uno_card_48"
+    },
+    "gamecraft_uno_card_49": {
+      "textures": "textures/items/gamecraft_uno_card_49"
+    },
+    "gamecraft_uno_card_50": {
+      "textures": "textures/items/gamecraft_uno_card_50"
+    },
+    "gamecraft_uno_card_51": {
+      "textures": "textures/items/gamecraft_uno_card_51"
+    },
+    "gamecraft_uno_card_52": {
+      "textures": "textures/items/gamecraft_uno_card_52"
+    },
+    "gamecraft_uno_card_53": {
+      "textures": "textures/items/gamecraft_uno_card_53"
+    },
+    "gamecraft_uno_call": {
+      "textures": "textures/items/gamecraft_uno_call"
+    },
+    "gamecraft_uno_pass": {
+      "textures": "textures/items/gamecraft_uno_pass"
+    },
+    "gamecraft_table_wood": {
+      "textures": "textures/items/gamecraft_table_wood"
+    },
+    "gamecraft_uno_wild_red": {
+      "textures": "textures/items/gamecraft_uno_wild_red"
+    },
+    "gamecraft_uno_wild_yellow": {
+      "textures": "textures/items/gamecraft_uno_wild_yellow"
+    },
+    "gamecraft_uno_wild_green": {
+      "textures": "textures/items/gamecraft_uno_wild_green"
+    },
+    "gamecraft_uno_wild_blue": {
+      "textures": "textures/items/gamecraft_uno_wild_blue"
+    },
+    "gamecraft_table_leg": {
+      "textures": "textures/items/gamecraft_table_leg"
+    },
+    "gamecraft_card_edge": {
+      "textures": "textures/items/gamecraft_card_edge"
+    },
+    "gamecraft_solitaire_slot": {
+      "textures": "textures/items/gamecraft_solitaire_slot"
+    },
+    "gamecraft_solitaire_deck": {
+      "textures": "textures/items/gamecraft_solitaire_deck"
+    },
+    "gamecraft_solitaire_card_0": {
+      "textures": "textures/items/gamecraft_solitaire_card_0"
+    },
+    "gamecraft_solitaire_card_1": {
+      "textures": "textures/items/gamecraft_solitaire_card_1"
+    },
+    "gamecraft_solitaire_card_2": {
+      "textures": "textures/items/gamecraft_solitaire_card_2"
+    },
+    "gamecraft_solitaire_card_3": {
+      "textures": "textures/items/gamecraft_solitaire_card_3"
+    },
+    "gamecraft_solitaire_card_4": {
+      "textures": "textures/items/gamecraft_solitaire_card_4"
+    },
+    "gamecraft_solitaire_card_5": {
+      "textures": "textures/items/gamecraft_solitaire_card_5"
+    },
+    "gamecraft_solitaire_card_6": {
+      "textures": "textures/items/gamecraft_solitaire_card_6"
+    },
+    "gamecraft_solitaire_card_7": {
+      "textures": "textures/items/gamecraft_solitaire_card_7"
+    },
+    "gamecraft_solitaire_card_8": {
+      "textures": "textures/items/gamecraft_solitaire_card_8"
+    },
+    "gamecraft_solitaire_card_9": {
+      "textures": "textures/items/gamecraft_solitaire_card_9"
+    },
+    "gamecraft_solitaire_card_10": {
+      "textures": "textures/items/gamecraft_solitaire_card_10"
+    },
+    "gamecraft_solitaire_card_11": {
+      "textures": "textures/items/gamecraft_solitaire_card_11"
+    },
+    "gamecraft_solitaire_card_12": {
+      "textures": "textures/items/gamecraft_solitaire_card_12"
+    },
+    "gamecraft_solitaire_card_13": {
+      "textures": "textures/items/gamecraft_solitaire_card_13"
+    },
+    "gamecraft_solitaire_card_14": {
+      "textures": "textures/items/gamecraft_solitaire_card_14"
+    },
+    "gamecraft_solitaire_card_15": {
+      "textures": "textures/items/gamecraft_solitaire_card_15"
+    },
+    "gamecraft_solitaire_card_16": {
+      "textures": "textures/items/gamecraft_solitaire_card_16"
+    },
+    "gamecraft_solitaire_card_17": {
+      "textures": "textures/items/gamecraft_solitaire_card_17"
+    },
+    "gamecraft_solitaire_card_18": {
+      "textures": "textures/items/gamecraft_solitaire_card_18"
+    },
+    "gamecraft_solitaire_card_19": {
+      "textures": "textures/items/gamecraft_solitaire_card_19"
+    },
+    "gamecraft_solitaire_card_20": {
+      "textures": "textures/items/gamecraft_solitaire_card_20"
+    },
+    "gamecraft_solitaire_card_21": {
+      "textures": "textures/items/gamecraft_solitaire_card_21"
+    },
+    "gamecraft_solitaire_card_22": {
+      "textures": "textures/items/gamecraft_solitaire_card_22"
+    },
+    "gamecraft_solitaire_card_23": {
+      "textures": "textures/items/gamecraft_solitaire_card_23"
+    },
+    "gamecraft_solitaire_card_24": {
+      "textures": "textures/items/gamecraft_solitaire_card_24"
+    },
+    "gamecraft_solitaire_card_25": {
+      "textures": "textures/items/gamecraft_solitaire_card_25"
+    },
+    "gamecraft_solitaire_card_26": {
+      "textures": "textures/items/gamecraft_solitaire_card_26"
+    },
+    "gamecraft_solitaire_card_27": {
+      "textures": "textures/items/gamecraft_solitaire_card_27"
+    },
+    "gamecraft_solitaire_card_28": {
+      "textures": "textures/items/gamecraft_solitaire_card_28"
+    },
+    "gamecraft_solitaire_card_29": {
+      "textures": "textures/items/gamecraft_solitaire_card_29"
+    },
+    "gamecraft_solitaire_card_30": {
+      "textures": "textures/items/gamecraft_solitaire_card_30"
+    },
+    "gamecraft_solitaire_card_31": {
+      "textures": "textures/items/gamecraft_solitaire_card_31"
+    },
+    "gamecraft_solitaire_card_32": {
+      "textures": "textures/items/gamecraft_solitaire_card_32"
+    },
+    "gamecraft_solitaire_card_33": {
+      "textures": "textures/items/gamecraft_solitaire_card_33"
+    },
+    "gamecraft_solitaire_card_34": {
+      "textures": "textures/items/gamecraft_solitaire_card_34"
+    },
+    "gamecraft_solitaire_card_35": {
+      "textures": "textures/items/gamecraft_solitaire_card_35"
+    },
+    "gamecraft_solitaire_card_36": {
+      "textures": "textures/items/gamecraft_solitaire_card_36"
+    },
+    "gamecraft_solitaire_card_37": {
+      "textures": "textures/items/gamecraft_solitaire_card_37"
+    },
+    "gamecraft_solitaire_card_38": {
+      "textures": "textures/items/gamecraft_solitaire_card_38"
+    },
+    "gamecraft_solitaire_card_39": {
+      "textures": "textures/items/gamecraft_solitaire_card_39"
+    },
+    "gamecraft_solitaire_card_40": {
+      "textures": "textures/items/gamecraft_solitaire_card_40"
+    },
+    "gamecraft_solitaire_card_41": {
+      "textures": "textures/items/gamecraft_solitaire_card_41"
+    },
+    "gamecraft_solitaire_card_42": {
+      "textures": "textures/items/gamecraft_solitaire_card_42"
+    },
+    "gamecraft_solitaire_card_43": {
+      "textures": "textures/items/gamecraft_solitaire_card_43"
+    },
+    "gamecraft_solitaire_card_44": {
+      "textures": "textures/items/gamecraft_solitaire_card_44"
+    },
+    "gamecraft_solitaire_card_45": {
+      "textures": "textures/items/gamecraft_solitaire_card_45"
+    },
+    "gamecraft_solitaire_card_46": {
+      "textures": "textures/items/gamecraft_solitaire_card_46"
+    },
+    "gamecraft_solitaire_card_47": {
+      "textures": "textures/items/gamecraft_solitaire_card_47"
+    },
+    "gamecraft_solitaire_card_48": {
+      "textures": "textures/items/gamecraft_solitaire_card_48"
+    },
+    "gamecraft_solitaire_card_49": {
+      "textures": "textures/items/gamecraft_solitaire_card_49"
+    },
+    "gamecraft_solitaire_card_50": {
+      "textures": "textures/items/gamecraft_solitaire_card_50"
+    },
+    "gamecraft_solitaire_card_51": {
+      "textures": "textures/items/gamecraft_solitaire_card_51"
+    },
+    "gamecraft_sudoku_1": {
+      "textures": "textures/items/gamecraft_sudoku_1"
+    },
+    "gamecraft_sudoku_2": {
+      "textures": "textures/items/gamecraft_sudoku_2"
+    },
+    "gamecraft_sudoku_3": {
+      "textures": "textures/items/gamecraft_sudoku_3"
+    },
+    "gamecraft_sudoku_4": {
+      "textures": "textures/items/gamecraft_sudoku_4"
+    },
+    "gamecraft_sudoku_5": {
+      "textures": "textures/items/gamecraft_sudoku_5"
+    },
+    "gamecraft_sudoku_6": {
+      "textures": "textures/items/gamecraft_sudoku_6"
+    },
+    "gamecraft_sudoku_7": {
+      "textures": "textures/items/gamecraft_sudoku_7"
+    },
+    "gamecraft_sudoku_8": {
+      "textures": "textures/items/gamecraft_sudoku_8"
+    },
+    "gamecraft_sudoku_9": {
+      "textures": "textures/items/gamecraft_sudoku_9"
+    },
+    "gamecraft_sudoku_clue_1": {
+      "textures": "textures/items/gamecraft_sudoku_clue_1"
+    },
+    "gamecraft_sudoku_clue_2": {
+      "textures": "textures/items/gamecraft_sudoku_clue_2"
+    },
+    "gamecraft_sudoku_clue_3": {
+      "textures": "textures/items/gamecraft_sudoku_clue_3"
+    },
+    "gamecraft_sudoku_clue_4": {
+      "textures": "textures/items/gamecraft_sudoku_clue_4"
+    },
+    "gamecraft_sudoku_clue_5": {
+      "textures": "textures/items/gamecraft_sudoku_clue_5"
+    },
+    "gamecraft_sudoku_clue_6": {
+      "textures": "textures/items/gamecraft_sudoku_clue_6"
+    },
+    "gamecraft_sudoku_clue_7": {
+      "textures": "textures/items/gamecraft_sudoku_clue_7"
+    },
+    "gamecraft_sudoku_clue_8": {
+      "textures": "textures/items/gamecraft_sudoku_clue_8"
+    },
+    "gamecraft_sudoku_clue_9": {
+      "textures": "textures/items/gamecraft_sudoku_clue_9"
+    },
+    "gamecraft_gamecraft_control": {
+      "textures": "textures/items/gamecraft_gamecraft_control"
+    },
+    "gamecraft_dice": {
+      "textures": "textures/items/gamecraft_dice"
+    },
+    "gamecraft_chess_move_marker": {
+      "textures": "textures/items/gamecraft_chess_move_marker"
+    },
+    "gamecraft_chess_selected_marker": {
+      "textures": "textures/items/gamecraft_chess_selected_marker"
+    },
+    "gamecraft_action_buy": {
+      "textures": "textures/items/gamecraft_action_buy"
+    },
+    "gamecraft_action_skip": {
+      "textures": "textures/items/gamecraft_action_skip"
+    },
+    "gamecraft_action_end": {
+      "textures": "textures/items/gamecraft_action_end"
+    },
+    "gamecraft_action_cancel": {
+      "textures": "textures/items/gamecraft_action_cancel"
+    },
+    "gamecraft_table_chess": {
+      "textures": "textures/items/gamecraft_table_chess"
+    },
+    "gamecraft_table_ludo": {
+      "textures": "textures/items/gamecraft_table_ludo"
+    },
+    "gamecraft_table_chinese_checkers": {
+      "textures": "textures/items/gamecraft_table_chinese_checkers"
+    },
+    "gamecraft_table_checkers": {
+      "textures": "textures/items/gamecraft_table_checkers"
+    },
+    "gamecraft_table_monopoly": {
+      "textures": "textures/items/gamecraft_table_monopoly"
+    },
+    "gamecraft_table_uno": {
+      "textures": "textures/items/gamecraft_table_uno"
+    },
+    "gamecraft_table_solitaire": {
+      "textures": "textures/items/gamecraft_table_solitaire"
+    },
+    "gamecraft_table_sudoku": {
+      "textures": "textures/items/gamecraft_table_sudoku"
+    },
+    "gamecraft_chair_chess": {
+      "textures": "textures/items/gamecraft_chair_chess"
+    },
+    "gamecraft_chair_ludo": {
+      "textures": "textures/items/gamecraft_chair_ludo"
+    },
+    "gamecraft_chair_chinese_checkers": {
+      "textures": "textures/items/gamecraft_chair_chinese_checkers"
+    },
+    "gamecraft_chair_checkers": {
+      "textures": "textures/items/gamecraft_chair_checkers"
+    },
+    "gamecraft_chair_monopoly": {
+      "textures": "textures/items/gamecraft_chair_monopoly"
+    },
+    "gamecraft_chair_uno": {
+      "textures": "textures/items/gamecraft_chair_uno"
+    },
+    "gamecraft_chair_solitaire": {
+      "textures": "textures/items/gamecraft_chair_solitaire"
+    },
+    "gamecraft_chair_sudoku": {
+      "textures": "textures/items/gamecraft_chair_sudoku"
+    },
+    "gamecraft_dice_1": {
+      "textures": "textures/items/gamecraft_dice_1"
+    },
+    "gamecraft_dice_2": {
+      "textures": "textures/items/gamecraft_dice_2"
+    },
+    "gamecraft_dice_3": {
+      "textures": "textures/items/gamecraft_dice_3"
+    },
+    "gamecraft_dice_4": {
+      "textures": "textures/items/gamecraft_dice_4"
+    },
+    "gamecraft_dice_5": {
+      "textures": "textures/items/gamecraft_dice_5"
+    },
+    "gamecraft_dice_6": {
+      "textures": "textures/items/gamecraft_dice_6"
+    }
+  }
+}
