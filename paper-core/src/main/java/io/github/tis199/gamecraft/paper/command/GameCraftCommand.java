@@ -1536,7 +1536,7 @@ public final class GameCraftCommand {
                 + (plugin.matchChatService() != null && plugin.matchChatService().isVentureChatHooked() ? "<#51CF66>hooked</#51CF66>" : "<gray>standalone</gray>")
                 + " <dark_gray>•</dark_gray> <#74C0FC>BetterChat</#74C0FC>="
                 + (plugin.flagService() != null && plugin.flagService().isBetterChatInstalled() ? "<#51CF66>hooked</#51CF66>" : "<gray>standalone flags</gray>"));
-        tell(sender, "<#ADB5BD>Manifest &amp; HUD:</#ADB5BD> <#E599F7>Manifest</#E599F7>="
+        tell(sender, "<#ADB5BD>Manifest & HUD:</#ADB5BD> <#E599F7>Manifest</#E599F7>="
                 + (plugin.manifestService() != null && plugin.manifestService().cached().isPresent()
                 ? "<#51CF66>v" + safe(plugin.manifestService().cached().get().latestCoreVersion()) + "</#51CF66>"
                 : "<gray>not loaded</gray>")

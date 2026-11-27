@@ -5,7 +5,7 @@ plugins {
 }
 
 group = "io.github.tis199.gamecraft"
-version = providers.gradleProperty("gamecraftVersion").orElse("0.1.0-SNAPSHOT").get()
+version = providers.gradleProperty("gamecraftVersion").orElse("3.2467").get()
 
 subprojects {
     group = rootProject.group

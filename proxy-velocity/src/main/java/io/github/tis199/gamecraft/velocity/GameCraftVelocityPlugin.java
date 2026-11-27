@@ -46,7 +46,7 @@ import java.util.concurrent.TimeUnit;
 @Plugin(
         id = "gamecraft-velocity",
         name = "GameCraftVelocity",
-        version = "0.1.0",
+        version = "3.2467",
         description = "Velocity cross-server room & status companion for GameCraft",
         authors = {"TIS199"}
 )

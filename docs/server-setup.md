@@ -7,7 +7,7 @@
 3. Copy each selected game JAR (`chess.jar`, `ludo.jar`, `chinese-checkers.jar`, `checkers.jar`, `monopoly.jar`, `uno.jar`, `solitaire.jar`, `sudoku.jar`) into `plugins/GameCraft/modules/`.
 4. **Java Edition clients (No mod required!)**:
    - **Vanilla Java clients** automatically play all 8 games in interactive **2D Dialog mode** (accept the automatic resource pack prompt driven by `manifest.xml` or `config.yml`).
-   - **Modded Java clients (optional 3D)** install the matching **Fabric** or **NeoForge** universal JAR (`gamecraft-fabric-<mc>-0.1.0+<mc>.jar` or `gamecraft-neoforge-<mc>-0.1.0+<mc>.jar` for `1.21.11`, `26.1.2`, `26.2`, or `26.3`) to unlock animated 3D tabletops and freely switch between 2D and 3D (`/gc mode 2d|3d|auto` or Lobby toggle).
+   - **Modded Java clients (optional 3D)** install the matching **Fabric** or **NeoForge** universal JAR (`gamecraft-fabric-<mc>-3.2467+<mc>.jar` or `gamecraft-neoforge-<mc>-3.2467+<mc>.jar` for `1.21.11`, `26.1.2`, `26.2`, or `26.3`) to unlock animated 3D tabletops and freely switch between 2D and 3D (`/gc mode 2d|3d|auto` or Lobby toggle).
 5. **Bedrock Edition / Floodgate clients (optional)**: Place `gc-geyser-addon.jar` into Geyser's `extensions/` directory so Bedrock players automatically receive the required `gamecraft-bedrock.mcpack` and custom item icons. Floodgate/Bedrock players always use **3D tables + Cumulus Forms** (never Java-font 2D dialogs); see [Proxy and Geyser setup](proxy-and-geyser.md).
 6. Add the selected module IDs to `modules.enabled-games` in `plugins/GameCraft/config.yml` (or download modules directly from `manifest.xml` with `/gc update module all`):
 

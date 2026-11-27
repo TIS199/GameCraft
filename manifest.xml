@@ -8,187 +8,191 @@
     - External game module catalog & /gc update module <id|all> [version] downloads
     - Client mod links shown to unmodded 2D players who want to upgrade to 3D (/gc clientmod)
 
-  Fill in your GitHub Release direct download URLs and SHA-1 / SHA-256 checksums below.
   Note: GameCraft automatically rewrites https://github.com/TIS199/GameCraft/manifest.xml
   to https://raw.githubusercontent.com/TIS199/GameCraft/main/manifest.xml.
+  GitHub Releases sanitizes '+' in uploaded mod filenames to '.' in download URLs.
 -->
-<manifest schema="1" apiVersion="1" updatedAt="2026-11-26T00:00:00Z">
+<manifest schema="1" apiVersion="1" updatedAt="2026-11-28T00:06:00Z">
 
     <announcements>
-        <announcement id="welcome-2d-flags-lb"
+        <announcement id="welcome-3.2467"
                       level="info"
                       target="all"
                       active="true"
-                      minVersion="0.1.0"
+                      minVersion="3.2467"
                       maxVersion=""
-                      title="GameCraft 2D &amp; 3D Ready!"
-                      url="https://github.com/TIS199/GameCraft">
+                      title="GameCraft 3.2467 Ready!"
+                      url="https://github.com/TIS199/GameCraft/releases/tag/v3.2467">
             Play all 8 games in 2D right from vanilla Minecraft (accept the resource pack), or install the Fabric/NeoForge mod for 3D tabletops! Use /gc flag to pick your country flag and /gc lb for leaderboards.
         </announcement>
-        <!-- Example admin-only security/update notice:
-        <announcement id="update-0.2.0"
-                      level="warning"
-                      target="admin"
-                      active="false"
-                      minVersion="0.1.0"
-                      maxVersion="0.1.9"
-                      title="GameCraft 0.2.0 Released"
-                      url="https://github.com/TIS199/GameCraft/releases/latest">
-            Run /gc update core to stage the latest release.
-        </announcement>
-        -->
     </announcements>
 
     <resourcePack>
         <!-- Default Java resource pack prompted to players when resource-pack.source: manifest -->
-        <java version="0.1.0"
-              url="https://github.com/TIS199/GameCraft/releases/download/v0.1.0/gamecraft-resource-pack.zip"
-              sha1=""
-              sha256=""
+        <java version="3.2467"
+              url="https://github.com/TIS199/GameCraft/releases/download/v3.2467/gamecraft-resource-pack.zip"
+              sha1="47c917214914aaf685a62ea93bb23b1cc1d5ee6e"
+              sha256="0dfd300d0c1c47cf089162db5b78f485f0db7c2f28e2ec4c9ea8b0d3aeb589ff"
               required="false"
               prompt="Download the GameCraft 2D Boards, Flags &amp; 3D Pieces pack?"/>
         <!-- Bedrock / Geyser .mcpack (gc-geyser-addon.jar also embeds this pack locally) -->
-        <bedrock version="0.1.0"
-                 url="https://github.com/TIS199/GameCraft/releases/download/v0.1.0/gamecraft-bedrock.mcpack"
-                 sha1=""
-                 sha256=""
+        <bedrock version="3.2467"
+                 url="https://github.com/TIS199/GameCraft/releases/download/v3.2467/gamecraft-bedrock.mcpack"
+                 sha1="c2e8583052ac57f2a51db54c196de9c24ab919af"
+                 sha256="677dbbef3cf389b30d237541f4c2157f4c1c952aea1f3cf01d2e29ff7b3540ea"
                  required="true"/>
     </resourcePack>
 
-    <core latest="0.1.0" recommended="0.1.0">
-        <release version="0.1.0"
-                 releaseDate="2026-11-26"
-                 changelog="Initial modular release with 2D Rhea Dialogs, 3D Fabric/NeoForge mods, Country Flags, Match Chat Channels, VentureChat/BetterChat hooks, and Leaderboards.">
+    <core latest="3.2467" recommended="3.2467">
+        <release version="3.2467"
+                 releaseDate="2026-11-28"
+                 changelog="Initial modular LGPL-3.0 release with 2D Rhea Dialogs, 3D Fabric/NeoForge universal mods, 249 Country Flags, Match Chat Channels, VentureChat/BetterChat/DiscordSRV/LuckPerms/PAPI/ViaVersion/Multiverse/WorldGuard hooks, Velocity/BungeeCord proxies, Geyser Bedrock Forms, and Leaderboards.">
             <artifact platform="paper"
                       mcVersion="1.21.11-26.3"
-                      url="https://github.com/TIS199/GameCraft/releases/download/v0.1.0/GameCraft.jar"
-                      sha256=""
-                      sha1=""/>
+                      url="https://github.com/TIS199/GameCraft/releases/download/v3.2467/GameCraft.jar"
+                      sha256="04be5d5b471e25adb40e41e65b3033735fbe49c11deab06d083d919c1fef497a"
+                      sha1="644d817f957a5cb3b7d4eae21e1c39561d6a63ce"/>
             <artifact platform="fabric"
                       mcVersion="1.21.11"
-                      url="https://github.com/TIS199/GameCraft/releases/download/v0.1.0/gamecraft-fabric-1.21.11-0.1.0+1.21.11.jar"
-                      sha256=""
-                      sha1=""/>
+                      url="https://github.com/TIS199/GameCraft/releases/download/v3.2467/gamecraft-fabric-1.21.11-3.2467.1.21.11.jar"
+                      sha256="711f31d32ac17b2fb17b9f144cb7d82e9d9db402213022a9b88969af094640eb"
+                      sha1="2eadd8fe169bef00a4ef762f970f34e6f0095908"/>
             <artifact platform="fabric"
                       mcVersion="26.1.2"
-                      url="https://github.com/TIS199/GameCraft/releases/download/v0.1.0/gamecraft-fabric-26.1.2-0.1.0+26.1.2.jar"
-                      sha256=""
-                      sha1=""/>
+                      url="https://github.com/TIS199/GameCraft/releases/download/v3.2467/gamecraft-fabric-26.1.2-3.2467.26.1.2.jar"
+                      sha256="5e2c936b62e52bc4815ccf9c26fa4c7290236aaf498df975cb374f931132abdf"
+                      sha1="3357538d11fbffe9b2a8d51cc40b51ad177b297c"/>
             <artifact platform="fabric"
                       mcVersion="26.2"
-                      url="https://github.com/TIS199/GameCraft/releases/download/v0.1.0/gamecraft-fabric-26.2-0.1.0+26.2.jar"
-                      sha256=""
-                      sha1=""/>
+                      url="https://github.com/TIS199/GameCraft/releases/download/v3.2467/gamecraft-fabric-26.2-3.2467.26.2.jar"
+                      sha256="94fda7fb8040ed8a2c16bc5d9591be5466591563fa8e0e9d4510b5a028580e09"
+                      sha1="b4d630d8e8393553a8ac5b0b05fc5a8f913cb1a2"/>
             <artifact platform="fabric"
                       mcVersion="26.3"
-                      url="https://github.com/TIS199/GameCraft/releases/download/v0.1.0/gamecraft-fabric-26.3-0.1.0+26.3.jar"
-                      sha256=""
-                      sha1=""/>
+                      url="https://github.com/TIS199/GameCraft/releases/download/v3.2467/gamecraft-fabric-26.3-3.2467.26.3.jar"
+                      sha256="f3892ccc536aac2ce58201d954cc6cf246f0e6a0c7dc3e11e7935a186eeb1127"
+                      sha1="c368596acef39d0514c42b87b7fc591ce3a77b25"/>
             <artifact platform="neoforge"
                       mcVersion="1.21.11"
-                      url="https://github.com/TIS199/GameCraft/releases/download/v0.1.0/gamecraft-neoforge-1.21.11-0.1.0+1.21.11.jar"
-                      sha256=""
-                      sha1=""/>
+                      url="https://github.com/TIS199/GameCraft/releases/download/v3.2467/gamecraft-neoforge-1.21.11-3.2467.1.21.11.jar"
+                      sha256="487ee7b7d073c6becc5b07470bf0b223373a17f353c96973c20cd6ab3d531fba"
+                      sha1="bfc70367c3f234d860431c50381fc07d4ec3f655"/>
             <artifact platform="neoforge"
                       mcVersion="26.1.2"
-                      url="https://github.com/TIS199/GameCraft/releases/download/v0.1.0/gamecraft-neoforge-26.1.2-0.1.0+26.1.2.jar"
-                      sha256=""
-                      sha1=""/>
+                      url="https://github.com/TIS199/GameCraft/releases/download/v3.2467/gamecraft-neoforge-26.1.2-3.2467.26.1.2.jar"
+                      sha256="d967773891837698feca2e9aad194af1f876a0a092bfb0f4adfd9ab12cf61d5e"
+                      sha1="d9afa10e0bb09a93f16acfd7b65a518b78010654"/>
             <artifact platform="neoforge"
                       mcVersion="26.2"
-                      url="https://github.com/TIS199/GameCraft/releases/download/v0.1.0/gamecraft-neoforge-26.2-0.1.0+26.2.jar"
-                      sha256=""
-                      sha1=""/>
+                      url="https://github.com/TIS199/GameCraft/releases/download/v3.2467/gamecraft-neoforge-26.2-3.2467.26.2.jar"
+                      sha256="f3cbbb70ecfa7db5f20e153b398da52807683428bcd0def1e8016a47d18b621c"
+                      sha1="c304398517d0bd52424274fd5b28b1dd304829ea"/>
             <artifact platform="neoforge"
                       mcVersion="26.3"
-                      url="https://github.com/TIS199/GameCraft/releases/download/v0.1.0/gamecraft-neoforge-26.3-0.1.0+26.3.jar"
-                      sha256=""
-                      sha1=""/>
+                      url="https://github.com/TIS199/GameCraft/releases/download/v3.2467/gamecraft-neoforge-26.3-3.2467.26.3.jar"
+                      sha256="358dd8bc0180c4026f77abbff2f59e4230df2fe603cfa4f082a17cc3aa08be3e"
+                      sha1="789663795da4d405285789c3a82d503a4d4012f3"/>
             <artifact platform="velocity"
                       mcVersion="3.4+"
-                      url="https://github.com/TIS199/GameCraft/releases/download/v0.1.0/gc-velocity.jar"
-                      sha256=""
-                      sha1=""/>
+                      url="https://github.com/TIS199/GameCraft/releases/download/v3.2467/gc-velocity.jar"
+                      sha256="571f01cb92d85c42049efccfdfa1815a0fed8b783649baa40602ac5496595535"
+                      sha1="36b3b5f0ac6ac014658e013a43556bf1806e95a4"/>
             <artifact platform="bungeecord"
                       mcVersion="1.21+"
-                      url="https://github.com/TIS199/GameCraft/releases/download/v0.1.0/gc-bungeecord.jar"
-                      sha256=""
-                      sha1=""/>
+                      url="https://github.com/TIS199/GameCraft/releases/download/v3.2467/gc-bungeecord.jar"
+                      sha256="75e1d247444286dd176140258cbdeaf8f1339e45e0a992e8bae2e23aa113e47c"
+                      sha1="4110b69277d597707efc3ec534d16ea574b442e3"/>
             <artifact platform="geyser"
                       mcVersion="2.11+"
-                      url="https://github.com/TIS199/GameCraft/releases/download/v0.1.0/gc-geyser-addon.jar"
-                      sha256=""
-                      sha1=""/>
+                      url="https://github.com/TIS199/GameCraft/releases/download/v3.2467/gc-geyser-addon.jar"
+                      sha256="a7060fe865190915275ea26f923aa97b18361b073f5ef6677cc9fe758508e424"
+                      sha1="ee41cc658bc2f296af3619fa0118a6622bcca8b6"/>
         </release>
     </core>
 
     <clientMods>
-        <clientMod loader="fabric" mcVersion="1.21.11" version="0.1.0+1.21.11"
-                   url="https://github.com/TIS199/GameCraft/releases/download/v0.1.0/gamecraft-fabric-1.21.11-0.1.0+1.21.11.jar"
-                   sha256="" sha1=""/>
-        <clientMod loader="fabric" mcVersion="26.1.2" version="0.1.0+26.1.2"
-                   url="https://github.com/TIS199/GameCraft/releases/download/v0.1.0/gamecraft-fabric-26.1.2-0.1.0+26.1.2.jar"
-                   sha256="" sha1=""/>
-        <clientMod loader="fabric" mcVersion="26.2" version="0.1.0+26.2"
-                   url="https://github.com/TIS199/GameCraft/releases/download/v0.1.0/gamecraft-fabric-26.2-0.1.0+26.2.jar"
-                   sha256="" sha1=""/>
-        <clientMod loader="fabric" mcVersion="26.3" version="0.1.0+26.3"
-                   url="https://github.com/TIS199/GameCraft/releases/download/v0.1.0/gamecraft-fabric-26.3-0.1.0+26.3.jar"
-                   sha256="" sha1=""/>
-        <clientMod loader="neoforge" mcVersion="1.21.11" version="0.1.0+1.21.11"
-                   url="https://github.com/TIS199/GameCraft/releases/download/v0.1.0/gamecraft-neoforge-1.21.11-0.1.0+1.21.11.jar"
-                   sha256="" sha1=""/>
-        <clientMod loader="neoforge" mcVersion="26.1.2" version="0.1.0+26.1.2"
-                   url="https://github.com/TIS199/GameCraft/releases/download/v0.1.0/gamecraft-neoforge-26.1.2-0.1.0+26.1.2.jar"
-                   sha256="" sha1=""/>
-        <clientMod loader="neoforge" mcVersion="26.2" version="0.1.0+26.2"
-                   url="https://github.com/TIS199/GameCraft/releases/download/v0.1.0/gamecraft-neoforge-26.2-0.1.0+26.2.jar"
-                   sha256="" sha1=""/>
-        <clientMod loader="neoforge" mcVersion="26.3" version="0.1.0+26.3"
-                   url="https://github.com/TIS199/GameCraft/releases/download/v0.1.0/gamecraft-neoforge-26.3-0.1.0+26.3.jar"
-                   sha256="" sha1=""/>
+        <clientMod loader="fabric" mcVersion="1.21.11" version="3.2467+1.21.11"
+                   url="https://github.com/TIS199/GameCraft/releases/download/v3.2467/gamecraft-fabric-1.21.11-3.2467.1.21.11.jar"
+                   sha256="711f31d32ac17b2fb17b9f144cb7d82e9d9db402213022a9b88969af094640eb"
+                   sha1="2eadd8fe169bef00a4ef762f970f34e6f0095908"/>
+        <clientMod loader="fabric" mcVersion="26.1.2" version="3.2467+26.1.2"
+                   url="https://github.com/TIS199/GameCraft/releases/download/v3.2467/gamecraft-fabric-26.1.2-3.2467.26.1.2.jar"
+                   sha256="5e2c936b62e52bc4815ccf9c26fa4c7290236aaf498df975cb374f931132abdf"
+                   sha1="3357538d11fbffe9b2a8d51cc40b51ad177b297c"/>
+        <clientMod loader="fabric" mcVersion="26.2" version="3.2467+26.2"
+                   url="https://github.com/TIS199/GameCraft/releases/download/v3.2467/gamecraft-fabric-26.2-3.2467.26.2.jar"
+                   sha256="94fda7fb8040ed8a2c16bc5d9591be5466591563fa8e0e9d4510b5a028580e09"
+                   sha1="b4d630d8e8393553a8ac5b0b05fc5a8f913cb1a2"/>
+        <clientMod loader="fabric" mcVersion="26.3" version="3.2467+26.3"
+                   url="https://github.com/TIS199/GameCraft/releases/download/v3.2467/gamecraft-fabric-26.3-3.2467.26.3.jar"
+                   sha256="f3892ccc536aac2ce58201d954cc6cf246f0e6a0c7dc3e11e7935a186eeb1127"
+                   sha1="c368596acef39d0514c42b87b7fc591ce3a77b25"/>
+        <clientMod loader="neoforge" mcVersion="1.21.11" version="3.2467+1.21.11"
+                   url="https://github.com/TIS199/GameCraft/releases/download/v3.2467/gamecraft-neoforge-1.21.11-3.2467.1.21.11.jar"
+                   sha256="487ee7b7d073c6becc5b07470bf0b223373a17f353c96973c20cd6ab3d531fba"
+                   sha1="bfc70367c3f234d860431c50381fc07d4ec3f655"/>
+        <clientMod loader="neoforge" mcVersion="26.1.2" version="3.2467+26.1.2"
+                   url="https://github.com/TIS199/GameCraft/releases/download/v3.2467/gamecraft-neoforge-26.1.2-3.2467.26.1.2.jar"
+                   sha256="d967773891837698feca2e9aad194af1f876a0a092bfb0f4adfd9ab12cf61d5e"
+                   sha1="d9afa10e0bb09a93f16acfd7b65a518b78010654"/>
+        <clientMod loader="neoforge" mcVersion="26.2" version="3.2467+26.2"
+                   url="https://github.com/TIS199/GameCraft/releases/download/v3.2467/gamecraft-neoforge-26.2-3.2467.26.2.jar"
+                   sha256="f3cbbb70ecfa7db5f20e153b398da52807683428bcd0def1e8016a47d18b621c"
+                   sha1="c304398517d0bd52424274fd5b28b1dd304829ea"/>
+        <clientMod loader="neoforge" mcVersion="26.3" version="3.2467+26.3"
+                   url="https://github.com/TIS199/GameCraft/releases/download/v3.2467/gamecraft-neoforge-26.3-3.2467.26.3.jar"
+                   sha256="358dd8bc0180c4026f77abbff2f59e4230df2fe603cfa4f082a17cc3aa08be3e"
+                   sha1="789663795da4d405285789c3a82d503a4d4012f3"/>
     </clientMods>
 
     <modules>
         <module id="chess" name="Chess" latest="0.2.0" description="Classic 8x8 Chess with Stockfish UCI engine">
             <version id="0.2.0" apiVersion="1"
-                     url="https://github.com/TIS199/GameCraft/releases/download/v0.1.0/chess.jar"
-                     sha256="" sha1=""/>
+                     url="https://github.com/TIS199/GameCraft/releases/download/v3.2467/chess.jar"
+                     sha256="596a083ef09179fc38a14e905fc011c09ae4743bdde9fde8e0a836005e3cd659"
+                     sha1="4e7f7cf934d83ca6217163429f0872795630ef75"/>
         </module>
         <module id="checkers" name="Checkers" latest="0.1.0" description="8x8 Checkers with forced captures and multi-jumps">
             <version id="0.1.0" apiVersion="1"
-                     url="https://github.com/TIS199/GameCraft/releases/download/v0.1.0/checkers.jar"
-                     sha256="" sha1=""/>
+                     url="https://github.com/TIS199/GameCraft/releases/download/v3.2467/checkers.jar"
+                     sha256="e18772ea676925a2f13e7de0537897f172b11b87b86d6643da33d85f827c9dc1"
+                     sha1="119ebcbb163bd7da3759ebad61f3b0ad3f60c4a1"/>
         </module>
         <module id="ludo" name="Ludo" latest="0.1.0" description="2-4 player Ludo with optional 2v2 teams">
             <version id="0.1.0" apiVersion="1"
-                     url="https://github.com/TIS199/GameCraft/releases/download/v0.1.0/ludo.jar"
-                     sha256="" sha1=""/>
+                     url="https://github.com/TIS199/GameCraft/releases/download/v3.2467/ludo.jar"
+                     sha256="414e501b19d4244d6b2de48ed875e227f0d1d19c03ecd4b75e1d192b35118219"
+                     sha1="dd710842509468f1ea340d5bb835c3580c2e766e"/>
         </module>
         <module id="chinese-checkers" name="Chinese Checkers" latest="0.1.0" description="2-6 player hexagram star marble strategy">
             <version id="0.1.0" apiVersion="1"
-                     url="https://github.com/TIS199/GameCraft/releases/download/v0.1.0/chinese-checkers.jar"
-                     sha256="" sha1=""/>
+                     url="https://github.com/TIS199/GameCraft/releases/download/v3.2467/chinese-checkers.jar"
+                     sha256="40e34ba969eda73942712f3d137f63fb6c70ac79d9903091be73f2eb50971e8b"
+                     sha1="fcb33307d09a1e2682111320de9a9166882b65df"/>
         </module>
         <module id="monopoly" name="Monopoly" latest="0.1.0" description="2-6 player classic property trading board game">
             <version id="0.1.0" apiVersion="1"
-                     url="https://github.com/TIS199/GameCraft/releases/download/v0.1.0/monopoly.jar"
-                     sha256="" sha1=""/>
+                     url="https://github.com/TIS199/GameCraft/releases/download/v3.2467/monopoly.jar"
+                     sha256="d1b1dfc8abca3cf68f51e7c873aea3737103b3f93e894eeb87e5b5f7a824c050"
+                     sha1="ec5019bf2365348fd727a8d2cea02db4fcb74811"/>
         </module>
         <module id="uno" name="UNO" latest="0.1.0" description="2-10 player UNO card game with wilds and UNO calls">
             <version id="0.1.0" apiVersion="1"
-                     url="https://github.com/TIS199/GameCraft/releases/download/v0.1.0/uno.jar"
-                     sha256="" sha1=""/>
+                     url="https://github.com/TIS199/GameCraft/releases/download/v3.2467/uno.jar"
+                     sha256="dbce2e704f4c6420d0d9ff3b2320d61aa35ead3827831de243865de82a260f35"
+                     sha1="46c6ea6c903cf8e2efade8306a34368b4a44fc77"/>
         </module>
         <module id="solitaire" name="Solitaire" latest="0.1.0" description="Solo Klondike Solitaire (Draw-1 and Draw-3)">
             <version id="0.1.0" apiVersion="1"
-                     url="https://github.com/TIS199/GameCraft/releases/download/v0.1.0/solitaire.jar"
-                     sha256="" sha1=""/>
+                     url="https://github.com/TIS199/GameCraft/releases/download/v3.2467/solitaire.jar"
+                     sha256="29ff574ca67e8370bb5cf24c048b52460aa3f62d91c80a83962e712078d0c14a"
+                     sha1="79abfe2b35a6e5d74e0ab1e877b97b7f6a9cc6f0"/>
         </module>
         <module id="sudoku" name="Sudoku" latest="0.1.0" description="1-9 player 9x9 Sudoku puzzle and multiplayer race">
             <version id="0.1.0" apiVersion="1"
-                     url="https://github.com/TIS199/GameCraft/releases/download/v0.1.0/sudoku.jar"
-                     sha256="" sha1=""/>
+                     url="https://github.com/TIS199/GameCraft/releases/download/v3.2467/sudoku.jar"
+                     sha256="3c48ee91c94c176262ad20c98962bfe64a346350aecff6788d285b7b68cfd610"
+                     sha1="d0e1f91fc0ad6b6e63940b9b98a9a8b3ed4a83e7"/>
         </module>
     </modules>
 

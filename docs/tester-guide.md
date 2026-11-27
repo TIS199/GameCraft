@@ -18,11 +18,11 @@ Verify that `build/distributions/` contains all **24** expected files:
 | --- | --- |
 | Paper Core | `GameCraft.jar` |
 | Game Modules (8) | `chess.jar`, `checkers.jar`, `ludo.jar`, `chinese-checkers.jar`, `monopoly.jar`, `uno.jar`, `solitaire.jar`, `sudoku.jar` |
-| Fabric Server + Client Mods (4) | `gamecraft-fabric-1.21.11-0.1.0+1.21.11.jar`, `gamecraft-fabric-26.1.2-0.1.0+26.1.2.jar`, `gamecraft-fabric-26.2-0.1.0+26.2.jar`, `gamecraft-fabric-26.3-0.1.0+26.3.jar` |
-| NeoForge Server + Client Mods (4) | `gamecraft-neoforge-1.21.11-0.1.0+1.21.11.jar`, `gamecraft-neoforge-26.1.2-0.1.0+26.1.2.jar`, `gamecraft-neoforge-26.2-0.1.0+26.2.jar`, `gamecraft-neoforge-26.3-0.1.0+26.3.jar` |
+| Fabric Server + Client Mods (4) | `gamecraft-fabric-1.21.11-3.2467+1.21.11.jar`, `gamecraft-fabric-26.1.2-3.2467+26.1.2.jar`, `gamecraft-fabric-26.2-3.2467+26.2.jar`, `gamecraft-fabric-26.3-3.2467+26.3.jar` |
+| NeoForge Server + Client Mods (4) | `gamecraft-neoforge-1.21.11-3.2467+1.21.11.jar`, `gamecraft-neoforge-26.1.2-3.2467+26.1.2.jar`, `gamecraft-neoforge-26.2-3.2467+26.2.jar`, `gamecraft-neoforge-26.3-3.2467+26.3.jar` |
 | Proxy & Geyser (3) | `gc-velocity.jar`, `gc-bungeecord.jar`, `gc-geyser-addon.jar` |
 | Unified Packs & Mappings (3) | `gamecraft-resource-pack.zip`, `gamecraft-bedrock.mcpack`, `gamecraft-mappings.json` |
-| Developer SPI (do not install) | `gamecraft-api-0.1.0-SNAPSHOT.jar` |
+| Developer SPI (do not install) | `gamecraft-api-3.2467.jar` |
 
 ---
 
@@ -48,7 +48,7 @@ Verify that `build/distributions/` contains all **24** expected files:
    - Install Stockfish (`apt install stockfish` or download Stockfish 16 for your CPU) and either copy the binary to `plugins/GameCraft/games/chess/engines/stockfish-16` (`chmod +x`) or set `engine.path: "/usr/games/stockfish"` in `plugins/GameCraft/games/chess.yml`.
 5. *(Optional Java pack hosting check)*: Set `resource-pack.enabled: true`, `resource-pack.host.enabled: true`, `resource-pack.host.port: 8765`, and `resource-pack.public-url: "http://127.0.0.1:8765/gamecraft.zip"` in `config.yml`.
 6. Restart the Paper server.
-7. Launch Minecraft Java with **Fabric Loader + Fabric API** and the matching `gamecraft-client-<mc-version>-0.1.0.jar` in `.minecraft/mods/`.
+7. Launch Minecraft Java with **Fabric Loader + Fabric API** and the matching `gamecraft-client-<mc-version>-3.2467.jar` in `.minecraft/mods/`.
 
 ### Pass criteria
 - [ ] Server console logs all **8** modules loaded cleanly with zero exceptions.
@@ -167,8 +167,8 @@ Start each game via `/gc play` (test both **Play vs Computer** and **Create Mult
 ## 7. Test Suite 6 — Fabric & NeoForge Dedicated Servers + Cross-Loader Play
 
 ### Setup steps
-1. **Fabric server** (`1.21.11` or `26.x`): Drop `gamecraft-fabric-<mc>-0.1.0+<mc>.jar` + Fabric API into `mods/`. Drop all 8 game module JARs (`chess.jar` .. `sudoku.jar`) into `config/gamecraft/modules/`, enable them in `config/gamecraft/config.yml`, and configure Stockfish in `config/gamecraft/games/chess.yml`.
-2. **NeoForge server** (`1.21.11` or `26.x`): Drop `gamecraft-neoforge-<mc>-0.1.0+<mc>.jar` into `mods/`. Drop the exact same 8 game module JARs into `config/gamecraft/modules/`, enable them in `config/gamecraft/config.yml`, and configure Stockfish in `config/gamecraft/games/chess.yml`.
+1. **Fabric server** (`1.21.11` or `26.x`): Drop `gamecraft-fabric-<mc>-3.2467+<mc>.jar` + Fabric API into `mods/`. Drop all 8 game module JARs (`chess.jar` .. `sudoku.jar`) into `config/gamecraft/modules/`, enable them in `config/gamecraft/config.yml`, and configure Stockfish in `config/gamecraft/games/chess.yml`.
+2. **NeoForge server** (`1.21.11` or `26.x`): Drop `gamecraft-neoforge-<mc>-3.2467+<mc>.jar` into `mods/`. Drop the exact same 8 game module JARs into `config/gamecraft/modules/`, enable them in `config/gamecraft/config.yml`, and configure Stockfish in `config/gamecraft/games/chess.yml`.
 
 ### Pass criteria
 - [ ] Both Fabric and NeoForge dedicated servers boot cleanly with zero client-classloading crashes (`NoClassDefFoundError`) and log all 8 loaded modules.
@@ -192,7 +192,7 @@ Start each game via `/gc play` (test both **Play vs Computer** and **Create Mult
 | Symptom | Cause & Fix |
 | --- | --- |
 | `chess` is missing from `/gc play` | Stockfish binary is not configured or not executable. Check `plugins/GameCraft/games/chess.yml` (`engine.path`) and run `chmod +x` on the Stockfish binary, then restart. |
-| Java player gets "Install the GameCraft Fabric client mod" | Client is vanilla or running a mismatched Minecraft version. Install Fabric Loader + Fabric API + matching `gamecraft-client-<version>-0.1.0.jar` (`1.21.11`, `26.1.2`, `26.2`, or `26.3`). |
+| Java player gets "Install the GameCraft Fabric client mod" | Client is vanilla or running a mismatched Minecraft version. Install Fabric Loader + Fabric API + matching `gamecraft-client-<version>-3.2467.jar` (`1.21.11`, `26.1.2`, `26.2`, or `26.3`). |
 | Bedrock player sees plain paper icons in hotbar | `gc-geyser-addon.jar` is not in Geyser's `extensions/` folder, or Geyser wasn't restarted after adding it. Check Geyser startup logs for `Registered 200 GameCraft custom item definitions`. |
 | Bedrock player gets a 2-column Dialog instead of icon `SimpleForm` | Geyser is running on a proxy without `floodgate-spigot` on Paper. Both UIs are fully playable; install `floodgate-spigot` (with proxy `send-floodgate-data: true`) on Paper if you want Cumulus `SimpleForm` button icons. |
 | Cross-server `/gc invite` says player is offline | Verify `proxy.type` is set to `velocity` or `bungeecord` in `plugins/GameCraft/config.yml` on **every** Paper backend, and `gc-velocity.jar` / `gc-bungeecord.jar` is loaded on the proxy. |

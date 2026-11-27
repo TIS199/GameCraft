@@ -16,8 +16,8 @@
 This compiles, tests, and collects all **24** release artifacts into `build/distributions/`:
 
 - `GameCraft.jar` — Paper/Folia core plugin (`paper-plugin.yml`, Paper 1.21.11+ / 26.x), with `packs/gamecraft-resource-pack.zip` embedded inside.
-- `gamecraft-fabric-<minecraft-version>-0.1.0+<minecraft-version>.jar` — Universal **Fabric server + client** mod (4 builds: `1.21.11`, `26.1.2`, `26.2`, `26.3`), bundling `mod-common`, `gamecraft-api`, `snakeyaml`, and all 200 assets via JiJ.
-- `gamecraft-neoforge-<minecraft-version>-0.1.0+<minecraft-version>.jar` — Universal **NeoForge server + client** mod (4 builds: `1.21.11`, `26.1.2`, `26.2`, `26.3`), bundling `mod-common`, `gamecraft-api`, `snakeyaml`, and all 200 assets via Jar-in-Jar.
+- `gamecraft-fabric-<minecraft-version>-3.2467+<minecraft-version>.jar` — Universal **Fabric server + client** mod (4 builds: `1.21.11`, `26.1.2`, `26.2`, `26.3`), bundling `mod-common`, `gamecraft-api`, `snakeyaml`, and all 200 assets via JiJ.
+- `gamecraft-neoforge-<minecraft-version>-3.2467+<minecraft-version>.jar` — Universal **NeoForge server + client** mod (4 builds: `1.21.11`, `26.1.2`, `26.2`, `26.3`), bundling `mod-common`, `gamecraft-api`, `snakeyaml`, and all 200 assets via Jar-in-Jar.
 - `gamecraft-api-<version>.jar` — compile-time pure-Java SPI JAR for third-party game module developers (do not place in `plugins/` or `mods/`).
 - `chess.jar`, `ludo.jar`, `chinese-checkers.jar`, `checkers.jar`, `monopoly.jar`, `uno.jar`, `solitaire.jar`, `sudoku.jar` — standalone pure-Java game modules placed in `plugins/GameCraft/modules/` (Paper) or `config/gamecraft/modules/` (Fabric & NeoForge).
 - `gc-velocity.jar` — Velocity 3.4+ / 4.x proxy plugin for cross-server invites, automatic server switching, and `/gcnetwork`.

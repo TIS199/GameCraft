@@ -6,7 +6,7 @@ base {
     archivesName.set("gamecraft-neoforge-1.21.11")
 }
 
-version = "0.1.0+1.21.11"
+version = "3.2467+1.21.11"
 
 neoForge {
     enable {

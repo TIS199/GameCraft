@@ -393,7 +393,7 @@ public final class PaperFeatureDialogs {
                         if (p != null && plugin.command() != null) plugin.command().openLobbyDialog(p, true);
                     }, DialogMenuService.singleUseOptions())).build();
             Dialog dialog = Dialog.create(factory -> factory.empty()
-                    .base(DialogBase.builder(MINI.deserialize("<gradient:#FFB703:#FB8500><bold>✦ Player Profile &amp; Stats</bold></gradient>"))
+                    .base(DialogBase.builder(MINI.deserialize("<gradient:#FFB703:#FB8500><bold>✦ Player Profile & Stats</bold></gradient>"))
                             .canCloseWithEscape(true).pause(false)
                             .afterAction(DialogBase.DialogAfterAction.CLOSE).body(body).build())
                     .type(buttons.isEmpty() ? DialogType.notice(back)

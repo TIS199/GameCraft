@@ -56,6 +56,7 @@ tasks.named<Jar>("jar") {
 }
 
 tasks.processResources {
+    inputs.property("version", project.version)
     dependsOn(":resource-packs:javaPack")
     from(rootProject.file("resource-packs/build/packs/gamecraft-resource-pack.zip")) {
         into("packs")

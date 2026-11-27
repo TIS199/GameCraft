@@ -1,5 +1,54 @@
 {
   "schemaVersion": 1,
   "apiVersion": 1,
-  "modules": []
+  "modules": [
+    {
+      "id": "chess",
+      "version": "0.2.0",
+      "url": "https://github.com/TIS199/GameCraft/releases/download/v3.2467/chess.jar",
+      "sha256": "596a083ef09179fc38a14e905fc011c09ae4743bdde9fde8e0a836005e3cd659"
+    },
+    {
+      "id": "checkers",
+      "version": "0.1.0",
+      "url": "https://github.com/TIS199/GameCraft/releases/download/v3.2467/checkers.jar",
+      "sha256": "e18772ea676925a2f13e7de0537897f172b11b87b86d6643da33d85f827c9dc1"
+    },
+    {
+      "id": "ludo",
+      "version": "0.1.0",
+      "url": "https://github.com/TIS199/GameCraft/releases/download/v3.2467/ludo.jar",
+      "sha256": "414e501b19d4244d6b2de48ed875e227f0d1d19c03ecd4b75e1d192b35118219"
+    },
+    {
+      "id": "chinese-checkers",
+      "version": "0.1.0",
+      "url": "https://github.com/TIS199/GameCraft/releases/download/v3.2467/chinese-checkers.jar",
+      "sha256": "40e34ba969eda73942712f3d137f63fb6c70ac79d9903091be73f2eb50971e8b"
+    },
+    {
+      "id": "monopoly",
+      "version": "0.1.0",
+      "url": "https://github.com/TIS199/GameCraft/releases/download/v3.2467/monopoly.jar",
+      "sha256": "d1b1dfc8abca3cf68f51e7c873aea3737103b3f93e894eeb87e5b5f7a824c050"
+    },
+    {
+      "id": "uno",
+      "version": "0.1.0",
+      "url": "https://github.com/TIS199/GameCraft/releases/download/v3.2467/uno.jar",
+      "sha256": "dbce2e704f4c6420d0d9ff3b2320d61aa35ead3827831de243865de82a260f35"
+    },
+    {
+      "id": "solitaire",
+      "version": "0.1.0",
+      "url": "https://github.com/TIS199/GameCraft/releases/download/v3.2467/solitaire.jar",
+      "sha256": "29ff574ca67e8370bb5cf24c048b52460aa3f62d91c80a83962e712078d0c14a"
+    },
+    {
+      "id": "sudoku",
+      "version": "0.1.0",
+      "url": "https://github.com/TIS199/GameCraft/releases/download/v3.2467/sudoku.jar",
+      "sha256": "3c48ee91c94c176262ad20c98962bfe64a346350aecff6788d285b7b68cfd610"
+    }
+  ]
 }

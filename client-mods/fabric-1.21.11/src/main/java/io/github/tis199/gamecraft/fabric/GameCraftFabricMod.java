@@ -655,7 +655,7 @@ public final class GameCraftFabricMod implements ModInitializer {
         @Override public String mcVersion() { return "1.21.11"; }
         @Override public String version() {
             return FabricLoader.getInstance().getModContainer("gamecraft")
-                    .map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse("0.1.0");
+                    .map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse("3.2467");
         }
 
         @Override public void runMainThread(Runnable task) { server.execute(task); }

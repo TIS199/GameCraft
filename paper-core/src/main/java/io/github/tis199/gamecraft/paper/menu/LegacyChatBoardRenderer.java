@@ -47,7 +47,7 @@ public final class LegacyChatBoardRenderer {
                 Component btn = MINI.deserialize("<yellow><bold>[" + esc(m.descriptor().displayName()) + "]</bold></yellow> ")
                         .clickEvent(ClickEvent.runCommand("/gc play " + m.descriptor().id()))
                         .hoverEvent(HoverEvent.showText(MINI.deserialize(
-                                "<white>" + esc(m.descriptor().description()) + "</white>\n<gray>Click to configure &amp; play</gray>")));
+                                "<white>" + esc(m.descriptor().description()) + "</white>\n<gray>Click to configure & play</gray>")));
                 row = row.append(btn);
                 count++;
                 if (count % 4 == 0) {

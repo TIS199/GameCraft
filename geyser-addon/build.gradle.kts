@@ -18,6 +18,7 @@ tasks.test {
 }
 
 tasks.processResources {
+    inputs.property("version", project.version)
     dependsOn(":resource-packs:bedrockPack")
     from(rootProject.file("resource-packs/build/packs/gamecraft-bedrock.mcpack")) {
         into("packs")
