@@ -2,68 +2,97 @@ package io.github.tis199.gamecraft.client;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import io.github.tis199.gamecraft.client.model.GameSceneState;
 import io.github.tis199.gamecraft.client.model.FurnitureState;
+import io.github.tis199.gamecraft.client.model.GameSceneState;
 import io.github.tis199.gamecraft.client.protocol.ClientPayload;
 import io.github.tis199.gamecraft.client.protocol.FurniturePayload;
 import io.github.tis199.gamecraft.client.protocol.ScenePayload;
 import io.github.tis199.gamecraft.client.render.GameBoardRenderer;
+import io.github.tis199.gamecraft.client.screen.GameCraftToast;
 import io.github.tis199.gamecraft.client.screen.UnoHandScreen;
 import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.client.networking.v1.C2SPlayChannelEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+import net.fabricmc.fabric.api.networking.v1.PacketSender;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.network.packet.CustomPayload;
+import net.minecraft.component.DataComponentTypes;
+import net.minecraft.component.type.NbtComponent;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.item.ItemStack;
 import net.minecraft.util.ActionResult;
-import net.minecraft.util.Identifier;
 
-import java.nio.charset.StandardCharsets;
-import java.util.Map;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 public final class GameCraftClient implements ClientModInitializer {
     public static final int PROTOCOL = 1;
     private static final Map<UUID, GameSceneState> SCENES = new ConcurrentHashMap<>();
-    private static final Map<UUID, FurnitureState> FURNITURE = new ConcurrentHashMap<>();
+    private static volatile Map<UUID, FurnitureState> furnitureMap = Map.of();
 
     @Override
     public void onInitializeClient() {
-        PayloadTypeRegistry.playS2C().register(ScenePayload.ID, ScenePayload.CODEC);
-        PayloadTypeRegistry.playS2C().register(FurniturePayload.ID, FurniturePayload.CODEC);
-        PayloadTypeRegistry.playC2S().register(ClientPayload.ID, ClientPayload.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(ScenePayload.ID, (payload, context) ->
                 accept(payload.json(), context.client()));
         ClientPlayNetworking.registerGlobalReceiver(FurniturePayload.ID, (payload, context) ->
                 acceptFurniture(payload.json()));
+
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
             GameBoardRenderer.clearAll();
             SCENES.clear();
-            FURNITURE.clear();
-            sendHello();
+            furnitureMap = Map.of();
+            sendHello(sender);
         });
-        WorldRenderEvents.AFTER_ENTITIES.register(GameBoardRenderer::render);
+        C2SPlayChannelEvents.REGISTER.register((handler, sender, client, channels) -> {
+            if (channels.contains(ClientPayload.ID.id())) {
+                sendHello(sender);
+            }
+        });
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            GameBoardRenderer.clearAll();
+            SCENES.clear();
+            furnitureMap = Map.of();
+        });
+
+        WorldRenderEvents.BEFORE_ENTITIES.register(GameBoardRenderer::render);
+
         UseBlockCallback.EVENT.register((player, world, hand, hit) -> {
             if (!world.isClient() || hand != net.minecraft.util.Hand.MAIN_HAND) return ActionResult.PASS;
             MinecraftClient client = MinecraftClient.getInstance();
-            if (client.currentScreen != null) return ActionResult.PASS;
-            GameSceneState scene = nearestScene(world.getRegistryKey().getValue().toString(), hit.getPos().x, hit.getPos().z);
+            if (client.currentScreen != null || isHoldingGameControl(player)) return ActionResult.PASS;
+            double hx = hit.getPos().x;
+            double hy = hit.getPos().y;
+            double hz = hit.getPos().z;
+            GameSceneState scene = nearestScene(world.getRegistryKey().getValue().toString(), hx, hy, hz);
             if (scene == null) return ActionResult.PASS;
-            GameBoardRenderer.click(scene, hit.getPos().x, hit.getPos().z);
-            return ActionResult.SUCCESS;
+            return GameBoardRenderer.click(scene, hx, hz) ? ActionResult.SUCCESS : ActionResult.PASS;
         });
     }
 
-    private static GameSceneState nearestScene(String world, double x, double z) {
+    private static boolean isHoldingGameControl(PlayerEntity player) {
+        if (player == null) return false;
+        ItemStack stack = player.getMainHandStack();
+        if (stack.isEmpty()) return false;
+        NbtComponent data = stack.get(DataComponentTypes.CUSTOM_DATA);
+        if (data == null) return false;
+        String raw = data.copyNbt().toString();
+        return raw.contains("gc_ctrl") || raw.contains("game-control");
+    }
+
+    private static GameSceneState nearestScene(String world, double x, double y, double z) {
         return SCENES.values().stream()
                 .filter(scene -> scene.world().equals(world))
-                .filter(scene -> Math.abs(x - scene.x()) <= 1.6 && Math.abs(z - scene.z()) <= 1.6)
-                .min(java.util.Comparator.comparingDouble(scene -> squared(x - scene.x(), z - scene.z())))
+                .filter(scene -> Math.abs(y - scene.y()) <= 1.25)
+                .filter(scene -> Math.abs(x - scene.x()) <= GameBoardRenderer.halfWidth(scene.game()) + 0.15
+                        && Math.abs(z - scene.z()) <= GameBoardRenderer.halfDepth(scene.game()) + 0.15)
+                .min(Comparator.comparingDouble(scene -> squared(x - scene.x(), z - scene.z())))
                 .orElse(null);
     }
 
@@ -73,9 +102,10 @@ public final class GameCraftClient implements ClientModInitializer {
 
     public static Collection<GameSceneState> scenes() { return List.copyOf(SCENES.values()); }
 
-    public static Collection<FurnitureState> furniture() { return List.copyOf(FURNITURE.values()); }
+    public static Collection<FurnitureState> furniture() { return furnitureMap.values(); }
 
     public static void sendAction(GameSceneState scene, String choice) {
+        if (!ClientPlayNetworking.canSend(ClientPayload.ID)) return;
         JsonObject packet = base("action");
         packet.addProperty("session", scene.sessionId().toString());
         packet.addProperty("actionType", scene.actionType());
@@ -84,14 +114,16 @@ public final class GameCraftClient implements ClientModInitializer {
     }
 
     public static void requestHand(GameSceneState scene) {
+        if (!ClientPlayNetworking.canSend(ClientPayload.ID)) return;
         JsonObject packet = base("open_hand");
         packet.addProperty("session", scene.sessionId().toString());
         ClientPlayNetworking.send(new ClientPayload(packet.toString()));
     }
 
-    private static void sendHello() {
+    private static void sendHello(PacketSender sender) {
+        if (!ClientPlayNetworking.canSend(ClientPayload.ID)) return;
         JsonObject packet = base("hello");
-        ClientPlayNetworking.send(new ClientPayload(packet.toString()));
+        sender.sendPacket(new ClientPayload(packet.toString()));
     }
 
     private static JsonObject base(String kind) {
@@ -121,6 +153,13 @@ public final class GameCraftClient implements ClientModInitializer {
                     SCENES.put(scene.sessionId(), scene);
                     client.execute(() -> client.setScreen(new UnoHandScreen(scene)));
                 }
+                case "toast" -> {
+                    String icon = packet.has("icon") ? packet.get("icon").getAsString() : "gamecraft-control";
+                    String title = packet.has("title") ? packet.get("title").getAsString() : "GameCraft";
+                    String subtitle = packet.has("subtitle") ? packet.get("subtitle").getAsString() : "";
+                    int accent = packet.has("accent") ? packet.get("accent").getAsInt() : 0xFFFFD43B;
+                    client.execute(() -> client.getToastManager().add(new GameCraftToast(icon, title, subtitle, accent)));
+                }
                 default -> { }
             }
         } catch (RuntimeException ignored) {
@@ -139,8 +178,7 @@ public final class GameCraftClient implements ClientModInitializer {
                 FurnitureState furniture = FurnitureState.parse(items.get(i).getAsJsonObject());
                 updated.put(furniture.id(), furniture);
             }
-            FURNITURE.clear();
-            FURNITURE.putAll(updated);
+            furnitureMap = Map.copyOf(updated);
         } catch (RuntimeException ignored) {
             // Ignore malformed furniture updates so they cannot break client rendering.
         }

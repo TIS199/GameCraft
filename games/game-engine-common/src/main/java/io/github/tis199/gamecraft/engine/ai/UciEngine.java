@@ -81,28 +81,32 @@ public final class UciEngine implements LocalEngine, AutoCloseable {
 
         ProcessBuilder builder = new ProcessBuilder(binary.toString());
         process = builder.start();
-        writer = new BufferedWriter(new OutputStreamWriter(process.getOutputStream(), StandardCharsets.UTF_8));
-        Thread stdout = new Thread(() -> pump(process.getInputStream()), "GameCraft-engine-out-" + id);
-        stdout.setDaemon(true);
-        stdout.start();
-        Thread stderr = new Thread(() -> drain(process.getErrorStream()), "GameCraft-engine-err-" + id);
-        stderr.setDaemon(true);
-        stderr.start();
+        try {
+            writer = new BufferedWriter(new OutputStreamWriter(process.getOutputStream(), StandardCharsets.UTF_8));
+            Thread stdout = new Thread(() -> pump(process.getInputStream()), "GameCraft-engine-out-" + id);
+            stdout.setDaemon(true);
+            stdout.start();
+            Thread stderr = new Thread(() -> drain(process.getErrorStream()), "GameCraft-engine-err-" + id);
+            stderr.setDaemon(true);
+            stderr.start();
 
-        send("uci");
-        await("uciok");
-        if (id.equalsIgnoreCase("stockfish") && !engineName.toLowerCase(java.util.Locale.ROOT).contains("stockfish")) {
+            send("uci");
+            await("uciok");
+            if (id.equalsIgnoreCase("stockfish") && !engineName.toLowerCase(java.util.Locale.ROOT).contains("stockfish")) {
+                throw new IOException("Chess requires Stockfish; the configured UCI engine identified itself as '"
+                        + (engineName.isBlank() ? "unknown" : engineName) + "'");
+            }
+            for (Map.Entry<String, String> option : config.options().entrySet()) {
+                if (option.getKey().equalsIgnoreCase("download-sha256")) continue;
+                validateLimit(option.getKey(), option.getValue());
+                send("setoption name " + safeOptionName(option.getKey()) + " value " + safeToken(option.getValue()));
+            }
+            send("isready");
+            await("readyok");
+        } catch (IOException | RuntimeException ex) {
             closeProcess();
-            throw new IOException("Chess requires Stockfish; the configured UCI engine identified itself as '"
-                    + (engineName.isBlank() ? "unknown" : engineName) + "'");
+            throw ex;
         }
-        for (Map.Entry<String, String> option : config.options().entrySet()) {
-            if (option.getKey().equalsIgnoreCase("download-sha256")) continue;
-            validateLimit(option.getKey(), option.getValue());
-            send("setoption name " + safeToken(option.getKey()) + " value " + safeToken(option.getValue()));
-        }
-        send("isready");
-        await("readyok");
     }
 
     @Override public String id() { return id; }
@@ -122,8 +126,14 @@ public final class UciEngine implements LocalEngine, AutoCloseable {
                 send(options);
                 long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(config.timeoutMs());
                 while (!closed.get() && System.nanoTime() < deadline) {
-                    String line = output.poll(Math.max(1, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
-                    if (line == null) continue;
+                    long remainingNanos = Math.max(1L, deadline - System.nanoTime());
+                    String line = output.poll(Math.min(remainingNanos, TimeUnit.MILLISECONDS.toNanos(250)), TimeUnit.NANOSECONDS);
+                    if (line == null) {
+                        if (process == null || !process.isAlive()) {
+                            throw new IOException("Engine process exited unexpectedly during search");
+                        }
+                        continue;
+                    }
                     if (line.startsWith("bestmove ")) {
                         String[] fields = line.split("\\s+");
                         return fields.length > 1 && !fields[1].equals("(none)") && !fields[1].equals("0000")
@@ -249,6 +259,11 @@ public final class UciEngine implements LocalEngine, AutoCloseable {
         } catch (AtomicMoveNotSupportedException exception) {
             Files.move(partial, destination, StandardCopyOption.REPLACE_EXISTING);
         }
+    }
+
+    private static String safeOptionName(String value) throws IOException {
+        if (value == null || !value.matches("[A-Za-z0-9 _.-]{1,64}")) throw new IOException("Invalid UCI option name");
+        return value.trim();
     }
 
     private static String safeToken(String value) throws IOException {

@@ -1,37 +1,396 @@
-# GameCraft
+<div align="center">
 
-GameCraft is a lobby-games platform for Paper and Folia servers. The core provides shared game sessions, animated in-world 3D boards and pieces, game-specific tables and chairs, storage, optional integrations, and a versioned API. `/gc play` opens a chest menu for game and room setup; active gameplay stays in the world, where players click pieces and controls.
+<img src="docs/assets/banner.png" alt="GameCraft — Modular 2D & 3D Tabletop Games for Minecraft" width="760">
 
-The repository currently contains separate modules for Chess, Ludo, Chinese Checkers, Checkers, Monopoly, UNO, Solitaire, and Sudoku. The core JAR does not embed those games. The distribution build produces one JAR per game alongside the core and companion artifacts.
+# ✦ GameCraft ✦
 
-In-world gameplay uses a required Fabric client mod. Separate builds target Minecraft Java 1.20.1, 1.21.1, 1.21.11, 26.1.2, 26.2, and 26.3. Each mod bundles game furniture and piece models, board textures, click handling, move animation, and the UNO hand screen. Install the build matching the player's Minecraft version; a server resource pack does not replace the mod.
+### **Turn Any Minecraft Server or World Into a Living Tabletop Arcade**
 
-## Build
+*Play **8 modular board, card & puzzle games** in **zero-mod 2D interactive Dialogs** or **animated 3D tabletops** — seamlessly across **Paper / Folia**, **Fabric**, **NeoForge**, **Velocity / BungeeCord**, and **Geyser / Bedrock**.*
 
-Build the distribution with JDK 25:
+<p>
+  <a href="https://github.com/TIS199/GameCraft/releases"><img src="https://img.shields.io/badge/Minecraft-1.21.11%20%E2%80%93%2026.3-2ecc71?style=for-the-badge&logo=minecraft&logoColor=white" alt="Minecraft 1.21.11 - 26.3"></a>
+  <img src="https://img.shields.io/badge/Paper%20%7C%20Folia-Supported-ffb703?style=for-the-badge&logo=paper&logoColor=1a1a1a" alt="Paper and Folia">
+  <img src="https://img.shields.io/badge/Fabric%20%7C%20NeoForge-Universal%20Mod-4dabf7?style=for-the-badge" alt="Fabric and NeoForge">
+  <img src="https://img.shields.io/badge/Bedrock-Geyser%20%2B%20Floodgate-20c997?style=for-the-badge" alt="Bedrock Cross-Play">
+  <img src="https://img.shields.io/badge/Java-21%2B%20%2F%2025-fb8500?style=for-the-badge&logo=openjdk&logoColor=white" alt="Java 21+ / 25">
+  <a href="https://bstats.org/plugin/bukkit/GameCraft/35705"><img src="https://img.shields.io/badge/bStats-%2335705-9775fa?style=for-the-badge" alt="bStats 35705"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-LGPL--3.0-3b82f6?style=for-the-badge" alt="License LGPL-3.0"></a>
+  <img src="https://img.shields.io/badge/Made%20in-Bangladesh-006a4e?style=for-the-badge&labelColor=f42a41" alt="Made in Bangladesh">
+</p>
 
-```sh
-./gradlew assembleDistribution
+**[Visual Showcase](#-visual-showcase)** · **[The 8 Games](#-8-modular-games--pick-only-what-you-want)** · **[Why GameCraft](#-what-makes-gamecraft-different)** · **[Quick Start](#-quick-start)** · **[Commands & Perms](#-commands--permissions)** · **[Integrations](#-modern-ecosystem-integrations)** · **[Build](#-building-from-source)**
+
+</div>
+
+---
+
+## ✨ Why Choose Between Vanilla Accessibility and 3D Immersion?
+
+Most Minecraft minigame plugins force an awkward compromise: clunky chest GUIs, or mandatory client mods that lock out vanilla & Bedrock friends. **GameCraft breaks that wall.**
+
+- **🎮 Zero-Mod 2D Interactive Dialogs (Vanilla Java)** — Unmodded players join, accept the unified resource pack, run `/gc play`, and click crisp bitmap-font boards, cards, and pieces directly inside **native Minecraft Dialogs** (*zero chest GUIs!*).
+- **🧊 Animated 3D Tabletops (Optional Fabric & NeoForge Mod)** — Players with the optional universal mod see sculpted wooden 3×3 tables, auto-facing chairs, animated 3D pieces, fanned UNO hands, and custom headerless Toasts — and can **hot-swap between 2D and 3D mid-match** (`/gc mode 2d|3d|auto`)!
+- **📱 True Bedrock Cross-Play (Geyser + Floodgate)** — Bedrock players sit right beside 2D and 3D Java players via custom `.mcpack` icons, 3D tables, and native **Cumulus Forms** served automatically by `gc-geyser-addon.jar`.
+- **🧩 100% Modular Pure-Java Game JARs** — Not a single game is hardcoded into the core. Paper, Folia, Fabric, and NeoForge all load the **exact same 8 game module JARs** via `ServiceLoader`. Install all 8, or drop in just Chess and UNO.
+
+---
+
+## 📸 Visual Showcase
+
+### One Lobby. Zero Chest GUIs. Instant Match Setup.
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/assets/lobby-menu.png" alt="GameCraft Native Dialog Lobby" width="100%">
+      <br><sub><b>Native Minecraft Dialog Lobby</b> — Country flag badge, live 2D/3D switcher, invites, leaderboards &amp; all 8 modules</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/assets/uno-setup-dialog.png" alt="GameCraft Match Setup Dialog" width="100%">
+      <br><sub><b>Rich Match Setup</b> — Solo / vs Computer / Multiplayer rooms, seat sliders, difficulty, turn clocks &amp; timeout rules</sub>
+    </td>
+  </tr>
+</table>
+
+### Same Match — Vanilla 2D Dialog *vs.* Modded 3D Tabletop
+
+Play seamlessly side-by-side, or switch views anytime with one click!
+
+<table>
+  <thead>
+    <tr>
+      <th align="center" width="50%">🖱️ Vanilla Java — Interactive 2D Dialog</th>
+      <th align="center" width="50%">🧊 Modded Java — Animated 3D Tabletop</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="center">
+        <img src="docs/assets/chess-2d-toasts.png" alt="Chess 2D Board and Custom Toasts" width="100%">
+        <br><sub><b>Chess (2D)</b> — Staunton sprites, hover square hints &amp; custom top-right Toasts</sub>
+      </td>
+      <td align="center">
+        <img src="docs/assets/chess-3d-table.png" alt="Chess 3D Tabletop" width="100%">
+        <br><sub><b>Chess (3D)</b> — Sculpted 3D pieces on a 3×3 framed board with live BossBar</sub>
+      </td>
+    </tr>
+    <tr>
+      <td align="center">
+        <img src="docs/assets/uno-2d-hand.png" alt="UNO 2D Interactive Hand" width="100%">
+        <br><sub><b>UNO (2D)</b> — Clickable green-highlighted legal cards &amp; live draw/discard piles</sub>
+      </td>
+      <td align="center">
+        <img src="docs/assets/uno-3d-table.png" alt="UNO 3D Tabletop" width="100%">
+        <br><sub><b>UNO (3D)</b> — Felt tabletop with fanned 3D cards, deck &amp; active color ring</sub>
+      </td>
+    </tr>
+    <tr>
+      <td align="center">
+        <img src="docs/assets/sudoku-2d-board.png" alt="Sudoku 2D 9x9 Grid" width="100%">
+        <br><sub><b>Sudoku (2D)</b> — Crisp 9×9 grid with shaded 3×3 boxes &amp; turn Toast</sub>
+      </td>
+      <td align="center">
+        <img src="docs/assets/sudoku-3d-table.png" alt="Sudoku 3D Tabletop" width="100%">
+        <br><sub><b>Sudoku (3D)</b> — Tactile raised ceramic digit tiles on a physical table</sub>
+      </td>
+    </tr>
+    <tr>
+      <td align="center">
+        <img src="docs/assets/solitaire-2d-table.png" alt="Solitaire 2D Table" width="100%">
+        <br><sub><b>Solitaire (2D)</b> — Full Klondike stock, waste, 4 Ace foundations &amp; 7 columns</sub>
+      </td>
+      <td align="center">
+        <img src="docs/assets/solitaire-3d-table.png" alt="Solitaire 3D Table" width="100%">
+        <br><sub><b>Solitaire (3D)</b> — Stacked face-down decks, green selection ring &amp; live counter</sub>
+      </td>
+    </tr>
+  </tbody>
+</table>
+
+### Custom Toasts, Victory HUD, Country Flags & ELO Profiles
+
+<table>
+  <tr>
+    <td align="center" width="55%">
+      <img src="docs/assets/uno-victory-hud.png" alt="GameCraft Victory Screen, Toasts and Match Log" width="100%">
+      <br><sub><b>Live Match Feedback</b> — Victory titles, custom 20×20 icon Toasts &amp; clean color-coded match logs</sub>
+    </td>
+    <td align="center" width="45%">
+      <img src="docs/assets/profile-stats-flags.png" alt="Player Profile, Country Flags and ELO Stats" width="100%">
+      <br><sub><b>Profiles &amp; 249 Country Flags</b> — Per-game ELO, W-L-D records, streaks &amp; instant flag picker</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+## 🎲 8 Modular Games — Pick Only What You Want
+
+Every game ships as an independent, pure-Java module JAR (`build/distributions/<game>.jar`) that works identically on **Paper/Folia**, **Fabric**, and **NeoForge**.
+
+| Game | Module JAR | Players | AI / Engine | Highlights |
+| :--- | :--- | :---: | :--- | :--- |
+| **♟️ Chess** | `chess.jar` | 1–2 | **Stockfish UCI** (4 difficulties) | Full legal rules via Chesslib, promotions, castling, en passant, draw offers & Staunton 2D/3D sets |
+| **🔴 Checkers** | `checkers.jar` | 1–2 | Built-in AI (4 difficulties) | Classic 8×8 board, forced captures, multi-jumps & automatic kinging |
+| **🎲 Ludo** | `ludo.jar` | 2–4 | Built-in AI + bots | Classic race-to-home Ludo with optional **2v2 team mode** & animated 3D dice |
+| **⭐ Chinese Checkers** | `chinese-checkers.jar` | 2–6 | Built-in AI + bots | Six-pointed star hexagram board with multi-hop marble chains |
+| **🎩 Monopoly** | `monopoly.jar` | 2–6 | Built-in AI + bots | Properties, rent, houses, hotels, jail, auctions, bankruptcy & live TabList net-worth HUD |
+| **🃏 UNO** | `uno.jar` | 2–10 | Built-in AI + bots | Wilds, +2/+4, Skip, Reverse, UNO calls, 2D playable-card highlights & 3D fanned hands |
+| **♠️ Solitaire** | `solitaire.jar` | Solo | Built-in rules | Classic Klondike Solitaire with **Draw-1** and **Draw-3** modes & cascade hover previews |
+| **🔢 Sudoku** | `sudoku.jar` | 1–9 | Puzzle generator | Solo puzzle solver or **multiplayer 9×9 speed race** with live solved counters |
+
+> **Stockfish Note:** Chess requires an external [Stockfish](https://github.com/official-stockfish/Stockfish) binary (Stockfish 16 by default, never bundled) configured via path or SHA-256 verified HTTPS download in `games/chess.yml`. All other 7 games are 100% self-contained!
+
+---
+
+## 🚀 What Makes GameCraft Different?
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🌍 249 Country Flags (Strictly Scoped)</h3>
+      <ul>
+        <li>Reads player flags automatically from <b>BetterChat</b> if installed.</li>
+        <li>Otherwise ships all <b>249 Twemoji national flags + Earth</b> (<code>gamecraft:flags</code>), prompts players once on first play, and lets them change anytime with <code>/gc flag</code>.</li>
+        <li>Displays <code>[flag] Name</code> <b>exclusively inside GameCraft</b> — never touching your server's global chat, nametags, or other plugins.</li>
+      </ul>
+    </td>
+    <td width="50%" valign="top">
+      <h3>💬 Private Match Chat Channels</h3>
+      <ul>
+        <li>Multiplayer matches automatically place players into a private <code>[✦ Game]</code> Match Chat channel.</li>
+        <li>Prefix any message with <code>!</code> to send to global chat, or toggle freely via <code>/gc chat</code>.</li>
+        <li>Reflectively hooks <b>VentureChat</b> on Paper (restoring prior channels after matches) and guarantees <b>zero leaks to DiscordSRV</b>.</li>
+      </ul>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🏆 Database Leaderboards &amp; Live HUDs</h3>
+      <ul>
+        <li>Hardened <b>SQLite (WAL)</b> for single servers or <b>MariaDB</b> for multi-server networks.</li>
+        <li>Tracks per-game &amp; overall <b>PvP ELO</b>, wins, losses, draws, winrate, and win streaks (<code>/gc lb</code>, <code>/gc stats</code>).</li>
+        <li>Live <b>TabList</b> match rosters, turn <b>BossBars</b>, top-right <b>Toasts</b>, and automatic inventory save/restore.</li>
+      </ul>
+    </td>
+    <td width="50%" valign="top">
+      <h3>🪑 Persistent &amp; Auto-Spawning Furniture</h3>
+      <ul>
+        <li><code>/gc play</code> binds to a nearby table or spawns a temporary 3×3 table that cleanly restores blocks when finished.</li>
+        <li>WorldGuard-aware: in protected spawns, runs cleanly on a virtual anchor without touching a single block.</li>
+        <li>Place permanent custom tables &amp; auto-facing chairs with <code>/gc furniture</code>.</li>
+      </ul>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🌐 Multi-Server Proxy Networks</h3>
+      <ul>
+        <li>Drop <code>gc-velocity.jar</code> (Velocity 3.4+/4.x) or <code>gc-bungeecord.jar</code> on your proxy.</li>
+        <li>Enables network-wide match counts, cross-server <code>/gc invite &lt;player&gt;</code>, and one-click server switching right into the host's waiting room.</li>
+        <li>Built-in client-spoof protection on <code>gamecraft:proxy</code>.</li>
+      </ul>
+    </td>
+    <td width="50%" valign="top">
+      <h3>📦 Central <code>manifest.xml</code> Lifecycle</h3>
+      <ul>
+        <li>Drives live announcements (<code>/gc news</code>), admin join update reminders, and default resource pack prompting.</li>
+        <li>Install or update the core or individual game modules directly in-game via <code>/gc update</code>.</li>
+        <li>Shows matching Fabric/NeoForge 3D mod links to vanilla players via <code>/gc clientmod</code>.</li>
+      </ul>
+    </td>
+  </tr>
+</table>
+
+---
+
+## 🌐 Cross-Platform Matrix
+
+All server platforms and client mods speak the exact same **Protocol v1** (`gamecraft:client`, `gamecraft:scene`, `gamecraft:furniture`) and load the **exact same 8 game module JARs**.
+
+| Platform | Artifact | Versions | Role & Capabilities |
+| :--- | :--- | :--- | :--- |
+| **Paper / Folia** | `GameCraft.jar` | `1.21.11` – `26.3` | Full core plugin, 2D Dialogs, 3D bridge, Bedrock bridge, SQLite/MariaDB, all plugin hooks, bStats `#35705` |
+| **Fabric** *(Universal)* | `gamecraft-fabric-<mc>-*.jar` | `1.21.11`, `26.1.2`, `26.2`, `26.3` | Dedicated server **+** 3D client (joins Paper/Fabric/NeoForge) **+** Singleplayer/LAN, zero mixins |
+| **NeoForge** *(Universal)* | `gamecraft-neoforge-<mc>-*.jar` | `1.21.11`, `26.1.2`, `26.2`, `26.3` | Dedicated server **+** 3D client (optional channels, joins Paper/Fabric/NeoForge) **+** Singleplayer/LAN |
+| **Velocity** | `gc-velocity.jar` | `3.4+` / `4.x` | Cross-server invites, auto-switch into waiting rooms & `/gcnetwork` |
+| **BungeeCord / Waterfall** | `gc-bungeecord.jar` | `1.21+` | Cross-server invites, auto-switch into waiting rooms & `/gcnetwork` |
+| **Geyser / Bedrock** | `gc-geyser-addon.jar` | Geyser `2.11.2+` | Auto-serves `gamecraft-bedrock.mcpack` & registers all 200 v2 custom item icons |
+| **Legacy Java** *(ViaVersion)* | Automatic fallback | `1.8.x` – `1.21.5` | Clickable chat Lobby & Board menus, legacy-safe items, emoji flags & ActionBar notifications |
+
+---
+
+## ⚡ Quick Start
+
+<details open>
+<summary><b>📄 Paper / Folia Server</b></summary>
+
+1. Drop `GameCraft.jar` into your server's `plugins/` folder and start once.
+2. Drop your chosen game module JARs (`chess.jar`, `uno.jar`, `ludo.jar`, etc.) into `plugins/GameCraft/modules/` *(or download them in-game with `/gc update module all`)*.
+3. Enable them in `plugins/GameCraft/config.yml`:
+   ```yaml
+   modules:
+     enabled-games:
+       - chess
+       - checkers
+       - ludo
+       - chinese-checkers
+       - monopoly
+       - uno
+       - solitaire
+       - sudoku
+   ```
+4. Restart the server and run **`/gc play`**!
+   - **Vanilla Java players** immediately play in **2D Dialogs** once they accept the automatic resource pack prompt.
+   - **Modded Java players** drop the matching Fabric or NeoForge JAR into `.minecraft/mods/` to unlock **3D Tabletops**.
+
+👉 Full guide: **[docs/server-setup.md](docs/server-setup.md)**
+
+</details>
+
+<details>
+<summary><b>🧵 Fabric &amp; NeoForge (Server, Client &amp; Singleplayer / LAN)</b></summary>
+
+1. Drop the matching universal JAR (`gamecraft-fabric-<mc>-*.jar` or `gamecraft-neoforge-<mc>-*.jar`) into `mods/`.
+   - *Fabric requires Fabric Loader + Fabric API for your MC version.*
+2. Start once to generate `config/gamecraft/`.
+3. Copy any of the **8 game module JARs** into `config/gamecraft/modules/` and enable them in `config/gamecraft/config.yml` (or via `/gc enable <module>`).
+4. Run **`/gc play`** in Singleplayer, LAN, or Multiplayer!
+
+👉 Full guide: **[docs/fabric-and-neoforge.md](docs/fabric-and-neoforge.md)**
+
+</details>
+
+<details>
+<summary><b>🌉 Velocity, BungeeCord &amp; Geyser / Bedrock</b></summary>
+
+- **Bedrock Cross-Play:** Drop `gc-geyser-addon.jar` into Geyser's `extensions/` directory (works on Geyser-Spigot, Geyser-Velocity, Geyser-BungeeCord, and Geyser Standalone) and restart. `gamecraft-bedrock.mcpack` and all 200 custom item mappings are extracted and registered automatically!
+- **Velocity / BungeeCord:** Drop `gc-velocity.jar` or `gc-bungeecord.jar` into the proxy's `plugins/` folder and set `proxy.type: velocity` (or `bungeecord`) in each Paper backend's `plugins/GameCraft/config.yml`.
+
+👉 Full guide: **[docs/proxy-and-geyser.md](docs/proxy-and-geyser.md)**
+
+</details>
+
+---
+
+## 🎮 Commands & Permissions
+
+<details>
+<summary><b>Click to expand complete command &amp; permission reference</b></summary>
+
+| Command | Description | Permission |
+| :--- | :--- | :--- |
+| `/gc play [game] [mode] [diff] [seats]` | Open the Lobby Dialog or launch directly into a game | `gamecraft.use` |
+| `/gc mode [2d\|3d\|auto]` | Switch between 2D Dialogs and 3D Tabletops | `gamecraft.mode.switch` |
+| `/gc flag [country]` | Open the searchable 249-flag picker or set your country flag | `gamecraft.flag.change` |
+| `/gc lb [game] [elo\|wins\|winrate\|streak]` | View database-backed leaderboards (`/gc leaderboard`, `/gc top`) | `gamecraft.leaderboard` |
+| `/gc stats [player]` | View player flag, ELO, W-L-D & best streaks | `gamecraft.use` |
+| `/gc chat [match\|global]` | Toggle private Match Chat vs. Global Chat (`!msg` escapes) | `gamecraft.chat.toggle` |
+| `/gc invite <player>` / `/gc accept [host]` | Invite local or cross-server players to your room | `gamecraft.use` |
+| `/gc room` / `/gc start` / `/gc cancel` | Inspect, start, or cancel your waiting room | `gamecraft.use` |
+| `/gc forfeit` | Forfeit your current match and restore inventory | `gamecraft.use` |
+| `/gc sit` / `/gc stand` | Sit in or stand up from a nearby GameCraft chair | *none* |
+| `/gc news` / `/gc pack` / `/gc clientmod` | Show announcements, re-send resource pack, or get 3D mod links | *none* |
+| `/gc status` / `/gc modules` / `/gc worlds` | Inspect detected hooks, loaded modules & world policies | *none* / `gamecraft.use` |
+| `/gc update [check\|core\|module <id\|all>]` | Check `manifest.xml` and stage core or module updates | `gamecraft.admin` |
+| `/gc furniture table\|chair\|give\|remove` | Place, give, or remove permanent 3×3 tables & auto-facing chairs | `gamecraft.admin` |
+| `/gc enable <id>` / `/gc disable <id>` / `/gc reload` | Toggle game modules or reload config & manifest | `gamecraft.admin` |
+| `/gcnetwork [status\|join <host>]` | *(Proxy)* Show network match totals or jump into an invited room | *none* |
+
+**Additional Permissions:** `gamecraft.play.*`, `gamecraft.play.<game>`, `gamecraft.bypass.world`, `gamecraft.bypass.cooldown`, `gamecraft.bypass.commands`
+
+</details>
+
+---
+
+## 🔌 Modern Ecosystem Integrations
+
+GameCraft hooks modern server plugins via **pure reflection** (zero GPL code bundled) and gracefully degrades whenever a plugin isn't installed:
+
+| Plugin | What GameCraft Does Automatically |
+| :--- | :--- |
+| **PlaceholderAPI** | Non-blocking 15s-cached online/offline stats & top-10 leaderboard placeholders (`%gamecraft_elo_chess%`, `%gamecraft_top_uno_1_name%`, `%gamecraft_flag_glyph%`, `%gamecraft_network_games%`, etc.) |
+| **LuckPerms 5.x** | Zero-I/O cached permission lookups + live `ContextCalculator` (`gamecraft:in-game`, `gamecraft:game`, `gamecraft:mode`, `gamecraft:in-match-chat`) |
+| **ViaVersion / Backwards / Rewind** | Seamless clickable chat Lobby & Boards for `< 1.21.6` clients down to **1.8.x**, safe legacy items, emoji flag fallbacks & ActionBar toasts |
+| **Multiverse-Core v4 & v5** | World blacklist/whitelist, per-game world restrictions, Multiverse aliases & automatic furniture resync on world load |
+| **WorldGuard** | Respects `BUILD` flags — uses a virtual table anchor in protected spawns/hubs without modifying blocks |
+| **DiscordSRV** | Styled match result & win-streak milestone embeds, optional linked-account mentions & guaranteed zero Match Chat leaks |
+| **VentureChat** | Switches players into isolated Match Chat and restores their prior VentureChat channel on match end |
+| **BetterChat** | Reads each player's existing BetterChat country flag automatically with zero double-prompting |
+| **Geyser & Floodgate** | Auto-detects Bedrock players, skips Java `.zip` packs & serves native Cumulus `SimpleForm` UIs with 200 custom icons |
+
+<details>
+<summary><b>📊 PlaceholderAPI Reference (click to expand)</b></summary>
+
+- **Server & Session:** `%gamecraft_modules_loaded%`, `%gamecraft_active_games%`, `%gamecraft_network_games%`, `%gamecraft_in_game%`, `%gamecraft_current_game%`, `%gamecraft_in_match_chat%`, `%gamecraft_mode%`, `%gamecraft_bedrock_player%`, `%gamecraft_player_sitting%`, `%gamecraft_ai_enabled%`
+- **Client & World:** `%gamecraft_client_version%`, `%gamecraft_client_protocol%`, `%gamecraft_world_allowed%`, `%gamecraft_world_alias%`, `%gamecraft_luckperms_group%`
+- **Flags:** `%gamecraft_flag%`, `%gamecraft_flag_glyph%`, `%gamecraft_flag_emoji%`, `%gamecraft_country%`
+- **Stats (Overall & Per-Game):** `%gamecraft_elo%`, `%gamecraft_wins%`, `%gamecraft_losses%`, `%gamecraft_draws%`, `%gamecraft_games%`, `%gamecraft_winrate%`, `%gamecraft_streak%`, `%gamecraft_best_streak%` *(append `_<game>`, e.g. `%gamecraft_elo_chess%`)*
+- **Top-10 Leaderboards:** `%gamecraft_top_<game|overall>_<1..10>_<name|elo|wins|losses|draws|winrate|streak|flag|flag_emoji|country>%`
+
+</details>
+
+---
+
+## 🛠️ Building from Source & Repository Layout
+
+Requires **JDK 25** (server, module, proxy & Geyser sources target Java 21 bytecode with zero NMS). Use `--max-workers=1` on low-RAM machines:
+
+```bash
+./gradlew check assembleDistribution --max-workers=1
 ```
 
-Artifacts are copied to `build/distributions/`. For installing a game, see [the build and install guide](docs/build.md); for adding one, see [the game-module developer guide](docs/game-development/README.md).
+All **24** installable release artifacts are collected in `build/distributions/`.
 
-## Documentation
+<details>
+<summary><b>📁 Project Modules &amp; Documentation Links</b></summary>
 
-- [Documentation index](docs/README.md)
-- [Server setup, modules, and commands](docs/server-setup.md)
-- [Build and artifact guide](docs/build.md)
-- [Game module development](docs/game-development/README.md)
-- [Module release manifest](docs/module-release.md)
+| Directory | Purpose |
+| :--- | :--- |
+| `paper-core/` | Paper / Folia core plugin (`GameCraft.jar`), Dialogs, 2D/3D orchestration, Bedrock bridge, plugin hooks & bStats `#35705` |
+| `mod-common/` | Shared pure-Java engine (YAML config, `ServiceLoader` modules, Rhea 2D renderer, flags, SQLite/JSON stats, `manifest.xml` client, furniture & HUDs) |
+| `client-mods/fabric-*/` | Universal Fabric server + client mods (`1.21.11`, `26.1.2`, `26.2`, `26.3`) |
+| `neoforge-mods/neoforge-*/` | Universal NeoForge server + client mods (`1.21.11`, `26.1.2`, `26.2`, `26.3`) |
+| `gamecraft-api/` | Pure-Java stable SPI for third-party game module developers |
+| `games/` | The 8 standalone game modules (`gc-chess`, `gc-checkers`, `gc-ludo`, `gc-chinese-checkers`, `gc-monopoly`, `gc-uno`, `gc-solitaire`, `gc-sudoku`) |
+| `proxy-velocity/` & `proxy-bungeecord/` | Multi-server cross-lobby proxy companions (`gc-velocity.jar`, `gc-bungeecord.jar`) |
+| `geyser-addon/` | Geyser 2.11+ extension (`gc-geyser-addon.jar`) with embedded `gamecraft-bedrock.mcpack` |
+| `resource-packs/` | Single-step asset generator & unified Java + Bedrock pack compiler |
+| `manifest.xml` | Central announcements, updates, 3D client mod links & resource pack manifest |
 
-## Project areas
+**Documentation:**
+- [Documentation Index](docs/README.md) · [Server Setup](docs/server-setup.md) · [Fabric & NeoForge](docs/fabric-and-neoforge.md) · [Proxy & Geyser](docs/proxy-and-geyser.md)
+- [Build Guide](docs/build.md) · [Game Module Dev Guide](docs/game-development/README.md) · [Module Releases](docs/module-release.md) · [QA & Tester Guide](docs/tester-guide.md) · [Third-Party Licenses](docs/third-party.md)
 
-- `paper-core/` — Paper/Folia plugin source
-- `gamecraft-api/` — stable Java API shared with game modules
-- `games/` — separately built game modules and shared game code
-- `proxy-velocity/`, `proxy-bungeecord/`, `geyser-addon/` — companion project scaffolds
-- `resource-packs/` — starter Java and Bedrock pack projects
-- `client-mods/fabric-*/` — version-specific Fabric gameplay mods and bundled 3D assets
-- `modules/manifest.json` — release registry for downloadable game modules
+</details>
 
-Chess uses Chesslib for legal moves and supports Stockfish 16 through UCI. Stockfish is not bundled; the server owner installs an executable or configures a verified HTTPS download. The other modules currently provide their own rules and lightweight computer-player strategies. See the developer guide for each game's current scope and known ruleset limits.
+---
+
+## 💙 Credits & Attribution
+
+GameCraft stands on the shoulders of awesome open-source projects, libraries, and design inspirations:
+
+- **[Rhea](https://github.com/DRE2N/Rhea)** *(DRE2N)* — Inspired GameCraft's bitmap-font interactive 2D Dialog board engine (`Rhea2DBoardEngine`, `gamecraft:board2d`).
+- **[open-toast](https://github.com/kxmpxtxnt/open-toast)** *(kxmpxtxnt)* — Inspired GameCraft's ephemeral advancement-packet Toast bridge for vanilla & Bedrock clients.
+- **[BetterChat](https://github.com/TISnoob/BetterChat)** & **[Twemoji](https://github.com/twitter/twemoji)** *(CC BY 4.0)* — 249 national flag icons + Earth flag (`gamecraft:flags`, notice in [BetterChat-Twemoji-NOTICE.md](resource-packs/src/main/licenses/BetterChat-Twemoji-NOTICE.md)).
+- **[Chess-Vs-Gemini](https://github.com/TIS199/Chess-Vs-Gemini)** — Crisp 2D Staunton chess piece sprites for 2D Chess & Bedrock packs.
+- **[WannaPlayChess?](https://github.com/Field-Boy/WannaPlayChess)** *(FieldB0y — MIT)* — Basis for the 12 sculpted 3D chess-piece models ([WannaPlayChess-MIT.txt](resource-packs/src/main/licenses/WannaPlayChess-MIT.txt)).
+- **[Chesslib](https://github.com/bhlangonijr/chesslib)** *(Apache-2.0)* & **[Stockfish](https://github.com/official-stockfish/Stockfish)** *(GPL-3.0, external / never bundled)* — Legal move validation & UCI engine target for Chess.
+- **[ChessCraft](https://github.com/jpenilla/chesscraft)**, **[VentureChat](https://github.com/Aust1n46/VentureChat)**, **[DiscordSRV](https://github.com/discordsrv/discordsrv)** & **[discord-server-generator](https://github.com/TIS199/discord-server-generator)** — Design and pure-reflection integration references.
+- Powered by **PaperMC / Folia**, **Fabric**, **NeoForge**, **Velocity**, **BungeeCord**, **GeyserMC / Floodgate**, and **bStats**. See [docs/third-party.md](docs/third-party.md) for complete third-party notices.
+
+---
+
+## 📜 License
+
+GameCraft is licensed under the **[GNU Lesser General Public License v3.0 (LGPL-3.0)](LICENSE)** (incorporating the [GNU GPL v3.0](COPYING)):
+- You are free to use, host, modify, and redistribute GameCraft, provided modifications to GameCraft itself remain open-source under **LGPL-3.0**.
+- Third-party developers building external game modules against `gamecraft-api` may release their own modules under any license they choose.
+- Bundled third-party assets retain their respective licenses (including [Twemoji](resource-packs/src/main/licenses/BetterChat-Twemoji-NOTICE.md) under **CC BY 4.0** and [WannaPlayChess?](resource-packs/src/main/licenses/WannaPlayChess-MIT.txt) base 3D models under **MIT**).
+
+---
+
+<div align="center">
+  <sub>Proudly made with ♟️ in <b>Bangladesh 🇧🇩</b> by <a href="https://github.com/TIS199"><b>TIS199</b></a> · <a href="LICENSE">LGPL-3.0 License</a> · <a href="https://bstats.org/plugin/bukkit/GameCraft/35705">bStats Metrics</a> · <a href="https://github.com/TIS199/GameCraft/issues">Report an Issue</a></sub>
+</div>

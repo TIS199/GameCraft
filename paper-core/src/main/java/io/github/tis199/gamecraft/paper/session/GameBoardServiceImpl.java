@@ -3,24 +3,30 @@ package io.github.tis199.gamecraft.paper.session;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import io.github.tis199.gamecraft.api.GameAction;
 import io.github.tis199.gamecraft.api.GameBoardService;
 import io.github.tis199.gamecraft.api.GameLocation;
 import io.github.tis199.gamecraft.api.GameSession;
 import io.github.tis199.gamecraft.api.MenuOption;
+import io.github.tis199.gamecraft.mod.stats.ProfileStatsStore;
 import io.github.tis199.gamecraft.paper.GameCraftPlugin;
 import io.github.tis199.gamecraft.paper.platform.PaperScheduler;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
-import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerRegisterChannelEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.plugin.messaging.PluginMessageListener;
 
-import java.nio.charset.StandardCharsets;
 import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -28,10 +34,11 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /** Paper side of the versioned, validated GameCraft client-mod protocol. */
-public final class GameBoardServiceImpl implements GameBoardService, PluginMessageListener, Listener {
+public final class GameBoardServiceImpl implements GameBoardService, PluginMessageListener, Listener, AutoCloseable {
     public static final String CLIENT_CHANNEL = "gamecraft:client";
     public static final String SCENE_CHANNEL = "gamecraft:scene";
     private static final int PROTOCOL = 1;
+    private static final int MAX_PAYLOAD_BYTES = 30_000;
     private static final double VIEW_DISTANCE_SQUARED = 48.0 * 48.0;
 
     private final GameCraftPlugin plugin;
@@ -40,6 +47,7 @@ public final class GameBoardServiceImpl implements GameBoardService, PluginMessa
     private final Map<UUID, Snapshot> activeScenes = new ConcurrentHashMap<>();
     private final Map<UUID, Snapshot> privateHands = new ConcurrentHashMap<>();
     private final Set<UUID> moddedClients = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> active2DViewers = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Long> lastActionNanos = new ConcurrentHashMap<>();
     private final Map<UUID, SyncCell> sceneSyncCells = new ConcurrentHashMap<>();
 
@@ -58,26 +66,124 @@ public final class GameBoardServiceImpl implements GameBoardService, PluginMessa
         return moddedClients.contains(playerId);
     }
 
+    public boolean is2DGameplayEnabled() {
+        return plugin.getConfig().getBoolean("gameplay.enable-2d-mode", true);
+    }
+
+    /**
+     * Determines whether a player plays using the Rhea 2D interactive Dialog board:
+     * <ul>
+     *   <li>Bedrock / Floodgate players NEVER use 2D Java-font dialogs (strictly 3D + Cumulus Forms).</li>
+     *   <li>Unmodded Java players automatically play in 2D mode.</li>
+     *   <li>Modded Java players default to 3D (or config {@code gameplay.default-modded-mode}) and can freely switch.</li>
+     * </ul>
+     */
+    public boolean uses2DMode(UUID playerId) {
+        if (playerId == null) return false;
+        if (plugin.bedrockBridge() != null && plugin.bedrockBridge().isBedrockPlayer(playerId)) return false;
+        if (plugin.viaVersion() != null && plugin.viaVersion().usesLegacyChatFallback(playerId)) return false;
+        if (!is2DGameplayEnabled()) return false;
+        if (!moddedClients.contains(playerId)) return true;
+        Player online = Bukkit.getPlayer(playerId);
+        ProfileStatsStore.PlayerProfile profile = plugin.storage() != null
+                ? plugin.storage().getCachedProfile(playerId, online != null ? online.getName() : "Player")
+                : null;
+        ProfileStatsStore.RenderMode pref = profile != null ? profile.renderMode() : ProfileStatsStore.RenderMode.AUTO;
+        if (pref == ProfileStatsStore.RenderMode.MODE_2D) return true;
+        if (pref == ProfileStatsStore.RenderMode.MODE_3D) return false;
+        return "2d".equalsIgnoreCase(plugin.getConfig().getString("gameplay.default-modded-mode", "3d"));
+    }
+
+    public boolean isClientReadyOrBedrock(UUID playerId) {
+        if (plugin.viaVersion() != null && plugin.viaVersion().isLegacyBlocked(playerId)) return false;
+        return moddedClients.contains(playerId)
+                || (plugin.bedrockBridge() != null && plugin.bedrockBridge().isBedrockPlayer(playerId))
+                || (plugin.viaVersion() != null && plugin.viaVersion().usesLegacyChatFallback(playerId))
+                || is2DGameplayEnabled();
+    }
+
+    public void mark2DClosed(UUID playerId) {
+        if (playerId != null) active2DViewers.remove(playerId);
+    }
+
     public boolean isValidChoice(UUID sessionId, UUID playerId, String actionType, String choice) {
         Snapshot snapshot = activeScenes.get(sessionId);
-        return snapshot != null && snapshot.actionType().equals(actionType)
-                && (snapshot.privatePlayerId() == null || snapshot.privatePlayerId().equals(playerId))
+        if (snapshot == null || !snapshot.actionType().equals(actionType)) return false;
+        if ("draw-offer".equals(choice) && ("chess".equals(snapshot.gameId()) || "checkers".equals(snapshot.gameId()))) {
+            GameSession session = sessions.getSession(sessionId).orElse(null);
+            return session != null && session.players().contains(playerId) && session.players().size() >= 2;
+        }
+        return snapshot.privatePlayerId() != null && snapshot.privatePlayerId().equals(playerId)
                 && snapshot.options().stream().anyMatch(option -> option.id().equals(choice));
+    }
+
+    public String currentSceneTitle(UUID sessionId) {
+        Snapshot snapshot = activeScenes.get(sessionId);
+        return snapshot == null ? "" : snapshot.title();
     }
 
     @Override
     public void publish(GameSession session, UUID privatePlayerId, String title, List<MenuOption> options, String actionType) {
+        boolean firstPublish = !activeScenes.containsKey(session.sessionId());
+        UUID flippedPlayerId = resolveChessBlackPlayer(session);
         Snapshot snapshot = new Snapshot(session.sessionId(), session.moduleId(), session.origin(), privatePlayerId, title,
-                actionType, List.copyOf(options), "");
+                actionType, List.copyOf(options), "", flippedPlayerId);
         activeScenes.put(session.sessionId(), snapshot);
-        privateHands.entrySet().removeIf(entry -> entry.getValue().sessionId().equals(session.sessionId()));
         if ("uno".equals(session.moduleId()) && privatePlayerId != null
                 && options.stream().anyMatch(option -> option.id().startsWith("play:") || option.id().startsWith("hand:"))) {
             privateHands.put(privatePlayerId, snapshot);
         }
         sessions.updateGameHotbar(session, privatePlayerId, options, actionType);
-        String payload = scenePacket(snapshot, privatePlayerId).toString();
-        if (payload.length() > 24_000) {
+        sessions.updateActionBar(session, privatePlayerId, title);
+
+        if (privatePlayerId != null
+                && plugin.bedrockBridge() != null
+                && plugin.bedrockBridge().isBedrockPlayer(privatePlayerId)
+                && plugin.getConfig().getBoolean("bedrock.auto-open-forms", true)) {
+            scheduler.runForEntity(privatePlayerId, () -> {
+                Player bedrockPlayer = Bukkit.getPlayer(privatePlayerId);
+                if (bedrockPlayer != null && bedrockPlayer.isOnline()) {
+                    plugin.bedrockBridge().sendBoardForm(bedrockPlayer, session, title, options, actionType, true);
+                }
+            }, () -> { });
+        }
+
+        // Rhea 2D Interactive Dialog dispatch for Java players in 2D mode
+        if (plugin.board2DRenderer() != null && plugin.getConfig().getBoolean("gameplay.auto-open-2d-board", true)) {
+            for (UUID participantId : session.players()) {
+                if (!uses2DMode(participantId)) continue;
+                boolean yourTurn = privatePlayerId != null && privatePlayerId.equals(participantId);
+                boolean shouldShow = yourTurn || firstPublish || active2DViewers.contains(participantId);
+                if (!shouldShow) continue;
+                active2DViewers.add(participantId);
+                List<MenuOption> viewerOptions = filterOptionsFor2DViewer(participantId, session, snapshot, yourTurn);
+                scheduler.runForEntity(participantId, () -> {
+                    Player p = Bukkit.getPlayer(participantId);
+                    if (p != null && p.isOnline()) {
+                        plugin.board2DRenderer().showBoard(p, session, title, viewerOptions, actionType, yourTurn);
+                    }
+                }, () -> { });
+            }
+        }
+
+        // Legacy ViaBackwards / ViaRewind (< 1.21.6) clickable chat board fallback
+        if (plugin.legacyChatRenderer() != null && plugin.viaVersion() != null) {
+            for (UUID participantId : session.players()) {
+                if (!plugin.viaVersion().usesLegacyChatFallback(participantId)) continue;
+                boolean yourTurn = privatePlayerId != null && privatePlayerId.equals(participantId);
+                if (!yourTurn && !firstPublish) continue;
+                List<MenuOption> viewerOptions = filterOptionsFor2DViewer(participantId, session, snapshot, yourTurn);
+                scheduler.runForEntity(participantId, () -> {
+                    Player p = Bukkit.getPlayer(participantId);
+                    if (p != null && p.isOnline()) {
+                        plugin.legacyChatRenderer().sendLegacyBoard(p, session, title, viewerOptions, actionType, yourTurn);
+                    }
+                }, () -> { });
+            }
+        }
+
+        String payload = scenePacket(snapshot, privatePlayerId, false).toString();
+        if (payload.getBytes(StandardCharsets.UTF_8).length > MAX_PAYLOAD_BYTES) {
             plugin.getLogger().warning("Game board state exceeded the client packet limit; update was dropped for "
                     + session.sessionId());
             return;
@@ -95,19 +201,37 @@ public final class GameBoardServiceImpl implements GameBoardService, PluginMessa
     public void clear(UUID sessionId) {
         Snapshot snapshot = activeScenes.remove(sessionId);
         privateHands.entrySet().removeIf(entry -> entry.getValue().sessionId().equals(sessionId));
+        sessions.getSession(sessionId).ifPresent(s -> {
+            for (UUID pid : s.players()) {
+                if (active2DViewers.remove(pid) && plugin.isEnabled()) {
+                    scheduler.runForEntity(pid, () -> {
+                        Player p = Bukkit.getPlayer(pid);
+                        if (p != null && p.isOnline()) p.closeDialog();
+                    }, () -> { });
+                }
+            }
+        });
         if (snapshot == null) return;
+        JsonObject packet = new JsonObject();
+        packet.addProperty("protocol", PROTOCOL);
+        packet.addProperty("kind", "clear");
+        packet.addProperty("session", sessionId.toString());
+        String payload = packet.toString();
+        if (!plugin.isEnabled()) {
+            for (Player viewer : Bukkit.getOnlinePlayers()) {
+                if (moddedClients.contains(viewer.getUniqueId())) {
+                    try { send(viewer, SCENE_CHANNEL, payload); } catch (RuntimeException ignored) { }
+                }
+            }
+            return;
+        }
         scheduler.runGlobal(() -> {
-            JsonObject packet = new JsonObject();
-            packet.addProperty("protocol", PROTOCOL);
-            packet.addProperty("kind", "clear");
-            packet.addProperty("session", sessionId.toString());
-            String payload = packet.toString();
             for (Player viewer : Bukkit.getOnlinePlayers()) {
                 UUID viewerId = viewer.getUniqueId();
                 if (!moddedClients.contains(viewerId)) continue;
                 scheduler.runForEntity(viewerId, () -> {
                     Player current = Bukkit.getPlayer(viewerId);
-                    if (current != null) send(current, SCENE_CHANNEL, payload);
+                    if (current != null && current.isOnline()) send(current, SCENE_CHANNEL, payload);
                 }, () -> { });
             }
         });
@@ -125,7 +249,8 @@ public final class GameBoardServiceImpl implements GameBoardService, PluginMessa
                 sceneSyncCells.put(player.getUniqueId(), syncCell(player));
                 acknowledge(player);
                 syncVisibleScenes(player);
-                plugin.furniture().sync(player);
+                if (plugin.furniture() != null) plugin.furniture().sync(player);
+                if (plugin.luckPerms() != null) plugin.luckPerms().signalContextUpdate(player);
             } else if (kind.equals("action")) {
                 handleAction(player, packet);
             } else if (kind.equals("open_hand")) {
@@ -153,28 +278,117 @@ public final class GameBoardServiceImpl implements GameBoardService, PluginMessa
         long now = System.nanoTime();
         Long previous = lastActionNanos.put(player.getUniqueId(), now);
         if (previous != null && now - previous < 60_000_000L) return;
-        session.sendAction(new io.github.tis199.gamecraft.api.GameAction(actionType, player.getUniqueId(),
-                Map.of("choice", choice)));
+        session.sendAction(new GameAction(actionType, player.getUniqueId(), Map.of("choice", choice)));
     }
 
     private void handleOpenHand(Player player, JsonObject packet) {
         UUID sessionId = UUID.fromString(packet.get("session").getAsString());
-        Snapshot snapshot = privateHands.get(player.getUniqueId());
+        openHand(player, sessionId);
+    }
+
+    public void openBedrockBoard(Player player, UUID sessionId) {
+        if (plugin.bedrockBridge() == null) return;
         GameSession session = sessions.getSession(sessionId).orElse(null);
-        if (snapshot == null || !snapshot.sessionId().equals(sessionId) || session == null
-                || !session.players().contains(player.getUniqueId()) || !snapshot.gameId().equals("uno")
-                || snapshot.worldKey().isBlank() || !moddedClients.contains(player.getUniqueId())) return;
-        JsonObject hand = scenePacket(snapshot, player.getUniqueId());
-        hand.addProperty("kind", "open_hand");
-        send(player, SCENE_CHANNEL, hand.toString());
+        Snapshot snapshot = activeScenes.get(sessionId);
+        if (session == null || snapshot == null || !session.players().contains(player.getUniqueId())) return;
+        boolean yourTurn = snapshot.privatePlayerId() != null && snapshot.privatePlayerId().equals(player.getUniqueId());
+        plugin.bedrockBridge().sendBoardForm(player, session, snapshot.title(), snapshot.options(), snapshot.actionType(), yourTurn);
+    }
+
+    public void open2DBoard(Player player, UUID sessionId) {
+        if (player == null) return;
+        if (plugin.bedrockBridge() != null && plugin.bedrockBridge().isBedrockPlayer(player.getUniqueId())) {
+            openBedrockBoard(player, sessionId);
+            return;
+        }
+        GameSession session = sessions.getSession(sessionId).orElse(null);
+        Snapshot snapshot = activeScenes.get(sessionId);
+        if (session == null || snapshot == null || !session.players().contains(player.getUniqueId())) return;
+        boolean yourTurn = snapshot.privatePlayerId() != null && snapshot.privatePlayerId().equals(player.getUniqueId());
+        List<MenuOption> viewerOptions = filterOptionsFor2DViewer(player.getUniqueId(), session, snapshot, yourTurn);
+        if (plugin.viaVersion() != null && plugin.viaVersion().usesLegacyChatFallback(player.getUniqueId())
+                && plugin.legacyChatRenderer() != null) {
+            plugin.legacyChatRenderer().sendLegacyBoard(player, session, snapshot.title(), viewerOptions, snapshot.actionType(), yourTurn);
+            return;
+        }
+        if (plugin.board2DRenderer() == null) return;
+        active2DViewers.add(player.getUniqueId());
+        plugin.board2DRenderer().showBoard(player, session, snapshot.title(), viewerOptions, snapshot.actionType(), yourTurn);
+    }
+
+    private List<MenuOption> filterOptionsFor2DViewer(UUID viewerId, GameSession session, Snapshot snapshot, boolean yourTurn) {
+        if (yourTurn) return snapshot.options();
+        List<MenuOption> filtered = new java.util.ArrayList<>();
+        for (MenuOption opt : snapshot.options()) {
+            if (opt.id().startsWith("play:") || opt.id().startsWith("hand:")) continue;
+            filtered.add(opt);
+        }
+        if ("uno".equals(snapshot.gameId())) {
+            Snapshot ownHand = privateHands.get(viewerId);
+            if (ownHand != null && ownHand.sessionId().equals(session.sessionId())) {
+                for (MenuOption card : ownHand.options()) {
+                    if (card.id().startsWith("play:") || card.id().startsWith("hand:")) {
+                        String holdId = card.id().startsWith("play:") ? "hand:" + card.id().substring(5) : card.id();
+                        String holdTitle = card.title().replaceFirst("^Play\\s+", "Hold ");
+                        filtered.add(new MenuOption(holdId, holdTitle, card.description()));
+                    }
+                }
+            }
+        }
+        return filtered;
+    }
+
+    /** Immediately refreshes a player's active match UI when switching between 2D and 3D modes. */
+    public void refreshViewAfterModeSwitch(Player player) {
+        if (player == null) return;
+        if (plugin.luckPerms() != null) plugin.luckPerms().signalContextUpdate(player);
+        UUID playerId = player.getUniqueId();
+        GameSession session = sessions.getPlayerSession(playerId).orElse(null);
+        if (session == null) return;
+        Snapshot snapshot = activeScenes.get(session.sessionId());
+        if (snapshot == null) return;
+        sessions.updateGameHotbar(session, snapshot.privatePlayerId(), snapshot.options(), snapshot.actionType());
+        if (uses2DMode(playerId)) {
+            open2DBoard(player, session.sessionId());
+        } else {
+            active2DViewers.remove(playerId);
+            scheduler.runForEntity(playerId, () -> {
+                Player current = Bukkit.getPlayer(playerId);
+                if (current != null && current.isOnline()) {
+                    current.closeDialog();
+                    resyncPlayerScenes(current);
+                }
+            }, () -> { });
+        }
     }
 
     public void openHand(Player player, UUID sessionId) {
+        if (plugin.bedrockBridge() != null && plugin.bedrockBridge().isBedrockPlayer(player.getUniqueId())) {
+            openBedrockBoard(player, sessionId);
+            return;
+        }
+        if (uses2DMode(player.getUniqueId())) {
+            open2DBoard(player, sessionId);
+            return;
+        }
+        GameSession session = sessions.getSession(sessionId).orElse(null);
+        Snapshot current = activeScenes.get(sessionId);
         Snapshot snapshot = privateHands.get(player.getUniqueId());
+        if (session == null || !session.players().contains(player.getUniqueId()) || !moddedClients.contains(player.getUniqueId())) {
+            return;
+        }
+        if (current != null && "uno".equals(current.gameId())
+                && !player.getUniqueId().equals(current.privatePlayerId())) {
+            player.sendActionBar(Component.text("Wait for your turn to play cards from your UNO hand.", NamedTextColor.YELLOW));
+            return;
+        }
         if (snapshot == null || !"uno".equals(snapshot.gameId())
                 || !player.getUniqueId().equals(snapshot.privatePlayerId()) || !snapshot.sessionId().equals(sessionId)
-                || snapshot.worldKey().isBlank()) return;
-        JsonObject hand = scenePacket(snapshot, player.getUniqueId());
+                || snapshot.worldKey().isBlank()) {
+            player.sendActionBar(Component.text("Your UNO hand is not ready right now.", NamedTextColor.GRAY));
+            return;
+        }
+        JsonObject hand = scenePacket(snapshot, player.getUniqueId(), false);
         hand.addProperty("kind", "open_hand");
         send(player, SCENE_CHANNEL, hand.toString());
     }
@@ -186,16 +400,41 @@ public final class GameBoardServiceImpl implements GameBoardService, PluginMessa
         send(player, SCENE_CHANNEL, packet.toString());
     }
 
+    /** Sends an open-toast style custom in-game toast notification directly to a modded Java client. */
+    public void sendModToast(Player player, String iconModel, String frame, String title, String subtitle, int accentArgb) {
+        if (player == null || !moddedClients.contains(player.getUniqueId())) return;
+        JsonObject packet = new JsonObject();
+        packet.addProperty("protocol", PROTOCOL);
+        packet.addProperty("kind", "toast");
+        packet.addProperty("icon", iconModel);
+        packet.addProperty("frame", frame);
+        packet.addProperty("title", title);
+        packet.addProperty("subtitle", subtitle);
+        packet.addProperty("accent", accentArgb);
+        send(player, SCENE_CHANNEL, packet.toString());
+    }
+
     private void syncVisibleScenes(Player player) {
-        activeScenes.values().stream().filter(snapshot -> !snapshot.worldKey().isBlank())
+        UUID viewerId = player.getUniqueId();
+        activeScenes.values().stream()
+                .filter(snapshot -> !snapshot.worldKey().isBlank())
                 .filter(snapshot -> canView(player, snapshot.origin()))
-                .map(snapshot -> scenePacket(snapshot, snapshot.privatePlayerId() != null
-                        && snapshot.privatePlayerId().equals(player.getUniqueId()) ? player.getUniqueId() : null)
+                .map(snapshot -> scenePacket(snapshot,
+                        snapshot.privatePlayerId() != null && snapshot.privatePlayerId().equals(viewerId) ? viewerId : null,
+                        viewerId.equals(snapshot.flippedPlayerId()))
                         .toString())
                 .forEach(payload -> send(player, SCENE_CHANNEL, payload));
     }
 
-    private static JsonObject scenePacket(Snapshot snapshot, UUID recipientId) {
+    private static UUID resolveChessBlackPlayer(GameSession session) {
+        if (session == null || !"chess".equals(session.moduleId())) return null;
+        for (UUID pid : session.players()) {
+            if (session.seatOf(pid) == 1) return pid;
+        }
+        return null;
+    }
+
+    private static JsonObject scenePacket(Snapshot snapshot, UUID recipientId, boolean flipped) {
         JsonObject packet = new JsonObject();
         packet.addProperty("protocol", PROTOCOL);
         packet.addProperty("kind", "scene");
@@ -207,6 +446,9 @@ public final class GameBoardServiceImpl implements GameBoardService, PluginMessa
         packet.addProperty("z", snapshot.origin().z());
         packet.addProperty("title", snapshot.title());
         packet.addProperty("actionType", snapshot.actionType());
+        if (flipped) {
+            packet.addProperty("flipped", true);
+        }
         JsonArray options = new JsonArray();
         for (MenuOption option : snapshot.options()) {
             if (snapshot.privatePlayerId() != null && !snapshot.privatePlayerId().equals(recipientId)
@@ -233,6 +475,10 @@ public final class GameBoardServiceImpl implements GameBoardService, PluginMessa
 
     private void send(Player player, String channel, String json) {
         byte[] text = json.getBytes(StandardCharsets.UTF_8);
+        if (text.length > 32_700) {
+            plugin.getLogger().warning("Dropped oversized GameCraft packet (" + text.length + " bytes) to " + player.getName());
+            return;
+        }
         ByteArrayOutputStream packet = new ByteArrayOutputStream(text.length + 5);
         int remaining = text.length;
         while ((remaining & 0xFFFFFF80) != 0) {
@@ -262,14 +508,30 @@ public final class GameBoardServiceImpl implements GameBoardService, PluginMessa
     }
 
     @EventHandler
-    public void onJoin(PlayerJoinEvent event) {
-        activeScenes.values().stream().filter(snapshot -> !snapshot.worldKey().isBlank())
-                .filter(snapshot -> canView(event.getPlayer(), snapshot.origin()))
-                .forEach(snapshot -> send(event.getPlayer(), SCENE_CHANNEL,
-                        scenePacket(snapshot, snapshot.privatePlayerId() != null
-                                && snapshot.privatePlayerId().equals(event.getPlayer().getUniqueId())
-                                ? event.getPlayer().getUniqueId() : null)
-                                .toString()));
+    public void onRegisterChannel(PlayerRegisterChannelEvent event) {
+        if (!SCENE_CHANNEL.equals(event.getChannel())) return;
+        Player player = event.getPlayer();
+        if (!moddedClients.contains(player.getUniqueId())) return;
+        scheduler.runForEntity(player.getUniqueId(), () -> {
+            Player current = Bukkit.getPlayer(player.getUniqueId());
+            if (current != null && current.isOnline()) {
+                acknowledge(current);
+                syncVisibleScenes(current);
+            }
+        }, () -> { });
+    }
+
+    @EventHandler
+    public void onWorldChange(PlayerChangedWorldEvent event) {
+        resyncPlayerScenes(event.getPlayer());
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onTeleport(PlayerTeleportEvent event) {
+        if (event.getTo() == null) return;
+        Player player = event.getPlayer();
+        if (!moddedClients.contains(player.getUniqueId())) return;
+        resyncPlayerScenes(player);
     }
 
     @EventHandler(ignoreCancelled = true)
@@ -285,10 +547,16 @@ public final class GameBoardServiceImpl implements GameBoardService, PluginMessa
         SyncCell next = syncCell(player);
         SyncCell previous = sceneSyncCells.put(playerId, next);
         if (next.equals(previous)) return;
+        resyncPlayerScenes(player);
+    }
 
+    private void resyncPlayerScenes(Player player) {
+        UUID playerId = player.getUniqueId();
+        if (!moddedClients.contains(playerId)) return;
         scheduler.runForEntity(playerId, () -> {
             Player current = Bukkit.getPlayer(playerId);
             if (current == null || !current.isOnline()) return;
+            sceneSyncCells.put(playerId, syncCell(current));
             for (Snapshot snapshot : activeScenes.values()) {
                 if (!snapshot.worldKey().isBlank() && !canView(current, snapshot.origin())) {
                     sendClear(current, snapshot.sessionId());
@@ -302,15 +570,18 @@ public final class GameBoardServiceImpl implements GameBoardService, PluginMessa
     public void onQuit(PlayerQuitEvent event) {
         UUID id = event.getPlayer().getUniqueId();
         moddedClients.remove(id);
+        active2DViewers.remove(id);
         lastActionNanos.remove(id);
         sceneSyncCells.remove(id);
+        privateHands.remove(id);
     }
 
     private Snapshot resolveWorld(Snapshot snapshot) {
         World world = Bukkit.getWorld(snapshot.origin().worldId());
         if (world == null) return null;
         return new Snapshot(snapshot.sessionId(), snapshot.gameId(), snapshot.origin(), snapshot.privatePlayerId(),
-                snapshot.title(), snapshot.actionType(), snapshot.options(), world.getKey().toString());
+                snapshot.title(), snapshot.actionType(), snapshot.options(), world.getKey().toString(),
+                snapshot.flippedPlayerId());
     }
 
     private void sendSceneTo(UUID viewerId, Snapshot snapshot) {
@@ -320,7 +591,8 @@ public final class GameBoardServiceImpl implements GameBoardService, PluginMessa
             if (viewer == null || !canView(viewer, snapshot.origin())) return;
             UUID recipient = snapshot.privatePlayerId() != null && snapshot.privatePlayerId().equals(viewerId)
                     ? viewerId : null;
-            send(viewer, SCENE_CHANNEL, scenePacket(snapshot, recipient).toString());
+            boolean flipped = viewerId.equals(snapshot.flippedPlayerId());
+            send(viewer, SCENE_CHANNEL, scenePacket(snapshot, recipient, flipped).toString());
         }, () -> { });
     }
 
@@ -337,8 +609,22 @@ public final class GameBoardServiceImpl implements GameBoardService, PluginMessa
                 player.getLocation().getBlockZ() >> 4);
     }
 
+    @Override
+    public void close() {
+        activeScenes.clear();
+        privateHands.clear();
+        moddedClients.clear();
+        active2DViewers.clear();
+        lastActionNanos.clear();
+        sceneSyncCells.clear();
+        var messenger = Bukkit.getMessenger();
+        messenger.unregisterIncomingPluginChannel(plugin, CLIENT_CHANNEL, this);
+        messenger.unregisterOutgoingPluginChannel(plugin, CLIENT_CHANNEL);
+        messenger.unregisterOutgoingPluginChannel(plugin, SCENE_CHANNEL);
+    }
+
     private record Snapshot(UUID sessionId, String gameId, GameLocation origin, UUID privatePlayerId, String title,
-                            String actionType, List<MenuOption> options, String worldKey) { }
+                            String actionType, List<MenuOption> options, String worldKey, UUID flippedPlayerId) { }
 
     private record SyncCell(UUID world, int chunkX, int chunkZ) { }
 }

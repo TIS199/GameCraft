@@ -3,20 +3,23 @@ package io.github.tis199.gamecraft.uno;
 import io.github.tis199.gamecraft.api.GameAction;
 import io.github.tis199.gamecraft.api.GameModuleDescriptor;
 import io.github.tis199.gamecraft.api.GameSession;
+import io.github.tis199.gamecraft.api.MatchTimerConfig;
 import io.github.tis199.gamecraft.api.MenuOption;
 import io.github.tis199.gamecraft.engine.ai.BotPolicy;
 import io.github.tis199.gamecraft.engine.module.AbstractGameModule;
+import io.github.tis199.gamecraft.engine.timer.MatchTimer;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 
-/** UNO rules with human/computer seats, colored wilds, draw/skip/reverse and UNO calls. */
+/** UNO rules with personalized You/player/bot names, vibrant card colors, live TabList HUD, and toasts. */
 public final class UnoModule extends AbstractGameModule {
     private final Map<UUID, UnoGame> games = new ConcurrentHashMap<>();
 
@@ -31,89 +34,168 @@ public final class UnoModule extends AbstractGameModule {
 
     @Override
     public void onSessionStart(GameSession session) {
-        UnoGame game = new UnoGame(session.totalPlayers());
+        UnoGame game = new UnoGame(session.totalPlayers(), createMatchTimer(session));
         games.put(session.sessionId(), game);
-        session.broadcastMessage("UNO started with " + session.totalPlayers() + " seats. Click UNO before playing your second-to-last card.");
+        game.timer.startTurn(0, humanAt(session, 0) != null, System.nanoTime());
+        startMatchTimer(session, game.timer,
+                () -> refreshTimerHud(session, game),
+                seat -> handleTimeout(session, game, seat));
+        broadcastPersonalized(session, viewer -> {
+            StringBuilder roster = new StringBuilder();
+            for (int s = 0; s < session.totalPlayers(); s++) {
+                if (s > 0) roster.append(" <dark_gray>•</dark_gray> ");
+                roster.append(coloredActor(session, s, viewer, null, null));
+            }
+            return "<gradient:#FF6B6B:#FFD43B><bold>🃏 UNO Started!</bold></gradient> " + roster
+                    + " <dark_gray>•</dark_gray> <#ADB5BD>First card:</#ADB5BD> " + colorCardMini(game.top(), game.activeColor)
+                    + timerAnnouncementTag(session, game.timer);
+        });
+        toastPersonalized(session, "table-uno",
+                viewer -> "<#FFD43B><bold>🃏 UNO Match Live!</bold></#FFD43B>",
+                viewer -> "7 cards dealt • Active color: " + game.activeColor
+                        + (game.timer.isEnabled() ? " • " + game.timer.config().compactRuleLabel() : ""),
+                "goal");
         prompt(session);
     }
 
     @Override
     public void onPlayerAction(GameAction action) {
         GameSession session = services.sessions().getPlayerSession(action.playerId()).orElse(null);
-        if (session == null || !session.moduleId().equals("uno")) return;
+        if (session == null || !session.moduleId().equals("uno") || isInactive(session)) return;
         UnoGame game = games.get(session.sessionId());
         if (game == null) return;
+        boolean changed = false;
         synchronized (game) {
-            if (!action.playerId().equals(humanAt(session, game.turn))) return;
+            if (isInactive(session)) return;
+            if (game.eliminated[game.turn] || !action.playerId().equals(humanAt(session, game.turn))) return;
             String choice = action.data().getOrDefault("choice", "");
             if (choice.equals("uno")) {
-                if (game.hands.get(game.turn).size() == 2) game.calledUno[game.turn] = true;
+                if (game.hands.get(game.turn).size() == 2 && !game.calledUno[game.turn]) {
+                    int caller = game.turn;
+                    game.calledUno[caller] = true;
+                    broadcastPersonalized(session, viewer ->
+                            "<bold><#FFD43B>🔥 UNO!</#FFD43B></bold> "
+                                    + coloredActor(session, caller, viewer, null, null)
+                                    + " <#63E6BE>called UNO!</#63E6BE>");
+                    toastPersonalized(session, "uno-call",
+                            viewer -> "<#FFD43B><bold>🔥 UNO Called!</bold></#FFD43B>",
+                            viewer -> plainActor(session, caller, viewer) + " is down to their final card!",
+                            "goal");
+                    changed = true;
+                }
             } else if (choice.equals("draw")) {
-                if (game.drewThisTurn) return;
+                if (game.drewThisTurn || game.pendingWildIndex >= 0) return;
                 Card drawn = draw(game);
                 if (drawn == null) {
-                    tell(session, action.playerId(), "No cards are available to draw.");
+                    tell(session, action.playerId(), "<#FFD43B>The deck is empty — pass to end your turn.</#FFD43B>");
                     game.drewThisTurn = true;
                     game.drawnIndex = -1;
                 } else {
                     game.drewThisTurn = true;
                     game.drawnIndex = game.hands.get(game.turn).size() - 1;
+                    tell(session, action.playerId(), "<#ADB5BD>You drew</#ADB5BD> " + colorCardMini(drawn, drawn.color)
+                            + (canPlay(drawn, game) ? " <#51CF66>— playable right now!</#51CF66>" : " <#ADB5BD>— click Pass to end turn.</#ADB5BD>"));
                 }
+                changed = true;
             } else if (choice.equals("pass")) {
-                if (!game.drewThisTurn) return;
-                finishTurn(session, game, 1);
+                if (!game.drewThisTurn || game.pendingWildIndex >= 0) return;
+                int passer = game.turn;
+                if (game.drawnIndex < 0) {
+                    game.consecutiveEmptyPasses++;
+                    if (game.consecutiveEmptyPasses >= activeCount(game)) {
+                        finishDeckStalemate(session, game);
+                        return;
+                    }
+                } else {
+                    game.consecutiveEmptyPasses = 0;
+                }
+                broadcastPersonalized(session, viewer ->
+                        coloredActor(session, passer, viewer, null, null) + " <#ADB5BD>drew a card and passed.</#ADB5BD>");
+                advanceTurn(session, game, 1);
+                changed = true;
             } else if (choice.startsWith("play:")) {
+                if (game.pendingWildIndex >= 0) return;
                 int index = parse(choice.substring(5));
                 List<Card> hand = game.hands.get(game.turn);
                 if (index < 0 || index >= hand.size() || (game.drewThisTurn && index != game.drawnIndex)) return;
                 Card card = hand.get(index);
                 if (!canPlay(card, game)) {
-                    tell(session, action.playerId(), "That card does not match the color or symbol.");
+                    tell(session, action.playerId(), "<#FF6B6B>That card doesn't match " + game.activeColor + " or " + game.topKind() + ".</#FF6B6B>");
                     return;
                 }
                 if (card.color == Color.WILD) {
                     game.pendingWildIndex = index;
-                    openColorMenu(session, action.playerId());
-                    return;
+                    changed = true;
+                } else {
+                    playCard(session, game, index, card.color);
+                    changed = true;
                 }
-                playCard(session, game, index, card.color);
             } else if (choice.startsWith("wild:")) {
                 Color color = parseColor(choice.substring(5));
                 if (color == null || game.pendingWildIndex < 0) return;
                 int index = game.pendingWildIndex;
                 game.pendingWildIndex = -1;
                 playCard(session, game, index, color);
-            } else {
-                return;
+                changed = true;
             }
         }
-        prompt(session);
+        if (changed && !isInactive(session)) prompt(session);
     }
 
     @Override public void onSessionEnd(GameSession session) { games.remove(session.sessionId()); closeScene(session); }
 
+    @Override
+    public void onDisable() {
+        games.clear();
+        closeScenes();
+    }
+
     private void prompt(GameSession session) {
         UnoGame game = games.get(session.sessionId());
-        if (game == null || session.state().name().equals("FINISHED")) return;
-        if (humanAt(session, game.turn) == null) {
-            renderScene(session, null, "UNO · Computer turn",
-                    List.of(new MenuOption("status", "Top: " + game.top() + " • Color: " + game.activeColor,
-                            List.of("Seat " + (game.turn + 1) + " is playing", "Cards in hand: "
-                                    + game.hands.get(game.turn).size()))), "uno");
-            if (game.botPending) return;
-            game.botPending = true;
-            runBot(() -> botTurn(session, game));
+        if (game == null || isInactive(session)) return;
+        UUID activeHuman = humanAt(session, game.turn);
+        updateHud(session, game, activeHuman);
+
+        if (activeHuman != null && game.lastNotifiedTurn != game.turn && game.cardsPlayed > 0) {
+            game.lastNotifiedTurn = game.turn;
+            toast(session, activeHuman, "uno-wild-" + game.activeColor.name().toLowerCase(Locale.ROOT),
+                    "<#51CF66><bold>🃏 Your Turn in UNO!</bold></#51CF66>",
+                    "<#E9ECEF>Top: " + game.top().label() + " • Color: " + game.activeColor + "</#E9ECEF>",
+                    "turn");
+        } else {
+            game.lastNotifiedTurn = game.turn;
+        }
+
+        if (activeHuman == null) {
+            String cpu = botName(session, game.turn);
+            renderScene(session, null, cpu + "'s turn • UNO",
+                    List.of(new MenuOption("status", "Top: " + game.top().label() + " • Color: " + game.activeColor,
+                            standingsLines(session, game, null))), "uno");
+            synchronized (game) {
+                if (game.botPending) return;
+                game.botPending = true;
+                runBot(() -> botTurn(session, game));
+            }
             return;
         }
-        UUID player = humanAt(session, game.turn);
-        if (player == null) return;
-        List<MenuOption> options = new ArrayList<>();
-        options.add(new MenuOption("status", "Top: " + game.top() + " • Color: " + game.activeColor,
-                List.of("Your hand: " + game.hands.get(game.turn).size(), "Seat " + (game.turn + 1) + " / " + session.totalPlayers())));
-        if (game.hands.get(game.turn).size() == 2 && !game.calledUno[game.turn]) {
-            options.add(new MenuOption("uno", "Call UNO", List.of("Call before playing your next card")));
+        if (game.pendingWildIndex >= 0) {
+            openColorMenu(session, game, activeHuman);
+            return;
         }
+        List<MenuOption> options = new ArrayList<>();
+        options.add(new MenuOption("status", "Top: " + game.top().label() + " • Color: " + game.activeColor,
+                standingsLines(session, game, activeHuman)));
         List<Card> hand = game.hands.get(game.turn);
+        boolean canPlayThisTurn = false;
+        for (int i = 0; i < hand.size(); i++) {
+            if ((!game.drewThisTurn || i == game.drawnIndex) && canPlay(hand.get(i), game)) {
+                canPlayThisTurn = true;
+                break;
+            }
+        }
+        if (hand.size() == 2 && !game.calledUno[game.turn] && canPlayThisTurn) {
+            options.add(new MenuOption("uno", "Call UNO!", List.of("Call before playing down to 1 card!")));
+        }
         for (int i = 0; i < hand.size(); i++) {
             Card card = hand.get(i);
             boolean selectable = (!game.drewThisTurn || i == game.drawnIndex) && canPlay(card, game);
@@ -124,97 +206,383 @@ public final class UnoModule extends AbstractGameModule {
         if (!game.drewThisTurn) {
             options.add(new MenuOption("draw", "Draw a card", List.of()));
         } else {
-            options.add(new MenuOption("pass", "End turn", List.of()));
+            options.add(new MenuOption("pass", "Pass turn", List.of()));
         }
-        openMenu(session, player, "UNO", options, "uno");
+        openMenu(session, activeHuman, "UNO • Color: " + game.activeColor, options, "uno");
     }
 
-    private void openColorMenu(GameSession session, UUID player) {
-        List<MenuOption> options = List.of(
-                new MenuOption("wild:red", "Choose Red", List.of()),
-                new MenuOption("wild:yellow", "Choose Yellow", List.of()),
-                new MenuOption("wild:green", "Choose Green", List.of()),
-                new MenuOption("wild:blue", "Choose Blue", List.of()));
-        openMenu(session, player, "Choose a color", options, "uno");
+    private void refreshTimerHud(GameSession session, UnoGame game) {
+        if (isInactive(session)) return;
+        int turn;
+        synchronized (game) {
+            if (isInactive(session)) return;
+            turn = game.turn;
+        }
+        updateHud(session, game, humanAt(session, turn));
+    }
+
+    void forceTimeoutForTest(GameSession session) {
+        UnoGame game = games.get(session.sessionId());
+        if (game != null) handleTimeout(session, game, game.turn);
+    }
+
+    UnoGame gameForTest(GameSession session) {
+        return games.get(session.sessionId());
+    }
+
+    void handleTimeout(GameSession session, UnoGame game, int timedOutSeat) {
+        boolean reprompt = false;
+        synchronized (game) {
+            if (isInactive(session) || game.turn != timedOutSeat || game.eliminated[timedOutSeat]) return;
+            MatchTimerConfig.TimeoutBehavior behavior = game.timer.config().timeoutBehavior();
+            if (behavior == MatchTimerConfig.TimeoutBehavior.ELIMINATE) {
+                game.eliminated[timedOutSeat] = true;
+                game.pendingWildIndex = -1;
+                game.calledUno[timedOutSeat] = false;
+                List<Card> dropped = game.hands.get(timedOutSeat);
+                if (!dropped.isEmpty()) {
+                    game.drawPile.addAll(dropped);
+                    dropped.clear();
+                    Collections.shuffle(game.drawPile);
+                }
+                broadcastPersonalized(session, viewer ->
+                        "<bold><#FF6B6B>⏱ Time's Up!</#FF6B6B></bold> "
+                                + coloredActor(session, timedOutSeat, viewer, null, null)
+                                + " <#FF6B6B>is OUT of the game!</#FF6B6B>");
+                toastPersonalized(session, "table-uno",
+                        viewer -> "<#FF6B6B><bold>⏱ Player Out!</bold></#FF6B6B>",
+                        viewer -> plainActor(session, timedOutSeat, viewer) + " ran out of time and is out!",
+                        "warning");
+                if (checkEliminationWinner(session, game)) return;
+                advanceTurn(session, game, 1);
+                reprompt = true;
+            } else if (behavior == MatchTimerConfig.TimeoutBehavior.AUTO_MOVE) {
+                if (game.pendingWildIndex >= 0 && game.pendingWildIndex < game.hands.get(timedOutSeat).size()) {
+                    int idx = game.pendingWildIndex;
+                    game.pendingWildIndex = -1;
+                    Color color = mostCommonColor(game.hands.get(timedOutSeat));
+                    broadcastPersonalized(session, viewer ->
+                            "<#FFD43B>⏱ Time's up!</#FFD43B> "
+                                    + coloredActor(session, timedOutSeat, viewer, null, null)
+                                    + " <#ADB5BD>auto-picked</#ADB5BD> " + colorWordMini(color));
+                    playCard(session, game, idx, color);
+                    reprompt = true;
+                } else {
+                    List<Card> hand = game.hands.get(timedOutSeat);
+                    int playable = -1;
+                    for (int i = 0; i < hand.size(); i++) {
+                        if ((!game.drewThisTurn || i == game.drawnIndex) && canPlay(hand.get(i), game)) {
+                            playable = i;
+                            break;
+                        }
+                    }
+                    if (playable >= 0) {
+                        if (hand.size() == 2) game.calledUno[timedOutSeat] = true;
+                        Card c = hand.get(playable);
+                        Color color = c.color == Color.WILD ? mostCommonColor(hand) : c.color;
+                        broadcastPersonalized(session, viewer ->
+                                "<#FFD43B>⏱ Time's up!</#FFD43B> "
+                                        + coloredActor(session, timedOutSeat, viewer, null, null)
+                                        + " <#ADB5BD>auto-played</#ADB5BD> " + colorCardMini(c, color));
+                        playCard(session, game, playable, color);
+                    } else {
+                        if (!game.drewThisTurn) drawTo(game, timedOutSeat);
+                        broadcastPersonalized(session, viewer ->
+                                "<#FFD43B>⏱ Time's up!</#FFD43B> "
+                                        + coloredActor(session, timedOutSeat, viewer, null, null)
+                                        + " <#ADB5BD>drew a card and passed.</#ADB5BD>");
+                        advanceTurn(session, game, 1);
+                    }
+                    reprompt = true;
+                }
+            } else {
+                // Default UNO behavior: DRAW_CARD — player receives a penalty card and loses their turn!
+                game.pendingWildIndex = -1;
+                Card penalty = game.drewThisTurn ? null : drawTo(game, timedOutSeat);
+                UUID timedOutHuman = humanAt(session, timedOutSeat);
+                if (timedOutHuman != null && penalty != null) {
+                    tell(session, timedOutHuman, "<#FF6B6B>⏱ Time ran out!</#FF6B6B> <#ADB5BD>You received</#ADB5BD> "
+                            + colorCardMini(penalty, penalty.color) + " <#ADB5BD>and lost your turn.</#ADB5BD>");
+                }
+                broadcastPersonalized(session, viewer ->
+                        "<#FFD43B>⏱ Time's up!</#FFD43B> "
+                                + coloredActor(session, timedOutSeat, viewer, null, null)
+                                + (penalty != null
+                                ? " <#FF6B6B>received a penalty card and lost their turn!</#FF6B6B>"
+                                : " <#ADB5BD>lost their turn!</#ADB5BD>"));
+                toastPersonalized(session, "uno-draw-pile",
+                        viewer -> "<#FFD43B><bold>⏱ Turn Timed Out!</bold></#FFD43B>",
+                        viewer -> plainActor(session, timedOutSeat, viewer) + " received a penalty card!",
+                        "warning");
+                advanceTurn(session, game, 1);
+                reprompt = true;
+            }
+        }
+        if (reprompt && !isInactive(session)) prompt(session);
+    }
+
+    private void updateHud(GameSession session, UnoGame game, UUID activeHuman) {
+        int turn = game.turn;
+        String dirArrow = game.direction > 0 ? "↻" : "↺";
+        String colorBadge = colorWordMini(game.activeColor);
+        String clockTag = game.timer.isEnabled() ? " <dark_gray>|</dark_gray> " + game.timer.formatHudBadge() : "";
+        session.updateMatchHud(activeHuman, game.timer.activeProgress(), game.timer.isUrgent(),
+                viewer -> (viewer != null && viewer.equals(activeHuman)
+                        ? "<bold><#51CF66>▶ YOUR TURN</#51CF66></bold>"
+                        : "<#FFD43B>⏳ Turn:</#FFD43B> " + coloredActor(session, turn, viewer, null, null))
+                        + " <dark_gray>•</dark_gray> <#ADB5BD>Top:</#ADB5BD> " + colorCardMini(game.top(), game.activeColor)
+                        + " <dark_gray>•</dark_gray> " + colorBadge + " <dark_gray>(" + dirArrow + ")</dark_gray>" + clockTag,
+                viewer -> {
+                    List<String> lines = new ArrayList<>();
+                    for (int s = 0; s < session.totalPlayers(); s++) {
+                        if (game.eliminated[s]) {
+                            lines.add("<dark_gray>✕ </dark_gray>" + coloredActor(session, s, viewer, null, null)
+                                    + " <dark_gray>—</dark_gray> <#FF6B6B>OUT</#FF6B6B>");
+                            continue;
+                        }
+                        int count = game.hands.get(s).size();
+                        String prefix = s == turn ? "<#51CF66>▶ </#51CF66>" : "<dark_gray>• </dark_gray>";
+                        String unoTag = count == 1 ? " <bold><#FFD43B>🔥 UNO!</#FFD43B></bold>" : "";
+                        lines.add(prefix + coloredActor(session, s, viewer, null, null)
+                                + " <dark_gray>—</dark_gray> <" + (count <= 2 ? "#FF6B6B" : "#74C0FC") + ">"
+                                + count + " card" + (count == 1 ? "" : "s") + "</" + (count <= 2 ? "#FF6B6B" : "#74C0FC") + ">"
+                                + unoTag + game.timer.formatSeatClockMini(s));
+                    }
+                    return lines;
+                });
+    }
+
+    private List<String> standingsLines(GameSession session, UnoGame game, UUID viewerId) {
+        List<String> lines = new ArrayList<>();
+        for (int s = 0; s < session.totalPlayers(); s++) {
+            if (game.eliminated[s]) {
+                lines.add("✕ " + plainActor(session, s, viewerId) + " — OUT");
+                continue;
+            }
+            int count = game.hands.get(s).size();
+            lines.add((s == game.turn ? "▶ " : "• ") + plainActor(session, s, viewerId)
+                    + " — " + count + " card" + (count == 1 ? " (UNO!)" : "s"));
+        }
+        return lines;
+    }
+
+    private void openColorMenu(GameSession session, UnoGame game, UUID player) {
+        List<MenuOption> options = new ArrayList<>();
+        options.add(new MenuOption("status", "Top: " + game.top().label() + " • Choose wild color",
+                List.of("Pick the next active color from the table or hotbar.")));
+        options.add(new MenuOption("wild:red", "Choose Red", List.of()));
+        options.add(new MenuOption("wild:yellow", "Choose Yellow", List.of()));
+        options.add(new MenuOption("wild:green", "Choose Green", List.of()));
+        options.add(new MenuOption("wild:blue", "Choose Blue", List.of()));
+        List<Card> hand = game.hands.get(game.turn);
+        for (int i = 0; i < hand.size(); i++) {
+            options.add(new MenuOption("hand:" + i, "Hold " + hand.get(i).label(), List.of()));
+        }
+        openMenu(session, player, "Choose Wild Color", options, "uno");
     }
 
     private void playCard(GameSession session, UnoGame game, int index, Color chosenColor) {
-        List<Card> hand = game.hands.get(game.turn);
+        int actor = game.turn;
+        List<Card> hand = game.hands.get(actor);
         if (index < 0 || index >= hand.size()) return;
         Card card = hand.remove(index);
         game.discard.add(card);
+        game.cardsPlayed++;
+        game.consecutiveEmptyPasses = 0;
         game.activeColor = card.color == Color.WILD ? chosenColor : card.color;
+
+        broadcastPersonalized(session, viewer ->
+                "🃏 " + coloredActor(session, actor, viewer, null, null)
+                        + " <#ADB5BD>played</#ADB5BD> " + colorCardMini(card, chosenColor)
+                        + (card.color == Color.WILD ? " <#ADB5BD>→ color set to</#ADB5BD> " + colorWordMini(chosenColor) : ""));
+
         if (hand.isEmpty()) {
-            UUID winner = humanAt(session, game.turn);
-            if (winner != null) session.end(winner);
-            else {
-                session.broadcastMessage("A computer won UNO!");
-                session.end(null);
-            }
+            UUID winner = humanAt(session, actor);
+            session.end(winner, plainActor(session, actor, null));
             return;
         }
-        if (hand.size() == 1 && !game.calledUno[game.turn]) {
-            draw(game);
-            draw(game);
-            session.broadcastMessage("Seat " + (game.turn + 1) + " forgot to call UNO and draws two.");
+        if (hand.size() == 1 && !game.calledUno[actor]) {
+            drawTo(game, actor);
+            drawTo(game, actor);
+            broadcastPersonalized(session, viewer ->
+                    "<#FF6B6B>⚠</#FF6B6B> " + coloredActor(session, actor, viewer, null, null)
+                            + " <#FFD43B>forgot to call <bold>UNO</bold> and drew <bold>+2 penalty cards</bold>!</#FFD43B>");
+            toastPersonalized(session, "uno-draw-pile",
+                    viewer -> "<#FF6B6B><bold>⚠ Forgot UNO! (+2 Cards)</bold></#FF6B6B>",
+                    viewer -> plainActor(session, actor, viewer) + " drew 2 penalty cards!",
+                    "warning");
         }
-        game.calledUno[game.turn] = false;
-        int steps = card.kind.equals("SKIP") || card.kind.equals("DRAW2") || card.kind.equals("WILD4") ? 2 : 1;
+        game.calledUno[actor] = false;
+
         if (card.kind.equals("REVERSE")) {
             game.direction *= -1;
-            if (session.totalPlayers() == 2) steps = 2;
         }
-        if (card.kind.equals("DRAW2")) drawForNext(game, 2);
-        if (card.kind.equals("WILD4")) drawForNext(game, 4);
-        finishTurn(session, game, steps);
+        int victim = nextActiveSeat(session, game, actor, 1);
+        if (card.kind.equals("DRAW2") || card.kind.equals("WILD4")) {
+            int penalty = card.kind.equals("WILD4") ? 4 : 2;
+            drawForSeat(game, victim, penalty);
+            broadcastPersonalized(session, viewer ->
+                    "<#FF6B6B>💥</#FF6B6B> " + coloredActor(session, victim, viewer, null, null)
+                            + " <#FF6B6B>drew <bold>+" + penalty + " cards</bold> and lost their turn!</#FF6B6B>");
+            UUID victimHuman = humanAt(session, victim);
+            if (victimHuman != null) {
+                toast(session, victimHuman, "uno-draw-pile",
+                        "<#FF6B6B><bold>💥 Hit with +" + penalty + "!</bold></#FF6B6B>",
+                        "<#E9ECEF>Played by " + plainActor(session, actor, victimHuman) + "</#E9ECEF>",
+                        "warning");
+            }
+        } else if (card.kind.equals("SKIP")) {
+            broadcastPersonalized(session, viewer ->
+                    "<#FFD43B>⏭</#FFD43B> " + coloredActor(session, victim, viewer, null, null)
+                            + " <#FFD43B>was skipped!</#FFD43B>");
+        }
+
+        int steps = card.kind.equals("SKIP") || card.kind.equals("DRAW2") || card.kind.equals("WILD4") ? 2 : 1;
+        if (card.kind.equals("REVERSE") && activeCount(game) == 2) {
+            steps = 2;
+        }
+        advanceTurn(session, game, steps);
     }
 
-    private void finishTurn(GameSession session, UnoGame game, int steps) {
+    private void advanceTurn(GameSession session, UnoGame game, int steps) {
+        game.timer.onMoveCompleted(game.turn, System.nanoTime());
         game.calledUno[game.turn] = false;
-        game.turn = Math.floorMod(game.turn + game.direction * steps, session.totalPlayers());
+        game.turn = nextActiveSeat(session, game, game.turn, steps);
         game.drewThisTurn = false;
         game.drawnIndex = -1;
         game.pendingWildIndex = -1;
-        prompt(session);
+        game.timer.startTurn(game.turn, humanAt(session, game.turn) != null, System.nanoTime());
     }
 
-    private void drawForNext(UnoGame game, int count) {
-        int next = Math.floorMod(game.turn + game.direction, game.hands.size());
-        for (int i = 0; i < count; i++) drawTo(game, next);
+    private int activeCount(UnoGame game) {
+        int c = 0;
+        for (boolean out : game.eliminated) if (!out) c++;
+        return Math.max(1, c);
+    }
+
+    private int nextActiveSeat(GameSession session, UnoGame game, int from, int steps) {
+        int total = session.totalPlayers();
+        int cur = from;
+        int remaining = Math.max(1, steps);
+        for (int tries = 0; tries < total * (remaining + 2) && remaining > 0; tries++) {
+            cur = Math.floorMod(cur + game.direction, total);
+            if (!game.eliminated[cur]) remaining--;
+        }
+        return cur;
+    }
+
+    private boolean checkEliminationWinner(GameSession session, UnoGame game) {
+        int remaining = 0;
+        int survivor = -1;
+        for (int s = 0; s < game.eliminated.length; s++) {
+            if (!game.eliminated[s]) {
+                remaining++;
+                survivor = s;
+            }
+        }
+        if (remaining == 1) {
+            session.end(humanAt(session, survivor), plainActor(session, survivor, null));
+            return true;
+        }
+        if (remaining == 0) {
+            session.end(null);
+            return true;
+        }
+        return false;
+    }
+
+    private void drawForSeat(UnoGame game, int targetSeat, int count) {
+        for (int i = 0; i < count; i++) drawTo(game, targetSeat);
     }
 
     private void botTurn(GameSession session, UnoGame game) {
         synchronized (game) {
-            if (session.state().name().equals("FINISHED")) return;
+            if (isInactive(session)) return;
             game.botPending = false;
-            List<Card> hand = game.hands.get(game.turn);
+            int seat = game.turn;
+            List<Card> hand = game.hands.get(seat);
             List<Integer> legal = new ArrayList<>();
             for (int i = 0; i < hand.size(); i++) if (canPlay(hand.get(i), game)) legal.add(i);
             if (legal.isEmpty()) {
                 Card drawn = draw(game);
                 if (drawn == null) {
-                    game.turn = Math.floorMod(game.turn + game.direction, session.totalPlayers());
-                    game.drewThisTurn = false;
-                    game.drawnIndex = -1;
-                    prompt(session);
-                    return;
+                    game.consecutiveEmptyPasses++;
+                    if (game.consecutiveEmptyPasses >= activeCount(game)) {
+                        finishDeckStalemate(session, game);
+                        return;
+                    }
+                    advanceTurn(session, game, 1);
+                } else {
+                    game.consecutiveEmptyPasses = 0;
+                    int last = hand.size() - 1;
+                    if (!canPlay(hand.get(last), game)) {
+                        broadcastPersonalized(session, viewer ->
+                                coloredActor(session, seat, viewer, null, null) + " <#ADB5BD>drew a card and passed.</#ADB5BD>");
+                        advanceTurn(session, game, 1);
+                    } else {
+                        legal = List.of(last);
+                    }
                 }
-                int last = hand.size() - 1;
-                if (!canPlay(hand.get(last), game)) {
-                    game.turn = Math.floorMod(game.turn + game.direction, session.totalPlayers());
-                    prompt(session);
-                    return;
-                }
-                legal = List.of(last);
             }
-            int seat = game.turn;
-            int chosen = BotPolicy.choose(legal, session.difficulty(), index -> cardScore(hand.get(index), game));
-            Card card = hand.get(chosen);
-            if (hand.size() == 2) game.calledUno[seat] = true;
-            Color color = card.color == Color.WILD ? mostCommonColor(hand) : card.color;
-            playCard(session, game, chosen, color);
+            if (!legal.isEmpty()) {
+                int chosen = BotPolicy.choose(legal, session.difficulty(), index -> cardScore(hand.get(index), game));
+                Card card = hand.get(chosen);
+                if (hand.size() == 2) {
+                    game.calledUno[seat] = true;
+                    broadcastPersonalized(session, viewer ->
+                            "<bold><#FFD43B>🔥 UNO!</#FFD43B></bold> " + coloredActor(session, seat, viewer, null, null) + " <#63E6BE>called UNO!</#63E6BE>");
+                }
+                Color color = card.color == Color.WILD ? mostCommonColor(hand) : card.color;
+                playCard(session, game, chosen, color);
+            }
         }
-        prompt(session);
+        if (!isInactive(session)) prompt(session);
+    }
+
+    private void finishDeckStalemate(GameSession session, UnoGame game) {
+        int bestSeat = -1;
+        int minCards = Integer.MAX_VALUE;
+        boolean tied = false;
+        for (int s = 0; s < game.hands.size(); s++) {
+            if (game.eliminated[s]) continue;
+            int sz = game.hands.get(s).size();
+            if (sz < minCards) {
+                minCards = sz;
+                bestSeat = s;
+                tied = false;
+            } else if (sz == minCards) {
+                tied = true;
+            }
+        }
+        if (tied || bestSeat < 0) {
+            session.broadcastMessage("<#FFD43B><bold>½ UNO Stalemate!</bold></#FFD43B> <#ADB5BD>Deck exhausted with tied fewest cards.</#ADB5BD>");
+            session.end(null);
+        } else {
+            int winSeat = bestSeat;
+            session.broadcastMessage("<#FFD43B>Deck exhausted — fewest cards wins!</#FFD43B>");
+            session.end(humanAt(session, winSeat), plainActor(session, winSeat, null));
+        }
+    }
+
+    private static String colorWordMini(Color color) {
+        return switch (color) {
+            case RED -> "<bold><#FF6B6B>RED</#FF6B6B></bold>";
+            case YELLOW -> "<bold><#FFD43B>YELLOW</#FFD43B></bold>";
+            case GREEN -> "<bold><#51CF66>GREEN</#51CF66></bold>";
+            case BLUE -> "<bold><#4DABF7>BLUE</#4DABF7></bold>";
+            case WILD -> "<bold><#E599F7>WILD</#E599F7></bold>";
+        };
+    }
+
+    private static String colorCardMini(Card card, Color effective) {
+        String hex = switch (card.color == Color.WILD ? Color.WILD : effective) {
+            case RED -> "#FF6B6B";
+            case YELLOW -> "#FFD43B";
+            case GREEN -> "#51CF66";
+            case BLUE -> "#4DABF7";
+            case WILD -> "#E599F7";
+        };
+        return "<bold><" + hex + ">[" + card.label() + "]</" + hex + "></bold>";
     }
 
     private static int cardScore(Card card, UnoGame game) {
@@ -234,15 +602,7 @@ public final class UnoModule extends AbstractGameModule {
     }
 
     private static Card draw(UnoGame game) {
-        if (game.drawPile.isEmpty()) {
-            if (game.discard.size() <= 1) return null;
-            Card top = game.discard.remove(game.discard.size() - 1);
-            game.drawPile.addAll(game.discard);
-            game.discard.clear();
-            game.discard.add(top);
-            Collections.shuffle(game.drawPile);
-        }
-        return game.drawPile.isEmpty() ? null : drawTo(game, game.turn);
+        return drawTo(game, game.turn);
     }
 
     private static Card drawTo(UnoGame game, int seat) {
@@ -261,8 +621,12 @@ public final class UnoModule extends AbstractGameModule {
     }
 
     private static Color parseColor(String value) {
-        try { return Color.valueOf(value.toUpperCase(java.util.Locale.ROOT)); }
-        catch (RuntimeException ignored) { return null; }
+        try {
+            Color c = Color.valueOf(value.toUpperCase(Locale.ROOT));
+            return c == Color.WILD ? null : c;
+        } catch (RuntimeException ignored) {
+            return null;
+        }
     }
 
     private static int parse(String value) {
@@ -272,23 +636,31 @@ public final class UnoModule extends AbstractGameModule {
     private enum Color { RED, YELLOW, GREEN, BLUE, WILD }
     private record Card(Color color, String kind) {
         String label() { return color == Color.WILD ? kind : color.name() + " " + kind; }
+        @Override public String toString() { return label(); }
     }
 
-    private static final class UnoGame {
+    static final class UnoGame {
         final List<Card> drawPile = new ArrayList<>();
         final List<Card> discard = new ArrayList<>();
         final List<List<Card>> hands = new ArrayList<>();
         final boolean[] calledUno;
+        final boolean[] eliminated;
+        final MatchTimer timer;
         int turn;
         int direction = 1;
+        int cardsPlayed;
+        int consecutiveEmptyPasses;
+        int lastNotifiedTurn = -1;
         int drawnIndex = -1;
         int pendingWildIndex = -1;
         boolean drewThisTurn;
         boolean botPending;
         Color activeColor;
 
-        UnoGame(int players) {
+        UnoGame(int players, MatchTimer timer) {
+            this.timer = timer;
             calledUno = new boolean[players];
+            eliminated = new boolean[players];
             for (Color color : List.of(Color.RED, Color.YELLOW, Color.GREEN, Color.BLUE)) {
                 for (int value = 0; value <= 9; value++) {
                     drawPile.add(new Card(color, Integer.toString(value)));

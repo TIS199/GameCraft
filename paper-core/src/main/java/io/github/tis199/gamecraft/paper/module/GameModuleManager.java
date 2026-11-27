@@ -33,6 +33,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.ServiceConfigurationError;
 import java.util.ServiceLoader;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
 import java.util.regex.Pattern;
 
@@ -47,7 +48,7 @@ public final class GameModuleManager implements AutoCloseable {
     private final Executor executor;
     private final HttpClient httpClient;
     private final Path moduleDirectory;
-    private final List<LoadedModule> loaded = new ArrayList<>();
+    private final List<LoadedModule> loaded = new CopyOnWriteArrayList<>();
 
     public GameModuleManager(JavaPlugin plugin, PaperGameCraftServices services, Executor executor) {
         this.plugin = plugin;
@@ -55,7 +56,6 @@ public final class GameModuleManager implements AutoCloseable {
         this.executor = executor;
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(10))
-                .executor(executor)
                 .followRedirects(HttpClient.Redirect.NORMAL)
                 .build();
         this.moduleDirectory = plugin.getDataFolder().toPath().resolve("modules");
@@ -88,6 +88,9 @@ public final class GameModuleManager implements AutoCloseable {
     }
 
     public void checkRegistryAsync() {
+        if (!plugin.getConfig().getBoolean("modules.check-for-updates", true)) {
+            return;
+        }
         List<String> enabled = enabledIds();
         if (enabled.isEmpty()) {
             return;
@@ -125,7 +128,11 @@ public final class GameModuleManager implements AutoCloseable {
     }
 
     public List<String> enabledIds() {
-        return List.copyOf(plugin.getConfig().getStringList("modules.enabled-games"));
+        return plugin.getConfig().getStringList("modules.enabled-games").stream()
+                .map(id -> id.trim().toLowerCase(Locale.ROOT))
+                .filter(id -> !id.isEmpty())
+                .distinct()
+                .toList();
     }
 
     public java.util.Optional<GameModule> getModule(String id) {
@@ -167,21 +174,29 @@ public final class GameModuleManager implements AutoCloseable {
         }
 
         Path temporary = moduleDirectory.resolve(entry.id + ".download.part");
-        HttpRequest request = HttpRequest.newBuilder(entry.url).timeout(Duration.ofMinutes(3)).GET().build();
-        HttpResponse<Path> response = httpClient.send(request, HttpResponse.BodyHandlers.ofFile(temporary));
-        if (response.statusCode() < 200 || response.statusCode() >= 300) {
-            Files.deleteIfExists(temporary);
-            throw new IOException("download for " + entry.id + " returned HTTP " + response.statusCode());
-        }
-        if (!sha256(temporary).equals(entry.sha256)) {
-            Files.deleteIfExists(temporary);
-            throw new IOException("SHA-256 mismatch for downloaded module " + entry.id);
-        }
+        boolean moved = false;
+        try {
+            HttpRequest request = HttpRequest.newBuilder(entry.url).timeout(Duration.ofMinutes(3)).GET().build();
+            HttpResponse<Path> response = httpClient.send(request, HttpResponse.BodyHandlers.ofFile(temporary));
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                throw new IOException("download for " + entry.id + " returned HTTP " + response.statusCode());
+            }
+            if (!sha256(temporary).equals(entry.sha256)) {
+                throw new IOException("SHA-256 mismatch for downloaded module " + entry.id);
+            }
 
-        Path destination = Files.isRegularFile(current) ? pending : current;
-        moveAtomically(temporary, destination);
-        plugin.getLogger().info("Downloaded verified module '" + entry.id + "' version " + entry.version
-                + (destination.equals(pending) ? "; restart to activate the update." : "; restart to load it."));
+            Path destination = Files.isRegularFile(current) ? pending : current;
+            moveAtomically(temporary, destination);
+            moved = true;
+            plugin.getLogger().info("Downloaded verified module '" + entry.id + "' version " + entry.version
+                    + (destination.equals(pending) ? "; restart to activate the update." : "; restart to load it."));
+        } finally {
+            if (!moved) {
+                try {
+                    Files.deleteIfExists(temporary);
+                } catch (IOException ignored) { }
+            }
+        }
     }
 
     private void loadModule(String id, Path jar) {

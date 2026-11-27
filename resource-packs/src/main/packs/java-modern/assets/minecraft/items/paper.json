@@ -649,6 +649,55 @@
         }
       },
       {
+        "threshold": 661,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/uno-wild-red"
+        }
+      },
+      {
+        "threshold": 662,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/uno-wild-yellow"
+        }
+      },
+      {
+        "threshold": 663,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/uno-wild-green"
+        }
+      },
+      {
+        "threshold": 664,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/uno-wild-blue"
+        }
+      },
+      {
+        "threshold": 665,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/table-leg"
+        }
+      },
+      {
+        "threshold": 666,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/card-edge"
+        }
+      },
+      {
+        "threshold": 700,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/solitaire-slot"
+        }
+      },
+      {
         "threshold": 701,
         "model": {
           "type": "minecraft:model",
@@ -1083,6 +1132,69 @@
         }
       },
       {
+        "threshold": 811,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/sudoku-clue-1"
+        }
+      },
+      {
+        "threshold": 812,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/sudoku-clue-2"
+        }
+      },
+      {
+        "threshold": 813,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/sudoku-clue-3"
+        }
+      },
+      {
+        "threshold": 814,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/sudoku-clue-4"
+        }
+      },
+      {
+        "threshold": 815,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/sudoku-clue-5"
+        }
+      },
+      {
+        "threshold": 816,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/sudoku-clue-6"
+        }
+      },
+      {
+        "threshold": 817,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/sudoku-clue-7"
+        }
+      },
+      {
+        "threshold": 818,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/sudoku-clue-8"
+        }
+      },
+      {
+        "threshold": 819,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/sudoku-clue-9"
+        }
+      },
+      {
         "threshold": 900,
         "model": {
           "type": "minecraft:model",
@@ -1108,6 +1220,34 @@
         "model": {
           "type": "minecraft:model",
           "model": "gamecraft:item/chess-selected-marker"
+        }
+      },
+      {
+        "threshold": 904,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/action-buy"
+        }
+      },
+      {
+        "threshold": 905,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/action-skip"
+        }
+      },
+      {
+        "threshold": 906,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/action-end"
+        }
+      },
+      {
+        "threshold": 907,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/action-cancel"
         }
       },
       {
@@ -1220,6 +1360,48 @@
         "model": {
           "type": "minecraft:model",
           "model": "gamecraft:item/chair-sudoku"
+        }
+      },
+      {
+        "threshold": 931,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/dice-1"
+        }
+      },
+      {
+        "threshold": 932,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/dice-2"
+        }
+      },
+      {
+        "threshold": 933,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/dice-3"
+        }
+      },
+      {
+        "threshold": 934,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/dice-4"
+        }
+      },
+      {
+        "threshold": 935,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/dice-5"
+        }
+      },
+      {
+        "threshold": 936,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/dice-6"
         }
       }
     ],

@@ -1,386 +1,1303 @@
 package io.github.tis199.gamecraft.paper.command;
 
+import com.mojang.brigadier.Command;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.suggestion.SuggestionsBuilder;
+import com.mojang.brigadier.tree.LiteralCommandNode;
+import io.github.tis199.gamecraft.api.GameAction;
 import io.github.tis199.gamecraft.api.GameLocation;
 import io.github.tis199.gamecraft.api.GameModule;
 import io.github.tis199.gamecraft.api.GameSession;
-import io.github.tis199.gamecraft.api.MenuDefinition;
-import io.github.tis199.gamecraft.api.MenuOption;
+import io.github.tis199.gamecraft.api.GameSessionState;
+import io.github.tis199.gamecraft.api.MatchTimerConfig;
+import io.github.tis199.gamecraft.mod.flag.CountryCatalog;
+import io.github.tis199.gamecraft.mod.manifest.ManifestData;
+import io.github.tis199.gamecraft.mod.stats.ProfileStatsStore;
 import io.github.tis199.gamecraft.paper.GameCraftPlugin;
 import io.github.tis199.gamecraft.paper.furniture.FurnitureManager;
-import io.github.tis199.gamecraft.paper.menu.InventoryMenuService;
+import io.github.tis199.gamecraft.paper.menu.DialogMenuService;
 import io.github.tis199.gamecraft.paper.session.GameRoomManager;
 import io.github.tis199.gamecraft.paper.session.GameSessionManagerImpl;
+import io.papermc.paper.command.brigadier.CommandSourceStack;
+import io.papermc.paper.command.brigadier.Commands;
+import io.papermc.paper.datacomponent.DataComponentTypes;
+import io.papermc.paper.dialog.Dialog;
+import io.papermc.paper.registry.data.dialog.ActionButton;
+import io.papermc.paper.registry.data.dialog.DialogBase;
+import io.papermc.paper.registry.data.dialog.action.DialogAction;
+import io.papermc.paper.registry.data.dialog.body.DialogBody;
+import io.papermc.paper.registry.data.dialog.input.DialogInput;
+import io.papermc.paper.registry.data.dialog.input.SingleOptionDialogInput;
+import io.papermc.paper.registry.data.dialog.type.DialogType;
+import net.kyori.adventure.key.Key;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.block.Block;
-import org.bukkit.command.Command;
-import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
-import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
 
-/** Player command and chest-menu setup flow. Active matches remain rendered in-world. */
-public final class GameCraftCommand implements CommandExecutor, TabCompleter {
+/** Modern Paper Brigadier command tree & native PaperMC Dialog setup flow. */
+public final class GameCraftCommand {
     private static final MiniMessage MINI = MiniMessage.miniMessage();
+
     private final GameCraftPlugin plugin;
     private final FurnitureManager furniture;
     private final GameSessionManagerImpl sessions;
-    private final InventoryMenuService menus;
+    private final DialogMenuService dialogs;
     private final GameRoomManager rooms;
-    private final Map<UUID, SetupDraft> drafts = new ConcurrentHashMap<>();
 
     public GameCraftCommand(GameCraftPlugin plugin, FurnitureManager furniture, GameSessionManagerImpl sessions,
-                            InventoryMenuService menus, GameRoomManager rooms) {
+                            DialogMenuService dialogs, GameRoomManager rooms) {
         this.plugin = plugin;
         this.furniture = furniture;
         this.sessions = sessions;
-        this.menus = menus;
+        this.dialogs = dialogs;
         this.rooms = rooms;
     }
 
-    @Override
-    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
-        if (args.length == 0 || args[0].equalsIgnoreCase("help")) {
-            help(sender);
-            return true;
-        }
-        switch (args[0].toLowerCase(Locale.ROOT)) {
-            case "status" -> status(sender);
-            case "modules", "games" -> modules(sender);
-            case "reload" -> reload(sender);
-            case "enable" -> setModule(sender, args, true);
-            case "disable" -> setModule(sender, args, false);
-            case "menu" -> openMenu(sender);
-            case "furniture" -> placeFurniture(sender, args);
-            case "sit" -> sit(sender);
-            case "stand" -> stand(sender);
-            case "play" -> play(sender, args);
-            case "invite" -> invite(sender, args);
-            case "accept" -> accept(sender, args);
-            case "start" -> roomAction(sender, rooms::start);
-            case "cancel" -> roomAction(sender, rooms::cancel);
-            case "room" -> roomStatus(sender);
-            case "forfeit" -> forfeit(sender);
-            default -> help(sender);
-        }
-        return true;
+    /** Builds the Paper Brigadier command tree registered on LifecycleEvents.COMMANDS. */
+    public LiteralCommandNode<CommandSourceStack> buildCommand() {
+        return Commands.literal("gamecraft")
+                .executes(ctx -> { help(ctx.getSource().getSender()); return Command.SINGLE_SUCCESS; })
+                .then(Commands.literal("help")
+                        .executes(ctx -> { help(ctx.getSource().getSender()); return Command.SINGLE_SUCCESS; }))
+                .then(Commands.literal("status")
+                        .executes(ctx -> { status(ctx.getSource().getSender()); return Command.SINGLE_SUCCESS; }))
+                .then(Commands.literal("worlds")
+                        .requires(src -> hasPerm(src.getSender(), "gamecraft.use"))
+                        .executes(ctx -> { worldsInfo(ctx.getSource().getSender()); return Command.SINGLE_SUCCESS; }))
+                .then(Commands.literal("modules")
+                        .executes(ctx -> { modules(ctx.getSource().getSender()); return Command.SINGLE_SUCCESS; }))
+                .then(Commands.literal("games")
+                        .executes(ctx -> { modules(ctx.getSource().getSender()); return Command.SINGLE_SUCCESS; }))
+                .then(Commands.literal("menu")
+                        .requires(src -> hasPerm(src.getSender(), "gamecraft.use"))
+                        .executes(ctx -> {
+                            requirePlayer(ctx.getSource().getSender(), this::openLobbyDialog);
+                            return Command.SINGLE_SUCCESS;
+                        }))
+                .then(Commands.literal("play")
+                        .requires(src -> hasPerm(src.getSender(), "gamecraft.use"))
+                        .executes(ctx -> {
+                            requirePlayer(ctx.getSource().getSender(), this::openLobbyDialog);
+                            return Command.SINGLE_SUCCESS;
+                        })
+                        .then(Commands.argument("game", StringArgumentType.word())
+                                .suggests((ctx, builder) -> suggestGames(builder))
+                                .executes(ctx -> {
+                                    String gameId = StringArgumentType.getString(ctx, "game").toLowerCase(Locale.ROOT);
+                                    requirePlayer(ctx.getSource().getSender(), player -> {
+                                        GameModule module = plugin.moduleManager().getModule(gameId).orElse(null);
+                                        if (module == null) {
+                                            tell(player, "<red>Game not found.</red> <gray>Use <yellow>/gc play</yellow> to browse installed games.</gray>");
+                                        } else {
+                                            openGameSetupDialog(player, module);
+                                        }
+                                    });
+                                    return Command.SINGLE_SUCCESS;
+                                })
+                                .then(Commands.argument("mode", StringArgumentType.word())
+                                        .suggests((ctx, builder) -> suggestWords(builder, List.of("solo", "computer", "room")))
+                                        .executes(ctx -> {
+                                            String game = StringArgumentType.getString(ctx, "game");
+                                            String mode = StringArgumentType.getString(ctx, "mode");
+                                            requirePlayer(ctx.getSource().getSender(), p -> directPlay(p, game, mode, "medium", -1, 0));
+                                            return Command.SINGLE_SUCCESS;
+                                        })
+                                        .then(Commands.argument("difficulty", StringArgumentType.word())
+                                                .suggests((ctx, builder) -> suggestWords(builder, List.of("easy", "medium", "hard", "expert")))
+                                                .executes(ctx -> {
+                                                    String game = StringArgumentType.getString(ctx, "game");
+                                                    String mode = StringArgumentType.getString(ctx, "mode");
+                                                    String diff = StringArgumentType.getString(ctx, "difficulty");
+                                                    requirePlayer(ctx.getSource().getSender(), p -> directPlay(p, game, mode, diff, -1, 0));
+                                                    return Command.SINGLE_SUCCESS;
+                                                })
+                                                .then(Commands.argument("seats", IntegerArgumentType.integer(1, 10))
+                                                        .executes(ctx -> {
+                                                            String game = StringArgumentType.getString(ctx, "game");
+                                                            String mode = StringArgumentType.getString(ctx, "mode");
+                                                            String diff = StringArgumentType.getString(ctx, "difficulty");
+                                                            int seats = IntegerArgumentType.getInteger(ctx, "seats");
+                                                            requirePlayer(ctx.getSource().getSender(), p -> directPlay(p, game, mode, diff, seats, 0));
+                                                            return Command.SINGLE_SUCCESS;
+                                                        })
+                                                        .then(Commands.argument("seat", IntegerArgumentType.integer(0, 9))
+                                                                .executes(ctx -> {
+                                                                    String game = StringArgumentType.getString(ctx, "game");
+                                                                    String mode = StringArgumentType.getString(ctx, "mode");
+                                                                    String diff = StringArgumentType.getString(ctx, "difficulty");
+                                                                    int seats = IntegerArgumentType.getInteger(ctx, "seats");
+                                                                    int seat = IntegerArgumentType.getInteger(ctx, "seat");
+                                                                    requirePlayer(ctx.getSource().getSender(), p -> directPlay(p, game, mode, diff, seats, seat));
+                                                                    return Command.SINGLE_SUCCESS;
+                                                                })))))))
+                .then(Commands.literal("invite")
+                        .requires(src -> hasPerm(src.getSender(), "gamecraft.use"))
+                        .executes(ctx -> {
+                            requirePlayer(ctx.getSource().getSender(), this::openRoomDialog);
+                            return Command.SINGLE_SUCCESS;
+                        })
+                        .then(Commands.argument("player", StringArgumentType.greedyString())
+                                .suggests((ctx, builder) -> suggestOnlinePlayers(builder))
+                                .executes(ctx -> {
+                                    String target = StringArgumentType.getString(ctx, "player").trim();
+                                    requirePlayer(ctx.getSource().getSender(), player -> {
+                                        try { rooms.invite(player, target); }
+                                        catch (IllegalArgumentException | IllegalStateException ex) { tell(player, ex.getMessage()); }
+                                    });
+                                    return Command.SINGLE_SUCCESS;
+                                })))
+                .then(Commands.literal("accept")
+                        .requires(src -> hasPerm(src.getSender(), "gamecraft.use"))
+                        .executes(ctx -> {
+                            requirePlayer(ctx.getSource().getSender(), this::openInvitationsDialog);
+                            return Command.SINGLE_SUCCESS;
+                        })
+                        .then(Commands.argument("host", StringArgumentType.greedyString())
+                                .suggests((ctx, builder) -> suggestOnlinePlayers(builder))
+                                .executes(ctx -> {
+                                    String host = StringArgumentType.getString(ctx, "host").trim();
+                                    requirePlayer(ctx.getSource().getSender(), player -> {
+                                        try {
+                                            if (rooms.accept(player, host)) {
+                                                openRoomDialog(player);
+                                            }
+                                        } catch (IllegalArgumentException | IllegalStateException ex) {
+                                            tell(player, ex.getMessage());
+                                        }
+                                    });
+                                    return Command.SINGLE_SUCCESS;
+                                })))
+                .then(Commands.literal("start")
+                        .requires(src -> hasPerm(src.getSender(), "gamecraft.use"))
+                        .executes(ctx -> {
+                            requirePlayer(ctx.getSource().getSender(), player -> {
+                                try { rooms.start(player); }
+                                catch (IllegalArgumentException | IllegalStateException ex) { tell(player, ex.getMessage()); }
+                            });
+                            return Command.SINGLE_SUCCESS;
+                        }))
+                .then(Commands.literal("cancel")
+                        .requires(src -> hasPerm(src.getSender(), "gamecraft.use"))
+                        .executes(ctx -> {
+                            requirePlayer(ctx.getSource().getSender(), player -> {
+                                try { rooms.cancel(player); }
+                                catch (IllegalArgumentException | IllegalStateException ex) { tell(player, ex.getMessage()); }
+                            });
+                            return Command.SINGLE_SUCCESS;
+                        }))
+                .then(Commands.literal("room")
+                        .requires(src -> hasPerm(src.getSender(), "gamecraft.use"))
+                        .executes(ctx -> {
+                            requirePlayer(ctx.getSource().getSender(), player -> {
+                                rooms.show(player);
+                                openRoomDialog(player);
+                            });
+                            return Command.SINGLE_SUCCESS;
+                        }))
+                .then(Commands.literal("timer")
+                        .requires(src -> hasPerm(src.getSender(), "gamecraft.use"))
+                        .executes(ctx -> {
+                            requirePlayer(ctx.getSource().getSender(), p -> handleTimerCommand(p, null, null));
+                            return Command.SINGLE_SUCCESS;
+                        })
+                        .then(Commands.argument("spec", StringArgumentType.word())
+                                .suggests((ctx, b) -> suggestWords(b, List.of(
+                                        "unlimited", "off", "1+0", "2+1", "3+0", "3+2", "5+0", "5+3", "10+0", "10+5", "15+10",
+                                        "15s", "20s", "30s", "45s", "60s", "90s", "5m", "10m")))
+                                .executes(ctx -> {
+                                    String spec = StringArgumentType.getString(ctx, "spec");
+                                    requirePlayer(ctx.getSource().getSender(), p -> handleTimerCommand(p, spec, null));
+                                    return Command.SINGLE_SUCCESS;
+                                })
+                                .then(Commands.argument("behavior", StringArgumentType.word())
+                                        .suggests((ctx, b) -> suggestWords(b, List.of("eliminate", "auto-move", "skip-turn", "draw-card")))
+                                        .executes(ctx -> {
+                                            String spec = StringArgumentType.getString(ctx, "spec");
+                                            String behavior = StringArgumentType.getString(ctx, "behavior");
+                                            requirePlayer(ctx.getSource().getSender(), p -> handleTimerCommand(p, spec, behavior));
+                                            return Command.SINGLE_SUCCESS;
+                                        }))))
+                .then(Commands.literal("forfeit")
+                        .requires(src -> hasPerm(src.getSender(), "gamecraft.use"))
+                        .executes(ctx -> {
+                            requirePlayer(ctx.getSource().getSender(), this::forfeit);
+                            return Command.SINGLE_SUCCESS;
+                        }))
+                .then(Commands.literal("sit")
+                        .executes(ctx -> {
+                            requirePlayer(ctx.getSource().getSender(), player -> {
+                                if (!furniture.sitNearest(player)) tell(player, "<gray>No GameCraft chair is nearby.</gray>");
+                            });
+                            return Command.SINGLE_SUCCESS;
+                        }))
+                .then(Commands.literal("stand")
+                        .executes(ctx -> {
+                            requirePlayer(ctx.getSource().getSender(), player -> furniture.stand(player.getUniqueId()));
+                            return Command.SINGLE_SUCCESS;
+                        }))
+                .then(Commands.literal("reload")
+                        .requires(src -> hasPerm(src.getSender(), "gamecraft.admin"))
+                        .executes(ctx -> {
+                            plugin.reloadGameCraft();
+                            tell(ctx.getSource().getSender(), "<green>✓ GameCraft settings reloaded.</green>");
+                            return Command.SINGLE_SUCCESS;
+                        }))
+                .then(Commands.literal("enable")
+                        .requires(src -> hasPerm(src.getSender(), "gamecraft.admin"))
+                        .then(Commands.argument("module", StringArgumentType.word())
+                                .executes(ctx -> {
+                                    setModule(ctx.getSource().getSender(), StringArgumentType.getString(ctx, "module"), true);
+                                    return Command.SINGLE_SUCCESS;
+                                })))
+                .then(Commands.literal("disable")
+                        .requires(src -> hasPerm(src.getSender(), "gamecraft.admin"))
+                        .then(Commands.argument("module", StringArgumentType.word())
+                                .suggests((ctx, builder) -> suggestGames(builder))
+                                .executes(ctx -> {
+                                    setModule(ctx.getSource().getSender(), StringArgumentType.getString(ctx, "module"), false);
+                                    return Command.SINGLE_SUCCESS;
+                                })))
+                .then(Commands.literal("furniture")
+                        .requires(src -> hasPerm(src.getSender(), "gamecraft.admin"))
+                        .then(Commands.literal("table")
+                                .then(Commands.argument("game", StringArgumentType.word())
+                                        .suggests((ctx, builder) -> suggestGames(builder))
+                                        .executes(ctx -> {
+                                            String game = StringArgumentType.getString(ctx, "game").toLowerCase(Locale.ROOT);
+                                            requirePlayer(ctx.getSource().getSender(), p -> placeFurnitureTable(p, game));
+                                            return Command.SINGLE_SUCCESS;
+                                        })))
+                        .then(Commands.literal("chair")
+                                .executes(ctx -> {
+                                    requirePlayer(ctx.getSource().getSender(), p -> placeFurnitureChair(p, null));
+                                    return Command.SINGLE_SUCCESS;
+                                })
+                                .then(Commands.argument("game", StringArgumentType.word())
+                                        .suggests((ctx, builder) -> suggestGames(builder))
+                                        .executes(ctx -> {
+                                            String game = StringArgumentType.getString(ctx, "game").toLowerCase(Locale.ROOT);
+                                            requirePlayer(ctx.getSource().getSender(), p -> placeFurnitureChair(p, game));
+                                            return Command.SINGLE_SUCCESS;
+                                        })))
+                        .then(Commands.literal("give")
+                                .then(Commands.literal("table")
+                                        .then(Commands.argument("game", StringArgumentType.word())
+                                                .suggests((ctx, builder) -> suggestGames(builder))
+                                                .executes(ctx -> {
+                                                    String game = StringArgumentType.getString(ctx, "game").toLowerCase(Locale.ROOT);
+                                                    requirePlayer(ctx.getSource().getSender(), p -> giveTableItem(p, game, p));
+                                                    return Command.SINGLE_SUCCESS;
+                                                })
+                                                .then(Commands.argument("player", StringArgumentType.greedyString())
+                                                        .suggests((ctx, builder) -> suggestOnlinePlayers(builder))
+                                                        .executes(ctx -> {
+                                                            String game = StringArgumentType.getString(ctx, "game").toLowerCase(Locale.ROOT);
+                                                            Player target = Bukkit.getPlayerExact(StringArgumentType.getString(ctx, "player").trim());
+                                                            if (target == null) tell(ctx.getSource().getSender(), "<red>That player is not online.</red>");
+                                                            else giveTableItem(ctx.getSource().getSender(), game, target);
+                                                            return Command.SINGLE_SUCCESS;
+                                                        }))))
+                                .then(Commands.literal("chair")
+                                        .then(Commands.argument("game", StringArgumentType.word())
+                                                .suggests((ctx, builder) -> suggestGames(builder))
+                                                .executes(ctx -> {
+                                                    String game = StringArgumentType.getString(ctx, "game").toLowerCase(Locale.ROOT);
+                                                    requirePlayer(ctx.getSource().getSender(), p -> giveChairItem(p, game, p));
+                                                    return Command.SINGLE_SUCCESS;
+                                                })
+                                                .then(Commands.argument("player", StringArgumentType.greedyString())
+                                                        .suggests((ctx, builder) -> suggestOnlinePlayers(builder))
+                                                        .executes(ctx -> {
+                                                            String game = StringArgumentType.getString(ctx, "game").toLowerCase(Locale.ROOT);
+                                                            Player target = Bukkit.getPlayerExact(StringArgumentType.getString(ctx, "player").trim());
+                                                            if (target == null) tell(ctx.getSource().getSender(), "<red>That player is not online.</red>");
+                                                            else giveChairItem(ctx.getSource().getSender(), game, target);
+                                                            return Command.SINGLE_SUCCESS;
+                                                        }))))
+                                .then(Commands.argument("game", StringArgumentType.word())
+                                        .suggests((ctx, builder) -> suggestGames(builder))
+                                        .executes(ctx -> {
+                                            String game = StringArgumentType.getString(ctx, "game").toLowerCase(Locale.ROOT);
+                                            requirePlayer(ctx.getSource().getSender(), p -> giveTableItem(p, game, p));
+                                            return Command.SINGLE_SUCCESS;
+                                        })
+                                        .then(Commands.argument("player", StringArgumentType.greedyString())
+                                                .suggests((ctx, builder) -> suggestOnlinePlayers(builder))
+                                                .executes(ctx -> {
+                                                    String game = StringArgumentType.getString(ctx, "game").toLowerCase(Locale.ROOT);
+                                                    String targetName = StringArgumentType.getString(ctx, "player").trim();
+                                                    Player target = Bukkit.getPlayerExact(targetName);
+                                                    if (target == null) {
+                                                        tell(ctx.getSource().getSender(), "<red>That player is not online.</red>");
+                                                    } else {
+                                                        giveTableItem(ctx.getSource().getSender(), game, target);
+                                                    }
+                                                    return Command.SINGLE_SUCCESS;
+                                                }))))
+                        .then(Commands.literal("remove")
+                                .executes(ctx -> {
+                                    requirePlayer(ctx.getSource().getSender(), this::removeLookedAtFurniture);
+                                    return Command.SINGLE_SUCCESS;
+                                })))
+                .then(Commands.literal("mode")
+                        .requires(src -> hasPerm(src.getSender(), "gamecraft.mode.switch"))
+                        .executes(ctx -> {
+                            requirePlayer(ctx.getSource().getSender(), p -> handleModeCommand(p, null));
+                            return Command.SINGLE_SUCCESS;
+                        })
+                        .then(Commands.argument("mode", StringArgumentType.word())
+                                .suggests((ctx, b) -> suggestWords(b, List.of("2d", "3d", "auto")))
+                                .executes(ctx -> {
+                                    String m = StringArgumentType.getString(ctx, "mode");
+                                    requirePlayer(ctx.getSource().getSender(), p -> handleModeCommand(p, m));
+                                    return Command.SINGLE_SUCCESS;
+                                })))
+                .then(Commands.literal("flag")
+                        .requires(src -> hasPerm(src.getSender(), "gamecraft.flag.change"))
+                        .executes(ctx -> {
+                            requirePlayer(ctx.getSource().getSender(), p -> handleFlagCommand(p, null));
+                            return Command.SINGLE_SUCCESS;
+                        })
+                        .then(Commands.argument("country", StringArgumentType.greedyString())
+                                .suggests((ctx, b) -> {
+                                    String rem = b.getRemainingLowerCase();
+                                    CountryCatalog.POPULAR_CODES.stream()
+                                            .filter(c -> c.toLowerCase(Locale.ROOT).startsWith(rem))
+                                            .forEach(b::suggest);
+                                    return b.buildFuture();
+                                })
+                                .executes(ctx -> {
+                                    String q = StringArgumentType.getString(ctx, "country");
+                                    requirePlayer(ctx.getSource().getSender(), p -> handleFlagCommand(p, q));
+                                    return Command.SINGLE_SUCCESS;
+                                })))
+                .then(buildLeaderboardCommand("leaderboard"))
+                .then(buildLeaderboardCommand("lb"))
+                .then(buildLeaderboardCommand("top"))
+                .then(Commands.literal("stats")
+                        .requires(src -> hasPerm(src.getSender(), "gamecraft.use"))
+                        .executes(ctx -> {
+                            requirePlayer(ctx.getSource().getSender(), p -> handleStatsCommand(p, null));
+                            return Command.SINGLE_SUCCESS;
+                        })
+                        .then(Commands.argument("player", StringArgumentType.greedyString())
+                                .suggests((ctx, b) -> suggestOnlinePlayers(b))
+                                .executes(ctx -> {
+                                    String target = StringArgumentType.getString(ctx, "player").trim();
+                                    requirePlayer(ctx.getSource().getSender(), p -> handleStatsCommand(p, target));
+                                    return Command.SINGLE_SUCCESS;
+                                })))
+                .then(Commands.literal("chat")
+                        .requires(src -> hasPerm(src.getSender(), "gamecraft.chat.toggle"))
+                        .executes(ctx -> {
+                            requirePlayer(ctx.getSource().getSender(), p -> handleChatCommand(p, null));
+                            return Command.SINGLE_SUCCESS;
+                        })
+                        .then(Commands.argument("channel", StringArgumentType.word())
+                                .suggests((ctx, b) -> suggestWords(b, List.of("match", "global")))
+                                .executes(ctx -> {
+                                    String ch = StringArgumentType.getString(ctx, "channel");
+                                    requirePlayer(ctx.getSource().getSender(), p -> handleChatCommand(p, ch));
+                                    return Command.SINGLE_SUCCESS;
+                                })))
+                .then(Commands.literal("news")
+                        .executes(ctx -> { handleNewsCommand(ctx.getSource().getSender()); return Command.SINGLE_SUCCESS; }))
+                .then(Commands.literal("pack")
+                        .executes(ctx -> {
+                            requirePlayer(ctx.getSource().getSender(), this::handlePackCommand);
+                            return Command.SINGLE_SUCCESS;
+                        }))
+                .then(Commands.literal("clientmod")
+                        .executes(ctx -> {
+                            requirePlayer(ctx.getSource().getSender(), p -> {
+                                if (plugin.featureDialogs() != null) plugin.featureDialogs().openClientModDialog(p);
+                            });
+                            return Command.SINGLE_SUCCESS;
+                        }))
+                .then(Commands.literal("update")
+                        .requires(src -> hasPerm(src.getSender(), "gamecraft.admin"))
+                        .executes(ctx -> { handleUpdateCheck(ctx.getSource().getSender()); return Command.SINGLE_SUCCESS; })
+                        .then(Commands.literal("check")
+                                .executes(ctx -> { handleUpdateCheck(ctx.getSource().getSender()); return Command.SINGLE_SUCCESS; }))
+                        .then(Commands.literal("core")
+                                .executes(ctx -> { handleUpdateCore(ctx.getSource().getSender(), "latest"); return Command.SINGLE_SUCCESS; })
+                                .then(Commands.argument("version", StringArgumentType.word())
+                                        .executes(ctx -> {
+                                            handleUpdateCore(ctx.getSource().getSender(), StringArgumentType.getString(ctx, "version"));
+                                            return Command.SINGLE_SUCCESS;
+                                        })))
+                        .then(Commands.literal("module")
+                                .then(Commands.argument("moduleId", StringArgumentType.word())
+                                        .suggests((ctx, b) -> suggestWords(b, List.of("all", "chess", "checkers", "ludo",
+                                                "chinese-checkers", "monopoly", "uno", "solitaire", "sudoku")))
+                                        .executes(ctx -> {
+                                            handleUpdateModule(ctx.getSource().getSender(),
+                                                    StringArgumentType.getString(ctx, "moduleId"), "latest");
+                                            return Command.SINGLE_SUCCESS;
+                                        })
+                                        .then(Commands.argument("version", StringArgumentType.word())
+                                                .executes(ctx -> {
+                                                    handleUpdateModule(ctx.getSource().getSender(),
+                                                            StringArgumentType.getString(ctx, "moduleId"),
+                                                            StringArgumentType.getString(ctx, "version"));
+                                                    return Command.SINGLE_SUCCESS;
+                                                })))))
+                .then(Commands.literal("_choice")
+                        .requires(src -> hasPerm(src.getSender(), "gamecraft.use"))
+                        .then(Commands.argument("session", StringArgumentType.word())
+                                .then(Commands.argument("actionType", StringArgumentType.word())
+                                        .then(Commands.argument("choice", StringArgumentType.greedyString())
+                                                .executes(ctx -> {
+                                                    requirePlayer(ctx.getSource().getSender(), p -> handleInternalChoice(
+                                                            p,
+                                                            StringArgumentType.getString(ctx, "session"),
+                                                            StringArgumentType.getString(ctx, "actionType"),
+                                                            StringArgumentType.getString(ctx, "choice")));
+                                                    return Command.SINGLE_SUCCESS;
+                                                })))))
+                .build();
     }
 
-    private void status(CommandSender sender) {
-        tell(sender, "<gold><bold>✦ GAMECRAFT</bold></gold> <dark_gray>•</dark_gray> <gray>"
-                + plugin.getDescription().getVersion() + "</gray>");
-        tell(sender, "<gray>Server:</gray> <white>" + safe(Bukkit.getName()) + " "
-                + safe(Bukkit.getBukkitVersion()) + "</white>");
-        tell(sender, "<gray>Installed game modules:</gray> <aqua>" + plugin.moduleManager().loadedModules().size() + "</aqua>");
-        tell(sender, "<gray>AI service:</gray> " + (plugin.aiService().isEnabled() ? "<green>online</green>" : "<dark_gray>off</dark_gray>"));
+    private com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> buildLeaderboardCommand(String alias) {
+        return Commands.literal(alias)
+                .requires(src -> hasPerm(src.getSender(), "gamecraft.leaderboard"))
+                .executes(ctx -> {
+                    requirePlayer(ctx.getSource().getSender(), p -> openLeaderboardCmd(p, "overall", "elo"));
+                    return Command.SINGLE_SUCCESS;
+                })
+                .then(Commands.argument("game", StringArgumentType.word())
+                        .suggests((ctx, b) -> suggestWords(b, List.of("overall", "chess", "checkers", "ludo",
+                                "chinese-checkers", "monopoly", "uno", "solitaire", "sudoku")))
+                        .executes(ctx -> {
+                            String g = StringArgumentType.getString(ctx, "game");
+                            requirePlayer(ctx.getSource().getSender(), p -> openLeaderboardCmd(p, g, "elo"));
+                            return Command.SINGLE_SUCCESS;
+                        })
+                        .then(Commands.argument("sort", StringArgumentType.word())
+                                .suggests((ctx, b) -> suggestWords(b, List.of("elo", "wins", "winrate", "streak")))
+                                .executes(ctx -> {
+                                    String g = StringArgumentType.getString(ctx, "game");
+                                    String s = StringArgumentType.getString(ctx, "sort");
+                                    requirePlayer(ctx.getSource().getSender(), p -> openLeaderboardCmd(p, g, s));
+                                    return Command.SINGLE_SUCCESS;
+                                })));
     }
 
-    private void modules(CommandSender sender) {
-        List<GameModule> loaded = plugin.moduleManager().loadedModules();
-        tell(sender, "<gold><bold>✦ GAME LIBRARY</bold></gold>");
-        if (loaded.isEmpty()) {
-            tell(sender, "<gray>No game packs installed yet. Browse the developer guide under <yellow>docs/game-development</yellow>.</gray>");
-            return;
-        }
-        loaded.stream().sorted(java.util.Comparator.comparing(module -> module.descriptor().displayName()))
-                .forEach(module -> tell(sender, "<aqua>◆ " + safe(module.descriptor().displayName()) + "</aqua> "
-                        + "<dark_gray>v" + safe(module.descriptor().version()) + "</dark_gray> <gray>— "
-                        + safe(module.descriptor().description()) + "</gray>"));
+    /** Opens the main native PaperMC Dialog lobby for choosing games, invites, and rooms. */
+    public void openLobbyDialog(Player player) {
+        openLobbyDialog(player, false);
     }
 
-    private void reload(CommandSender sender) {
-        if (!sender.hasPermission("gamecraft.admin")) {
-            deny(sender);
+    public void openLobbyDialog(Player player, boolean skipCountryPrompt) {
+        UUID playerId = player.getUniqueId();
+        if (plugin.viaVersion() != null && plugin.viaVersion().isLegacyBlocked(playerId)) {
+            tell(player, "<red>Please join on Minecraft 1.21.6+ to play GameCraft on this server.</red>");
             return;
         }
-        plugin.reloadGameCraft();
-        tell(sender, "<green>✓ GameCraft settings reloaded.</green>");
-    }
-
-    private void setModule(CommandSender sender, String[] args, boolean enabled) {
-        if (!sender.hasPermission("gamecraft.admin")) {
-            deny(sender);
+        if (plugin.worldService() != null) {
+            var worldCheck = plugin.worldService().checkPlayerWorld(player, null);
+            if (!worldCheck.allowed()) {
+                tell(player, "<red>" + safe(worldCheck.reason()) + "</red>");
+                return;
+            }
+        }
+        if (plugin.viaVersion() != null && plugin.viaVersion().usesLegacyChatFallback(playerId)
+                && plugin.legacyChatRenderer() != null) {
+            plugin.legacyChatRenderer().showLegacyLobby(player);
             return;
         }
-        if (args.length < 2 || !args[1].matches("[a-z][a-z0-9-]{1,31}")) {
-            tell(sender, "<red>Usage: /gc " + (enabled ? "enable" : "disable") + " ‹module-id›</red>");
+        if (!skipCountryPrompt && plugin.flagService() != null && plugin.flagService().needsFirstTimeCountryPrompt(player)
+                && plugin.featureDialogs() != null) {
+            plugin.featureDialogs().openCountryPicker(player, "", 0, true);
             return;
         }
-        List<String> ids = new ArrayList<>(plugin.getConfig().getStringList("modules.enabled-games"));
-        if (enabled && !ids.contains(args[1])) ids.add(args[1]);
-        else if (!enabled) ids.remove(args[1]);
-        plugin.getConfig().set("modules.enabled-games", ids);
-        plugin.saveConfig();
-        plugin.moduleManager().checkRegistryAsync();
-        tell(sender, "<green>✓ Updated game packs. Restart after a download or unload to activate the change.</green>");
-    }
-
-    private void openMenu(CommandSender sender) {
-        if (!(sender instanceof Player player)) {
-            tell(sender, "<yellow>Open <gold>/gc play</gold> in-game to browse the games.</yellow>");
-            return;
-        }
-        play(player, new String[]{"play"});
-    }
-
-    private void play(CommandSender sender, String[] args) {
-        if (!(sender instanceof Player player)) {
-            tell(sender, "<yellow>Game rooms are created in-game with <gold>/gc play</gold>.</yellow>");
-            return;
-        }
-        if (!player.hasPermission("gamecraft.use")) {
-            deny(player);
-            return;
-        }
-        // No arguments intentionally opens the chest menu. Keep a compact command path for console/admin setups.
-        if (args.length == 1) {
-            openGamePicker(player);
-            return;
-        }
-        legacyPlay(player, args);
-    }
-
-    private void openGamePicker(Player player) {
         List<GameModule> available = plugin.moduleManager().loadedModules().stream()
-                .sorted(java.util.Comparator.comparing(module -> module.descriptor().displayName())).toList();
-        List<MenuOption> options = new ArrayList<>();
+                .sorted(Comparator.comparing(module -> module.descriptor().displayName())).toList();
         int pendingInvites = rooms.pendingInvites(player).size();
-        options.add(option("lobby:invites",
-                pendingInvites == 0 ? "<aqua>Multiplayer invitations</aqua>"
-                        : "<gold>Multiplayer invitations (" + pendingInvites + ")</gold>",
-                pendingInvites == 0 ? "View invitations from friends." : "Accept an invitation to join a friend's room."));
-        options.add(option("lobby:room", "<yellow>Room and lobby</yellow>",
-                "Invite players, check seats, start, or leave a room."));
+        GameRoomManager.RoomView currentRoom = rooms.roomView(player);
+        boolean modReady = plugin.boardService() != null && plugin.boardService().isClientModReady(playerId);
+        boolean bedrockReady = plugin.bedrockBridge() != null && plugin.bedrockBridge().isBedrockPlayer(playerId);
+        boolean using2D = plugin.boardService() != null && plugin.boardService().uses2DMode(playerId);
+        String flaggedSelf = plugin.flagService() != null
+                ? plugin.flagService().formatPlayerMiniForViewer(playerId, player.getName(), playerId)
+                : safe(player.getName());
+
+        List<DialogBody> body = new ArrayList<>();
+        body.add(DialogBody.plainMessage(MINI.deserialize(
+                "<#ADB5BD>Player:</#ADB5BD> " + flaggedSelf + "\n"
+                        + (bedrockReady
+                        ? "<#63E6BE>✓ Bedrock / Geyser 3D + Forms ready.</#63E6BE> <gray>(Bedrock resource pack required)</gray>"
+                        : modReady
+                        ? "<#51CF66>✓ 3D Client Mod connected</#51CF66> <dark_gray>•</dark_gray> <#FFD43B>Active View: "
+                        + (using2D ? "2D Dialog" : "3D Tabletop") + "</#FFD43B> <gray>(Switch anytime via /gc mode)</gray>"
+                        : "<#63E6BE>✓ 2D Dialog Gameplay Ready!</#63E6BE> <gray>No client mod needed — play all games in 2D, or install the optional 3D mod via /gc clientmod.</gray>"))));
+        if (currentRoom != null) {
+            body.add(DialogBody.plainMessage(MINI.deserialize("<aqua>Active room:</aqua> <white>"
+                    + safe(capitalize(currentRoom.gameId())) + "</white> <gray>(" + currentRoom.joined() + "/"
+                    + currentRoom.capacity() + " players)</gray>")));
+        }
         if (available.isEmpty()) {
-            options.add(option("info:no-games", "<gray>No games are installed</gray>",
-                    "The server owner can install game modules."));
+            body.add(DialogBody.plainMessage(MINI.deserialize(
+                    "<gray>No game modules are installed yet. Use <yellow>/gc update module all</yellow> or copy module JARs into <yellow>plugins/GameCraft/modules/</yellow>.</gray>")));
         }
+
+        List<ActionButton> buttons = new ArrayList<>();
+        buttons.add(ActionButton.builder(MINI.deserialize(pendingInvites == 0
+                        ? "<aqua>✉ Invitations</aqua>"
+                        : "<gold>✉ Invitations (" + pendingInvites + ")</gold>"))
+                .tooltip(Component.text(pendingInvites == 0
+                        ? "View multiplayer invitations from friends."
+                        : "You have " + pendingInvites + " pending room invitation(s).", NamedTextColor.GRAY))
+                .width(150)
+                .action(DialogAction.customClick((view, audience) -> {
+                    Player current = Bukkit.getPlayer(playerId);
+                    if (current != null) openInvitationsDialog(current);
+                }, DialogMenuService.singleUseOptions()))
+                .build());
+
+        buttons.add(ActionButton.builder(MINI.deserialize(currentRoom == null
+                        ? "<yellow>★ Room & Lobby</yellow>"
+                        : "<green>★ My Room (" + currentRoom.joined() + "/" + currentRoom.capacity() + ")</green>"))
+                .tooltip(Component.text("Invite players, inspect seats, start, or leave a multiplayer room.", NamedTextColor.GRAY))
+                .width(150)
+                .action(DialogAction.customClick((view, audience) -> {
+                    Player current = Bukkit.getPlayer(playerId);
+                    if (current != null) openRoomDialog(current);
+                }, DialogMenuService.singleUseOptions()))
+                .build());
+
+        if (hasPerm(player, "gamecraft.leaderboard")) {
+            buttons.add(ActionButton.builder(MINI.deserialize("<#FFD43B>🏆 Leaderboards</#FFD43B>"))
+                    .tooltip(Component.text("View ELO rankings, wins, streaks, and player country flags.", NamedTextColor.GRAY))
+                    .width(150)
+                    .action(DialogAction.customClick((view, audience) -> {
+                        Player current = Bukkit.getPlayer(playerId);
+                        if (current != null && hasPerm(current, "gamecraft.leaderboard") && plugin.featureDialogs() != null) {
+                            plugin.featureDialogs().openLeaderboard(current, "overall", ProfileStatsStore.LeaderboardSort.ELO, 0);
+                        }
+                    }, DialogMenuService.singleUseOptions()))
+                    .build());
+        }
+
+        buttons.add(ActionButton.builder(MINI.deserialize("<#63E6BE>🏳 Flag & Profile</#63E6BE>"))
+                .tooltip(Component.text("Inspect your stats or change your GameCraft country flag.", NamedTextColor.GRAY))
+                .width(150)
+                .action(DialogAction.customClick((view, audience) -> {
+                    Player current = Bukkit.getPlayer(playerId);
+                    if (current != null && plugin.featureDialogs() != null) {
+                        plugin.featureDialogs().openProfileStats(current, current.getUniqueId(), current.getName());
+                    }
+                }, DialogMenuService.singleUseOptions()))
+                .build());
+
+        if (modReady && !bedrockReady && hasPerm(player, "gamecraft.mode.switch")
+                && (using2D || (plugin.boardService() != null && plugin.boardService().is2DGameplayEnabled()))) {
+            buttons.add(ActionButton.builder(MINI.deserialize(using2D
+                            ? "<#74C0FC>🎲 Switch to 3D Mode</#74C0FC>"
+                            : "<#74C0FC>🗺 Switch to 2D Mode</#74C0FC>"))
+                    .tooltip(Component.text("Your 3D mod is installed — switch freely between 2D Dialogs and 3D Tables!", NamedTextColor.GRAY))
+                    .width(150)
+                    .action(DialogAction.customClick((view, audience) -> {
+                        Player current = Bukkit.getPlayer(playerId);
+                        if (current != null && hasPerm(current, "gamecraft.mode.switch")) {
+                            handleModeCommand(current, using2D ? "3d" : "2d");
+                            openLobbyDialog(current, true);
+                        }
+                    }, DialogMenuService.singleUseOptions()))
+                    .build());
+        } else if (!modReady && !bedrockReady) {
+            buttons.add(ActionButton.builder(MINI.deserialize("<#E599F7>⬇ Get 3D Client Mod</#E599F7>"))
+                    .tooltip(Component.text("Optional Fabric/NeoForge mod for animated 3D tables, pieces & cards.", NamedTextColor.GRAY))
+                    .width(150)
+                    .action(DialogAction.customClick((view, audience) -> {
+                        Player current = Bukkit.getPlayer(playerId);
+                        if (current != null && plugin.featureDialogs() != null) {
+                            plugin.featureDialogs().openClientModDialog(current);
+                        }
+                    }, DialogMenuService.singleUseOptions()))
+                    .build());
+        }
+
         for (GameModule module : available) {
-            options.add(new MenuOption("game:" + module.descriptor().id(),
-                    "<yellow><bold>" + safe(module.descriptor().displayName()) + "</bold></yellow>",
-                    List.of("<gray>" + safe(module.descriptor().description()) + "</gray>",
-                            "<dark_gray>Players: " + module.minPlayers() + "–" + module.maxPlayers() + "</dark_gray>")));
+            String moduleId = module.descriptor().id();
+            Component tooltip = MINI.deserialize("<white>" + safe(module.descriptor().description())
+                    + "</white>\n<gray>Players: " + module.minPlayers() + "–" + module.maxPlayers()
+                    + (module.supportsComputer() ? " • Computer available" : "") + "</gray>");
+            buttons.add(ActionButton.builder(MINI.deserialize("<yellow><bold>" + safe(module.descriptor().displayName()) + "</bold></yellow>"))
+                    .tooltip(tooltip)
+                    .width(150)
+                    .action(DialogAction.customClick((view, audience) -> {
+                        Player current = Bukkit.getPlayer(playerId);
+                        GameModule resolved = plugin.moduleManager().getModule(moduleId).orElse(null);
+                        if (current != null && resolved != null) openGameSetupDialog(current, resolved);
+                    }, DialogMenuService.singleUseOptions()))
+                    .build());
         }
-        menus.open(player.getUniqueId(), new MenuDefinition("game-picker", "<gold><bold>✦ Pick a game</bold></gold>", options),
-                choice -> onGameMenuChoice(player.getUniqueId(), choice));
+
+        ActionButton close = ActionButton.builder(Component.text("Close", NamedTextColor.GRAY)).width(120).build();
+        Dialog dialog = Dialog.create(factory -> factory.empty()
+                .base(DialogBase.builder(MINI.deserialize("<gold><bold>✦ GameCraft Lobby</bold></gold>"))
+                        .canCloseWithEscape(true)
+                        .pause(false)
+                        .afterAction(DialogBase.DialogAfterAction.CLOSE)
+                        .body(body)
+                        .build())
+                .type(DialogType.multiAction(buttons)
+                        .columns(2)
+                        .exitAction(close)
+                        .build()));
+        dialogs.show(playerId, dialog);
     }
 
-    private void onGameMenuChoice(UUID playerId, String choice) {
-        if (choice.equals("lobby:invites")) {
-            openInvitationsMenu(playerId);
+    /** Single-screen native PaperMC Dialog form with DialogBody.item + DialogInput controls for match setup. */
+    private void openGameSetupDialog(Player player, GameModule module) {
+        UUID playerId = player.getUniqueId();
+        String gameId = module.descriptor().id();
+        if (plugin.luckPerms() != null && !plugin.luckPerms().canPlayGame(player, gameId)) {
+            tell(player, "<red>You do not have permission to play " + safe(module.descriptor().displayName()) + ".</red>");
             return;
         }
-        if (choice.equals("lobby:room")) {
-            openRoomMenu(playerId);
-            return;
-        }
-        if (!choice.startsWith("game:")) return;
-        GameModule module = plugin.moduleManager().getModule(choice.substring(5)).orElse(null);
-        Player player = Bukkit.getPlayer(playerId);
-        if (module == null || player == null) {
-            tell(player, "<red>That game pack is no longer available.</red>");
-            return;
-        }
-        SetupDraft draft = new SetupDraft(module);
-        drafts.put(playerId, draft);
-        List<MenuOption> options = new ArrayList<>();
-        if (module.minPlayers() <= 1) options.add(option("mode:solo", "<green>Solo adventure</green>", "Play on your own."));
-        if (module.supportsComputer()) options.add(option("mode:computer", "<light_purple>Challenge the computer</light_purple>", "Choose a difficulty and side."));
-        if (module.maxPlayers() >= 2) options.add(option("mode:room", "<aqua>Host multiplayer room</aqua>",
-                "Invite friends, choose the seats, then start together."));
-        if (options.isEmpty()) {
-            drafts.remove(playerId);
-            tell(player, "<red>This game pack does not provide a playable mode yet.</red>");
-            return;
-        }
-        openMenu(playerId, "<gold>✦ " + safe(module.descriptor().displayName()) + " • Mode</gold>", options,
-                selected -> onModeChoice(playerId, selected));
-    }
-
-    private void onModeChoice(UUID playerId, String choice) {
-        SetupDraft draft = drafts.get(playerId);
-        if (draft == null) return;
-        if (choice.equals("mode:solo")) {
-            draft.mode = "solo";
-            draft.capacity = 1;
-            chooseDifficulty(playerId, draft);
-        } else if (choice.equals("mode:computer")) {
-            draft.mode = "computer";
-            choosePlayerCount(playerId, draft, draft.module.minPlayers(), draft.module.maxPlayers(), "computer-count:");
-        } else if (choice.equals("mode:room")) {
-            draft.mode = "room";
-            choosePlayerCount(playerId, draft, Math.max(2, draft.module.minPlayers()), draft.module.maxPlayers(), "room-count:");
-        }
-    }
-
-    private void choosePlayerCount(UUID playerId, SetupDraft draft, int minimum, int maximum, String prefix) {
-        List<MenuOption> options = new ArrayList<>();
-        for (int count = minimum; count <= maximum; count++) {
-            options.add(option(prefix + count, "<yellow>" + count + (count == 1 ? " player" : " players") + "</yellow>",
-                    draft.mode.equals("computer") ? "Total seats, including you and the computer." : "Room seats, including you."));
-        }
-        openMenu(playerId, "<gold>✦ Choose the table size</gold>", options, selected -> {
-            try {
-                draft.capacity = Integer.parseInt(selected.substring(prefix.length()));
-            } catch (RuntimeException ignored) {
+        if (plugin.worldService() != null) {
+            var worldCheck = plugin.worldService().checkPlayerWorld(player, gameId);
+            if (!worldCheck.allowed()) {
+                tell(player, "<red>" + safe(worldCheck.reason()) + "</red>");
                 return;
             }
-            if (draft.mode.equals("computer") && draft.capacity < draft.module.minPlayers()) {
-                tell(Bukkit.getPlayer(playerId), "<red>That game needs more seats.</red>");
-                return;
-            }
-            if (draft.module.descriptor().id().equals("ludo") && draft.mode.equals("room") && draft.capacity == 4) {
-                chooseLudoTeams(playerId, draft);
-            } else {
-                chooseSeat(playerId, draft);
-            }
-        });
-    }
-
-    private void chooseLudoTeams(UUID playerId, SetupDraft draft) {
-        List<MenuOption> options = List.of(
-                option("teams:no", "<aqua>Every player for themselves</aqua>", "Classic free-for-all Ludo."),
-                option("teams:yes", "<gold>2 vs 2 team Ludo</gold>", "Red + blue against yellow + green."));
-        openMenu(playerId, "<gold>✦ Choose your Ludo style</gold>", options, selected -> {
-            draft.teamMode = selected.equals("teams:yes");
-            chooseSeat(playerId, draft);
-        });
-    }
-
-    private void chooseSeat(UUID playerId, SetupDraft draft) {
-        String id = draft.module.descriptor().id();
-        int choiceCount = draft.mode.equals("computer") ? draft.capacity : draft.capacity;
-        if (!(id.equals("chess") || id.equals("ludo"))) {
-            draft.hostSeat = 0;
-            chooseDifficulty(playerId, draft);
+        }
+        if (plugin.viaVersion() != null && plugin.viaVersion().usesLegacyChatFallback(playerId)
+                && plugin.legacyChatRenderer() != null) {
+            plugin.legacyChatRenderer().showLegacyGameSetup(player, module);
             return;
         }
-        List<MenuOption> options = new ArrayList<>();
-        for (int seat = 0; seat < choiceCount; seat++) {
-            String color = id.equals("chess") ? (seat == 0 ? "White" : "Black")
-                    : switch (seat) { case 0 -> "Red"; case 1 -> "Yellow"; case 2 -> "Blue"; default -> "Green"; };
-            options.add(option("seat:" + seat, "<yellow>Play as " + color + "</yellow>", "Your chosen side / color."));
+
+        ItemStack preview = ItemStack.of(Material.PAPER);
+        preview.setData(DataComponentTypes.ITEM_MODEL, tableModelKey(gameId));
+
+        List<DialogBody> body = List.of(
+                DialogBody.item(preview)
+                        .description(DialogBody.plainMessage(MINI.deserialize("<white>" + safe(module.descriptor().description()) + "</white>")))
+                        .showTooltip(false)
+                        .build());
+
+        List<DialogInput> inputs = new ArrayList<>();
+
+        // 1. Mode single-option selector
+        List<SingleOptionDialogInput.OptionEntry> modeEntries = new ArrayList<>();
+        if (module.minPlayers() <= 1) {
+            modeEntries.add(SingleOptionDialogInput.OptionEntry.create("solo",
+                    Component.text("Solo", NamedTextColor.GREEN), modeEntries.isEmpty()));
         }
-        options.add(option("seat:random", "<light_purple>Surprise me</light_purple>", "Pick a side automatically."));
-        openMenu(playerId, "<gold>✦ Choose a side or color</gold>", options, selected -> {
-            if (selected.endsWith("random")) {
-                draft.hostSeat = java.util.concurrent.ThreadLocalRandom.current().nextInt(choiceCount);
-            } else {
-                try { draft.hostSeat = Integer.parseInt(selected.substring(5)); }
-                catch (RuntimeException ignored) { draft.hostSeat = 0; }
-            }
-            chooseDifficulty(playerId, draft);
-        });
-    }
-
-    private void chooseDifficulty(UUID playerId, SetupDraft draft) {
-        List<String> difficulties = draft.module.supportedDifficulties();
-        if (difficulties.isEmpty()) difficulties = List.of("normal");
-        List<MenuOption> options = difficulties.stream().map(value -> option("difficulty:" + value,
-                "<aqua>" + capitalize(value) + "</aqua>", difficultyHint(value))).toList();
-        openMenu(playerId, "<gold>✦ Choose a difficulty</gold>", options, selected -> {
-            draft.difficulty = selected.substring("difficulty:".length());
-            finishSetup(playerId, draft);
-        });
-    }
-
-    private void finishSetup(UUID playerId, SetupDraft draft) {
-        Player player = Bukkit.getPlayer(playerId);
-        if (player == null) {
-            drafts.remove(playerId);
+        if (module.supportsComputer()) {
+            modeEntries.add(SingleOptionDialogInput.OptionEntry.create("computer",
+                    Component.text("vs Computer", NamedTextColor.LIGHT_PURPLE), modeEntries.isEmpty()));
+        }
+        if (module.maxPlayers() >= 2) {
+            modeEntries.add(SingleOptionDialogInput.OptionEntry.create("room",
+                    Component.text("Multiplayer Room", NamedTextColor.AQUA), modeEntries.isEmpty()));
+        }
+        if (modeEntries.isEmpty()) {
+            tell(player, "<red>This game module does not provide a playable mode.</red>");
             return;
         }
-        if (draft.mode.equals("room")) {
+        if (modeEntries.size() > 1) {
+            inputs.add(DialogInput.singleOption("mode", Component.text("Mode", NamedTextColor.GOLD), modeEntries)
+                    .width(220)
+                    .build());
+        }
+
+        // 2. Seat count slider when game supports variable player counts
+        if (module.maxPlayers() > module.minPlayers()) {
+            int defaultSeats = Math.max(2, module.minPlayers());
+            inputs.add(DialogInput.numberRange("seats", Component.text("Total Seats", NamedTextColor.YELLOW),
+                            (float) module.minPlayers(), (float) module.maxPlayers())
+                    .step(1.0f)
+                    .initial((float) Math.min(defaultSeats, module.maxPlayers()))
+                    .width(220)
+                    .build());
+        }
+
+        // 3. Difficulty selector
+        List<String> difficulties = module.supportedDifficulties();
+        if (difficulties.isEmpty()) difficulties = List.of("medium");
+        if (difficulties.size() > 1) {
+            List<SingleOptionDialogInput.OptionEntry> diffEntries = new ArrayList<>();
+            for (String diff : difficulties) {
+                diffEntries.add(SingleOptionDialogInput.OptionEntry.create(diff,
+                        Component.text(capitalize(diff), NamedTextColor.AQUA), diff.equalsIgnoreCase("medium")));
+            }
+            inputs.add(DialogInput.singleOption("difficulty", Component.text("Difficulty", NamedTextColor.AQUA), diffEntries)
+                    .width(220)
+                    .build());
+        }
+
+        // 4. Side / Color selector for games with distinct piece colors
+        if (gameId.equals("chess") || gameId.equals("checkers") || gameId.equals("ludo")
+                || gameId.equals("chinese-checkers") || gameId.equals("monopoly")) {
+            List<SingleOptionDialogInput.OptionEntry> seatEntries = new ArrayList<>();
+            seatEntries.add(SingleOptionDialogInput.OptionEntry.create("random",
+                    Component.text("🎲 Random", NamedTextColor.LIGHT_PURPLE), true));
+            switch (gameId) {
+                case "chess" -> {
+                    seatEntries.add(SingleOptionDialogInput.OptionEntry.create("0", Component.text("♔ White", NamedTextColor.WHITE), false));
+                    seatEntries.add(SingleOptionDialogInput.OptionEntry.create("1", Component.text("♚ Black", NamedTextColor.GRAY), false));
+                }
+                case "checkers" -> {
+                    seatEntries.add(SingleOptionDialogInput.OptionEntry.create("0", Component.text("● Red", NamedTextColor.RED), false));
+                    seatEntries.add(SingleOptionDialogInput.OptionEntry.create("1", Component.text("● Black", NamedTextColor.GRAY), false));
+                }
+                case "ludo" -> {
+                    seatEntries.add(SingleOptionDialogInput.OptionEntry.create("0", Component.text("● Red", NamedTextColor.RED), false));
+                    seatEntries.add(SingleOptionDialogInput.OptionEntry.create("1", Component.text("● Yellow", NamedTextColor.YELLOW), false));
+                    seatEntries.add(SingleOptionDialogInput.OptionEntry.create("2", Component.text("● Blue", NamedTextColor.AQUA), false));
+                    seatEntries.add(SingleOptionDialogInput.OptionEntry.create("3", Component.text("● Green", NamedTextColor.GREEN), false));
+                }
+                case "chinese-checkers" -> {
+                    seatEntries.add(SingleOptionDialogInput.OptionEntry.create("0", Component.text("★ Red", NamedTextColor.RED), false));
+                    seatEntries.add(SingleOptionDialogInput.OptionEntry.create("1", Component.text("★ Yellow", NamedTextColor.YELLOW), false));
+                    seatEntries.add(SingleOptionDialogInput.OptionEntry.create("2", Component.text("★ Blue", NamedTextColor.AQUA), false));
+                    seatEntries.add(SingleOptionDialogInput.OptionEntry.create("3", Component.text("★ Green", NamedTextColor.GREEN), false));
+                    seatEntries.add(SingleOptionDialogInput.OptionEntry.create("4", Component.text("★ Purple", NamedTextColor.LIGHT_PURPLE), false));
+                    seatEntries.add(SingleOptionDialogInput.OptionEntry.create("5", Component.text("★ Orange", NamedTextColor.GOLD), false));
+                }
+                case "monopoly" -> {
+                    seatEntries.add(SingleOptionDialogInput.OptionEntry.create("0", Component.text("🎩 Red", NamedTextColor.RED), false));
+                    seatEntries.add(SingleOptionDialogInput.OptionEntry.create("1", Component.text("🎩 Blue", NamedTextColor.AQUA), false));
+                    seatEntries.add(SingleOptionDialogInput.OptionEntry.create("2", Component.text("🎩 Yellow", NamedTextColor.YELLOW), false));
+                    seatEntries.add(SingleOptionDialogInput.OptionEntry.create("3", Component.text("🎩 Green", NamedTextColor.GREEN), false));
+                    seatEntries.add(SingleOptionDialogInput.OptionEntry.create("4", Component.text("🎩 White", NamedTextColor.WHITE), false));
+                    seatEntries.add(SingleOptionDialogInput.OptionEntry.create("5", Component.text("🎩 Purple", NamedTextColor.LIGHT_PURPLE), false));
+                }
+                default -> { }
+            }
+            inputs.add(DialogInput.singleOption("seat", Component.text("Your Side / Color", NamedTextColor.YELLOW), seatEntries)
+                    .width(220)
+                    .build());
+        }
+
+        // 5. Ludo 2v2 team toggle
+        if (gameId.equals("ludo")) {
+            inputs.add(DialogInput.bool("teams", Component.text("2 vs 2 Team Mode (4 seats)", NamedTextColor.GOLD))
+                    .initial(false)
+                    .build());
+        }
+
+        // 6. Match timer preset selector (Unlimited by default; Chess/Checkers include clock+increment)
+        List<MatchTimerConfig.Preset> timerPresets = MatchTimerConfig.presetsForGame(gameId);
+        List<SingleOptionDialogInput.OptionEntry> timerEntries = new ArrayList<>();
+        for (int i = 0; i < timerPresets.size(); i++) {
+            MatchTimerConfig.Preset p = timerPresets.get(i);
+            timerEntries.add(SingleOptionDialogInput.OptionEntry.create(p.id(),
+                    Component.text(p.label(), i == 0 ? NamedTextColor.GREEN : NamedTextColor.YELLOW), i == 0));
+        }
+        inputs.add(DialogInput.singleOption("timer", Component.text("⏱ Timer / Clock", NamedTextColor.GOLD), timerEntries)
+                .width(220)
+                .build());
+
+        // 7. Timeout behavior selector (e.g., Lose/Out, Draw Card in UNO, Skip Turn, Auto-Move)
+        List<MatchTimerConfig.TimeoutBehavior> timeoutBehaviors = MatchTimerConfig.supportedTimeoutBehaviors(gameId);
+        MatchTimerConfig.TimeoutBehavior defaultBehavior = MatchTimerConfig.defaultTimeoutBehavior(gameId);
+        if (timeoutBehaviors.size() > 1) {
+            List<SingleOptionDialogInput.OptionEntry> behaviorEntries = new ArrayList<>();
+            for (MatchTimerConfig.TimeoutBehavior b : timeoutBehaviors) {
+                behaviorEntries.add(SingleOptionDialogInput.OptionEntry.create(b.id(),
+                        Component.text(MatchTimerConfig.timeoutBehaviorLabel(gameId, b), NamedTextColor.AQUA),
+                        b == defaultBehavior));
+            }
+            inputs.add(DialogInput.singleOption("timeout", Component.text("On Time Out", NamedTextColor.RED), behaviorEntries)
+                    .width(220)
+                    .build());
+        }
+
+        String defaultMode = modeEntries.get(0).id();
+        String defaultDifficulty = difficulties.contains("medium") ? "medium" : difficulties.get(0);
+
+        ActionButton confirm = ActionButton.builder(Component.text("Play / Create Room", NamedTextColor.GREEN))
+                .tooltip(Component.text("Launch match or create a multiplayer lobby with these settings.", NamedTextColor.GRAY))
+                .width(150)
+                .action(DialogAction.customClick((view, audience) -> {
+                    Player current = Bukkit.getPlayer(playerId);
+                    if (current == null || !current.isOnline()) return;
+                    String mode = view.getText("mode");
+                    if (mode == null || mode.isBlank()) mode = defaultMode;
+
+                    Float rawSeats = view.getFloat("seats");
+                    int seats = mode.equals("solo") ? 1
+                            : rawSeats != null ? Math.round(rawSeats)
+                            : Math.max(2, module.minPlayers());
+                    if (!mode.equals("solo") && seats < 2) seats = Math.max(2, module.minPlayers());
+                    seats = Math.max(module.minPlayers(), Math.min(module.maxPlayers(), seats));
+
+                    String diff = view.getText("difficulty");
+                    if (diff == null || diff.isBlank()) diff = defaultDifficulty;
+
+                    String rawSeat = view.getText("seat");
+                    int hostSeat = 0;
+                    if ("random".equals(rawSeat)) {
+                        hostSeat = ThreadLocalRandom.current().nextInt(Math.max(1, seats));
+                    } else if (rawSeat != null && !rawSeat.isBlank()) {
+                        try { hostSeat = Math.min(seats - 1, Math.max(0, Integer.parseInt(rawSeat))); }
+                        catch (NumberFormatException ignored) { hostSeat = 0; }
+                    }
+
+                    boolean teamMode = Boolean.TRUE.equals(view.getBoolean("teams")) && gameId.equals("ludo") && seats == 4;
+
+                    String timerRaw = view.getText("timer");
+                    String timeoutRaw = view.getText("timeout");
+                    MatchTimerConfig.TimeoutBehavior behavior = MatchTimerConfig.TimeoutBehavior.parse(timeoutRaw);
+                    MatchTimerConfig timerConfig = MatchTimerConfig.unlimited();
+                    try {
+                        timerConfig = MatchTimerConfig.parseSpec(gameId, timerRaw, behavior);
+                    } catch (IllegalArgumentException ignored) { }
+
+                    launchFromSetup(current, module, mode, seats, diff, hostSeat, teamMode, timerConfig);
+                }, DialogMenuService.singleUseOptions()))
+                .build();
+
+        ActionButton back = ActionButton.builder(Component.text("← Back", NamedTextColor.GRAY))
+                .width(120)
+                .action(DialogAction.customClick((view, audience) -> {
+                    Player current = Bukkit.getPlayer(playerId);
+                    if (current != null) openLobbyDialog(current);
+                }, DialogMenuService.singleUseOptions()))
+                .build();
+
+        Dialog dialog = Dialog.create(factory -> factory.empty()
+                .base(DialogBase.builder(MINI.deserialize("<gold><bold>✦ " + safe(module.descriptor().displayName()) + " Setup</bold></gold>"))
+                        .canCloseWithEscape(true)
+                        .pause(false)
+                        .afterAction(DialogBase.DialogAfterAction.CLOSE)
+                        .body(body)
+                        .inputs(inputs)
+                        .build())
+                .type(DialogType.confirmation(confirm, back)));
+        dialogs.show(playerId, dialog);
+    }
+
+    private void launchFromSetup(Player player, GameModule module, String mode, int seats,
+                                 String difficulty, int hostSeat, boolean teamMode,
+                                 MatchTimerConfig timerConfig) {
+        MatchTimerConfig resolvedTimer = timerConfig == null ? MatchTimerConfig.unlimited() : timerConfig;
+        if (mode.equals("room")) {
             try {
-                rooms.create(player, draft.module, draft.capacity, draft.difficulty, draft.teamMode, draft.hostSeat);
-                drafts.remove(playerId);
+                rooms.create(player, module, seats, difficulty, teamMode, hostSeat, resolvedTimer);
+                openRoomDialog(player);
             } catch (IllegalArgumentException | IllegalStateException exception) {
                 tell(player, exception.getMessage());
             }
             return;
         }
         try {
+            boolean computer = mode.equals("computer");
             Map<String, String> properties = new HashMap<>();
-            if (draft.mode.equals("computer")) properties.put("human-seat-order", Integer.toString(draft.hostSeat));
-            GameSession session = startSessionWithTable(player, draft.module.descriptor().id(),
-                    draft.difficulty, draft.mode.equals("computer"), draft.capacity, properties);
-            session.broadcastMessage("<gold>✦ Your " + safe(draft.module.descriptor().displayName())
-                    + " match is live!</gold> <gray>Nearby players can watch the board.</gray>");
-            drafts.remove(playerId);
+            if (computer) properties.put("human-seat-order", Integer.toString(hostSeat));
+            if (teamMode) properties.put("team-mode", "true");
+            properties.putAll(resolvedTimer.toProperties());
+            GameSession session = startSessionWithTable(player, module.descriptor().id(),
+                    difficulty, computer, seats, properties);
+            session.broadcastMessage("<#63E6BE>✦ Press <bold><#FFD43B>TAB</#FFD43B></bold> anytime to see every player, computer bot, and live standings!</#63E6BE>");
         } catch (IllegalArgumentException | IllegalStateException exception) {
             tell(player, "<red>" + safe(exception.getMessage()) + "</red>");
         }
     }
 
-    private void openInvitationsMenu(UUID playerId) {
-        Player player = Bukkit.getPlayer(playerId);
-        if (player == null) return;
+    private void openInvitationsDialog(Player player) {
+        UUID playerId = player.getUniqueId();
+        if (plugin.viaVersion() != null && plugin.viaVersion().usesLegacyChatFallback(playerId)) {
+            rooms.show(player);
+            return;
+        }
         List<GameRoomManager.InviteView> invites = rooms.pendingInvites(player);
+        ActionButton back = ActionButton.builder(Component.text("← Back", NamedTextColor.GRAY))
+                .width(120)
+                .action(DialogAction.customClick((view, audience) -> {
+                    Player current = Bukkit.getPlayer(playerId);
+                    if (current != null) openLobbyDialog(current);
+                }, DialogMenuService.singleUseOptions()))
+                .build();
+
         if (invites.isEmpty()) {
-            openMenu(playerId, "<gold>✦ Multiplayer invitations</gold>",
-                    List.of(option("info:no-invites", "<gray>No pending invitations</gray>",
-                            "When a friend invites you, accept it here.")),
-                    ignored -> { });
+            Dialog dialog = Dialog.create(factory -> factory.empty()
+                    .base(DialogBase.builder(MINI.deserialize("<gold>✦ Multiplayer Invitations</gold>"))
+                            .canCloseWithEscape(true)
+                            .pause(false)
+                            .afterAction(DialogBase.DialogAfterAction.CLOSE)
+                            .body(List.of(DialogBody.plainMessage(
+                                    Component.text("You have no pending invitations. When a friend invites you, accept it here.", NamedTextColor.GRAY))))
+                            .build())
+                    .type(DialogType.notice(back)));
+            dialogs.show(playerId, dialog);
             return;
         }
-        List<MenuOption> options = invites.stream().map(invite -> option("accept:" + invite.hostId(),
-                "<green>Join " + safe(invite.hostName()) + "'s " + safe(capitalize(invite.gameId())) + " room</green>",
-                invite.joined() + "/" + invite.capacity() + " players joined.")).toList();
-        openMenu(playerId, "<gold>✦ Multiplayer invitations</gold>", options, selected -> {
-            if (!selected.startsWith("accept:")) return;
-            try {
-                rooms.accept(player, UUID.fromString(selected.substring("accept:".length())));
-                openRoomMenu(playerId);
-            } catch (IllegalArgumentException | IllegalStateException exception) {
-                tell(player, exception.getMessage());
-            }
-        });
+
+        List<ActionButton> buttons = invites.stream().map(invite -> ActionButton.builder(
+                        MINI.deserialize("<green>Join " + safe(invite.hostName()) + "'s " + safe(capitalize(invite.gameId())) + " room</green>"))
+                .tooltip(Component.text(invite.joined() + "/" + invite.capacity() + " players joined.", NamedTextColor.GRAY))
+                .width(220)
+                .action(DialogAction.customClick((view, audience) -> {
+                    Player current = Bukkit.getPlayer(playerId);
+                    if (current == null) return;
+                    try {
+                        rooms.accept(current, invite.hostId());
+                        openRoomDialog(current);
+                    } catch (IllegalArgumentException | IllegalStateException exception) {
+                        tell(current, exception.getMessage());
+                    }
+                }, DialogMenuService.singleUseOptions()))
+                .build()).toList();
+
+        Dialog dialog = Dialog.create(factory -> factory.empty()
+                .base(DialogBase.builder(MINI.deserialize("<gold>✦ Multiplayer Invitations</gold>"))
+                        .canCloseWithEscape(true)
+                        .pause(false)
+                        .afterAction(DialogBase.DialogAfterAction.CLOSE)
+                        .body(List.of(DialogBody.plainMessage(Component.text("Select an invitation to join the room:", NamedTextColor.GRAY))))
+                        .build())
+                .type(DialogType.multiAction(buttons)
+                        .columns(1)
+                        .exitAction(back)
+                        .build()));
+        dialogs.show(playerId, dialog);
     }
 
-    private void openRoomMenu(UUID playerId) {
-        Player player = Bukkit.getPlayer(playerId);
-        if (player == null) return;
+    private void openRoomDialog(Player player) {
+        UUID playerId = player.getUniqueId();
+        if (plugin.viaVersion() != null && plugin.viaVersion().usesLegacyChatFallback(playerId)) {
+            rooms.show(player);
+            return;
+        }
         GameRoomManager.RoomView room = rooms.roomView(player);
+        ActionButton back = ActionButton.builder(Component.text("← Lobby", NamedTextColor.GRAY))
+                .width(120)
+                .action(DialogAction.customClick((view, audience) -> {
+                    Player current = Bukkit.getPlayer(playerId);
+                    if (current != null) openLobbyDialog(current);
+                }, DialogMenuService.singleUseOptions()))
+                .build();
+
         if (room == null) {
-            openMenu(playerId, "<gold>✦ Multiplayer room</gold>", List.of(
-                    option("info:no-room", "<gray>You're not in a room</gray>",
-                            "Choose a game and select Host multiplayer room to invite friends.")),
-                    ignored -> { });
+            Dialog dialog = Dialog.create(factory -> factory.empty()
+                    .base(DialogBase.builder(MINI.deserialize("<gold>✦ Multiplayer Room</gold>"))
+                            .canCloseWithEscape(true)
+                            .pause(false)
+                            .afterAction(DialogBase.DialogAfterAction.CLOSE)
+                            .body(List.of(DialogBody.plainMessage(
+                                    Component.text("You aren't in a room yet. Pick a game and choose Multiplayer Room to host one.", NamedTextColor.GRAY))))
+                            .build())
+                    .type(DialogType.notice(back)));
+            dialogs.show(playerId, dialog);
             return;
         }
 
-        List<MenuOption> options = new ArrayList<>();
-        Player host = Bukkit.getPlayer(room.hostId());
-        options.add(option("info:room",
-                "<aqua>" + safe(capitalize(room.gameId())) + " • " + room.joined() + "/" + room.capacity()
-                        + (room.teamMode() ? " • 2 vs 2" : "") + "</aqua>",
-                room.host() ? "You are hosting. Invite players to fill the room."
-                        : "Room host: " + safe(host == null ? "offline" : host.getName())));
+        ItemStack icon = ItemStack.of(Material.PAPER);
+        icon.setData(DataComponentTypes.ITEM_MODEL, tableModelKey(room.gameId()));
+        List<DialogBody> body = List.of(
+                DialogBody.item(icon)
+                        .description(DialogBody.plainMessage(MINI.deserialize("<aqua>" + safe(capitalize(room.gameId()))
+                                + "</aqua> <gray>• " + room.joined() + "/" + room.capacity() + " seats"
+                                + (room.teamMode() ? " • 2 vs 2" : "") + "</gray>")))
+                        .showTooltip(false)
+                        .build(),
+                DialogBody.plainMessage(MINI.deserialize("<gray>Players:</gray> <white>"
+                        + safe(String.join(", ", room.memberNames())) + "</white>\n"
+                        + "<gray>Timer:</gray> <yellow>⏱ " + safe(room.timerConfig().summaryLabel(room.gameId())) + "</yellow>")));
+
+        List<ActionButton> buttons = new ArrayList<>();
         if (room.host()) {
-            options.add(option("room:invite", "<green>Invite online players</green>",
-                    "Choose a player who is not already in a game."));
-            options.add(option("room:start", "<gold>Start multiplayer game</gold>",
-                    "Starts when all seats are filled."));
-            options.add(option("room:cancel", "<red>Cancel room</red>", "Close this room and notify its players."));
+            buttons.add(ActionButton.builder(Component.text("✉ Invite Online Players", NamedTextColor.GREEN))
+                    .tooltip(Component.text("Pick online players to invite to your room.", NamedTextColor.GRAY))
+                    .width(200)
+                    .action(DialogAction.customClick((view, audience) -> {
+                        Player current = Bukkit.getPlayer(playerId);
+                        if (current != null) openInviteCandidatesDialog(current);
+                    }, DialogMenuService.singleUseOptions()))
+                    .build());
+            buttons.add(ActionButton.builder(MINI.deserialize("<#FFD43B>⏱ Configure Timer ("
+                            + safe(room.timerConfig().compactRuleLabel()) + ")</#FFD43B>"))
+                    .tooltip(Component.text("Choose Unlimited, presets, custom time/increment, or timeout behavior before starting.", NamedTextColor.GRAY))
+                    .width(200)
+                    .action(DialogAction.customClick((view, audience) -> {
+                        Player current = Bukkit.getPlayer(playerId);
+                        if (current != null) openRoomTimerDialog(current);
+                    }, DialogMenuService.singleUseOptions()))
+                    .build());
+            buttons.add(ActionButton.builder(Component.text("▶ Start Multiplayer Match",
+                            room.joined() >= room.capacity() ? NamedTextColor.GOLD : NamedTextColor.YELLOW))
+                    .tooltip(Component.text(room.joined() >= room.capacity()
+                            ? "All seats are filled! Click to start."
+                            : "Starts once all " + room.capacity() + " seats are filled.", NamedTextColor.GRAY))
+                    .width(200)
+                    .action(DialogAction.customClick((view, audience) -> {
+                        Player current = Bukkit.getPlayer(playerId);
+                        if (current == null) return;
+                        try {
+                            rooms.start(current);
+                        } catch (IllegalArgumentException | IllegalStateException exception) {
+                            tell(current, exception.getMessage());
+                        }
+                    }, DialogMenuService.singleUseOptions()))
+                    .build());
+            buttons.add(ActionButton.builder(Component.text("✕ Cancel Room", NamedTextColor.RED))
+                    .tooltip(Component.text("Close this room and notify all members.", NamedTextColor.GRAY))
+                    .width(200)
+                    .action(DialogAction.customClick((view, audience) -> {
+                        Player current = Bukkit.getPlayer(playerId);
+                        if (current == null) return;
+                        try {
+                            rooms.cancel(current);
+                            openLobbyDialog(current);
+                        } catch (IllegalArgumentException | IllegalStateException exception) {
+                            tell(current, exception.getMessage());
+                        }
+                    }, DialogMenuService.singleUseOptions()))
+                    .build());
         } else {
-            options.add(option("room:leave", "<red>Leave room</red>", "Leave before the host starts the game."));
+            buttons.add(ActionButton.builder(Component.text("✕ Leave Room", NamedTextColor.RED))
+                    .width(200)
+                    .action(DialogAction.customClick((view, audience) -> {
+                        Player current = Bukkit.getPlayer(playerId);
+                        if (current == null) return;
+                        try {
+                            rooms.leave(current);
+                            openLobbyDialog(current);
+                        } catch (IllegalArgumentException | IllegalStateException exception) {
+                            tell(current, exception.getMessage());
+                        }
+                    }, DialogMenuService.singleUseOptions()))
+                    .build());
         }
-        openMenu(playerId, "<gold>✦ Multiplayer room</gold>", options,
-                selected -> onRoomMenuChoice(playerId, selected));
+
+        Dialog dialog = Dialog.create(factory -> factory.empty()
+                .base(DialogBase.builder(MINI.deserialize("<gold>✦ Multiplayer Room</gold>"))
+                        .canCloseWithEscape(true)
+                        .pause(false)
+                        .afterAction(DialogBase.DialogAfterAction.CLOSE)
+                        .body(body)
+                        .build())
+                .type(DialogType.multiAction(buttons)
+                        .columns(1)
+                        .exitAction(back)
+                        .build()));
+        dialogs.show(playerId, dialog);
     }
 
-    private void openInviteCandidates(UUID playerId) {
-        Player player = Bukkit.getPlayer(playerId);
-        if (player == null) return;
+    private void handleTimerCommand(Player player, String specRaw, String behaviorRaw) {
+        GameRoomManager.RoomView room = rooms.roomView(player);
+        if (specRaw == null || specRaw.isBlank()) {
+            if (room != null && room.host()) {
+                if (plugin.viaVersion() != null && plugin.viaVersion().usesLegacyChatFallback(player.getUniqueId())) {
+                    tell(player, "<#FFD43B>⏱ Current Room Timer:</#FFD43B> <white>"
+                            + safe(room.timerConfig().summaryLabel(room.gameId())) + "</white>");
+                    tell(player, "<gray>Change with <yellow>/gc timer unlimited</yellow>, <yellow>/gc timer 5+3</yellow>, <yellow>/gc timer 30s draw-card</yellow>, or <yellow>/gc timer 20s eliminate</yellow>.</gray>");
+                } else {
+                    openRoomTimerDialog(player);
+                }
+                return;
+            }
+            if (room != null) {
+                tell(player, "<#FFD43B>⏱ Room Timer:</#FFD43B> <white>"
+                        + safe(room.timerConfig().summaryLabel(room.gameId())) + "</white> <gray>(Only the host can edit timer settings.)</gray>");
+                return;
+            }
+            GameSession active = sessions.getPlayerSession(player.getUniqueId()).orElse(null);
+            if (active != null) {
+                MatchTimerConfig cfg = MatchTimerConfig.fromProperties(active.properties(), active.moduleId());
+                tell(player, "<#FFD43B>⏱ Active Match Timer:</#FFD43B> <white>"
+                        + safe(cfg.summaryLabel(active.moduleId())) + "</white>");
+                return;
+            }
+            tell(player, "<#FFD43B>⏱ Timer Usage:</#FFD43B> <gray>Host a room first with <yellow>/gc play</yellow>, then run:</gray>");
+            tell(player, "<#63E6BE>/gc timer unlimited</#63E6BE> <dark_gray>•</dark_gray> <#63E6BE>/gc timer 5+3</#63E6BE> <dark_gray>•</dark_gray> <#63E6BE>/gc timer 30s draw-card</#63E6BE> <dark_gray>•</dark_gray> <#63E6BE>/gc timer 20s eliminate</#63E6BE>");
+            return;
+        }
+        try {
+            rooms.setTimer(player, specRaw, behaviorRaw);
+        } catch (IllegalArgumentException | IllegalStateException ex) {
+            tell(player, ex.getMessage());
+        }
+    }
+
+    private void openRoomTimerDialog(Player host) {
+        UUID hostId = host.getUniqueId();
+        GameRoomManager.RoomView room = rooms.roomView(host);
+        if (room == null || !room.host()) {
+            tell(host, "<yellow>Host a multiplayer room first to configure timer settings.</yellow>");
+            return;
+        }
+        String gameId = room.gameId();
+        MatchTimerConfig cur = room.timerConfig();
+
+        List<DialogBody> body = List.of(DialogBody.plainMessage(MINI.deserialize(
+                "<#FFD43B>Current Timer:</#FFD43B> <white><bold>" + safe(cur.summaryLabel(gameId)) + "</bold></white>\n"
+                        + "<gray>Select Unlimited, a quick preset, a custom time/increment, or change what happens when time runs out:</gray>")));
+
+        List<ActionButton> buttons = new ArrayList<>();
+        buttons.add(ActionButton.builder(MINI.deserialize("<#E599F7><bold>⚙ Custom Time & Behavior…</bold></#E599F7>"))
+                .tooltip(Component.text("Enter any custom clock+increment (e.g. 7+4), move timer (e.g. 25s, 2m), or Unlimited.", NamedTextColor.GRAY))
+                .width(155)
+                .action(DialogAction.customClick((view, audience) -> {
+                    Player p = Bukkit.getPlayer(hostId);
+                    if (p != null) openCustomTimerDialog(p);
+                }, DialogMenuService.singleUseOptions())).build());
+
+        for (MatchTimerConfig.Preset preset : MatchTimerConfig.presetsForGame(gameId)) {
+            boolean selected = (!cur.isTimed() && !preset.config().isTimed())
+                    || (cur.mode() == preset.config().mode()
+                    && cur.initialSeconds() == preset.config().initialSeconds()
+                    && cur.incrementSeconds() == preset.config().incrementSeconds()
+                    && cur.moveSeconds() == preset.config().moveSeconds());
+            String lbl = (selected ? "<#51CF66><bold>✓ " : "<#FFD43B>") + safe(preset.label()) + (selected ? "</bold></#51CF66>" : "</#FFD43B>");
+            buttons.add(ActionButton.builder(MINI.deserialize(lbl))
+                    .tooltip(Component.text("Set timer to " + preset.label(), NamedTextColor.GRAY))
+                    .width(155)
+                    .action(DialogAction.customClick((view, audience) -> {
+                        Player p = Bukkit.getPlayer(hostId);
+                        if (p == null) return;
+                        try {
+                            MatchTimerConfig next = preset.config().isTimed()
+                                    ? preset.config().withTimeoutBehavior(gameId, cur.timeoutBehavior())
+                                    : MatchTimerConfig.unlimited();
+                            rooms.setTimer(p, next);
+                            openRoomTimerDialog(p);
+                        } catch (IllegalArgumentException | IllegalStateException ex) {
+                            tell(p, ex.getMessage());
+                        }
+                    }, DialogMenuService.singleUseOptions())).build());
+        }
+
+        List<MatchTimerConfig.TimeoutBehavior> behaviors = MatchTimerConfig.supportedTimeoutBehaviors(gameId);
+        if (behaviors.size() > 1) {
+            for (MatchTimerConfig.TimeoutBehavior b : behaviors) {
+                boolean active = cur.timeoutBehavior() == b;
+                String bLabel = (active ? "<#63E6BE><bold>● " : "<#74C0FC>") + "Timeout: "
+                        + safe(MatchTimerConfig.timeoutBehaviorLabel(gameId, b)) + (active ? "</bold></#63E6BE>" : "</#74C0FC>");
+                buttons.add(ActionButton.builder(MINI.deserialize(bLabel))
+                        .tooltip(Component.text("Choose what happens when a player runs out of time.", NamedTextColor.GRAY))
+                        .width(155)
+                        .action(DialogAction.customClick((view, audience) -> {
+                            Player p = Bukkit.getPlayer(hostId);
+                            if (p == null) return;
+                            try {
+                                rooms.setTimeoutBehavior(p, b);
+                                openRoomTimerDialog(p);
+                            } catch (IllegalArgumentException | IllegalStateException ex) {
+                                tell(p, ex.getMessage());
+                            }
+                        }, DialogMenuService.singleUseOptions())).build());
+            }
+        }
+
+        ActionButton back = ActionButton.builder(Component.text("← Back to Room", NamedTextColor.GRAY))
+                .width(140)
+                .action(DialogAction.customClick((view, audience) -> {
+                    Player p = Bukkit.getPlayer(hostId);
+                    if (p != null) openRoomDialog(p);
+                }, DialogMenuService.singleUseOptions())).build();
+
+        Dialog dialog = Dialog.create(factory -> factory.empty()
+                .base(DialogBase.builder(MINI.deserialize("<gold><bold>⏱ Configure Room Timer</bold></gold>"))
+                        .canCloseWithEscape(true)
+                        .pause(false)
+                        .afterAction(DialogBase.DialogAfterAction.CLOSE)
+                        .body(body)
+                        .build())
+                .type(DialogType.multiAction(buttons).columns(2).exitAction(back).build()));
+        dialogs.show(hostId, dialog);
+    }
+
+    private void openCustomTimerDialog(Player host) {
+        UUID hostId = host.getUniqueId();
+        GameRoomManager.RoomView room = rooms.roomView(host);
+        if (room == null || !room.host()) return;
+        String gameId = room.gameId();
+        MatchTimerConfig cur = room.timerConfig();
+        String initialSpec = !cur.isTimed() ? "unlimited"
+                : cur.mode() == MatchTimerConfig.Mode.PLAYER_CLOCK ? cur.compactRuleLabel()
+                : cur.mode() == MatchTimerConfig.Mode.PER_MOVE ? cur.moveSeconds() + "s"
+                : MatchTimerConfig.formatCompactDuration(cur.initialSeconds());
+
+        String examples = MatchTimerConfig.supportsPlayerClock(gameId)
+                ? "unlimited, 5+3, 10+5, 2+1, 90s+2s, 30s, 45s"
+                : MatchTimerConfig.supportsMatchLimit(gameId)
+                ? "unlimited, 30s, 45s, 5m, 10m, 15m"
+                : "unlimited, 15s, 25s, 45s, 1m30s, 2m";
+
+        List<DialogBody> body = List.of(DialogBody.plainMessage(MINI.deserialize(
+                "<#E9ECEF>Enter any custom timer format or <green>unlimited</green>:\n"
+                        + "<gray>Examples: <yellow>" + safe(examples) + "</yellow></gray>")));
+
+        List<DialogInput> inputs = new ArrayList<>();
+        inputs.add(DialogInput.text("custom_time", Component.text("Custom Time / Clock", NamedTextColor.GOLD))
+                .initial(initialSpec)
+                .width(240)
+                .build());
+
+        List<MatchTimerConfig.TimeoutBehavior> behaviors = MatchTimerConfig.supportedTimeoutBehaviors(gameId);
+        if (behaviors.size() > 1) {
+            List<SingleOptionDialogInput.OptionEntry> entries = new ArrayList<>();
+            for (MatchTimerConfig.TimeoutBehavior b : behaviors) {
+                entries.add(SingleOptionDialogInput.OptionEntry.create(b.id(),
+                        Component.text(MatchTimerConfig.timeoutBehaviorLabel(gameId, b), NamedTextColor.AQUA),
+                        b == cur.timeoutBehavior()));
+            }
+            inputs.add(DialogInput.singleOption("timeout", Component.text("On Time Out", NamedTextColor.RED), entries)
+                    .width(240)
+                    .build());
+        }
+
+        ActionButton save = ActionButton.builder(Component.text("✓ Apply Timer", NamedTextColor.GREEN))
+                .width(140)
+                .action(DialogAction.customClick((view, audience) -> {
+                    Player p = Bukkit.getPlayer(hostId);
+                    if (p == null) return;
+                    String rawSpec = view.getText("custom_time");
+                    String rawBehavior = view.getText("timeout");
+                    try {
+                        rooms.setTimer(p, rawSpec == null ? "unlimited" : rawSpec.trim(), rawBehavior);
+                        openRoomDialog(p);
+                    } catch (IllegalArgumentException | IllegalStateException ex) {
+                        tell(p, "<red>" + safe(ex.getMessage()) + "</red>");
+                        openCustomTimerDialog(p);
+                    }
+                }, DialogMenuService.singleUseOptions())).build();
+
+        ActionButton back = ActionButton.builder(Component.text("← Presets", NamedTextColor.GRAY))
+                .width(120)
+                .action(DialogAction.customClick((view, audience) -> {
+                    Player p = Bukkit.getPlayer(hostId);
+                    if (p != null) openRoomTimerDialog(p);
+                }, DialogMenuService.singleUseOptions())).build();
+
+        Dialog dialog = Dialog.create(factory -> factory.empty()
+                .base(DialogBase.builder(MINI.deserialize("<gold><bold>⚙ Custom Room Timer</bold></gold>"))
+                        .canCloseWithEscape(true)
+                        .pause(false)
+                        .afterAction(DialogBase.DialogAfterAction.CLOSE)
+                        .body(body)
+                        .inputs(inputs)
+                        .build())
+                .type(DialogType.confirmation(save, back)));
+        dialogs.show(hostId, dialog);
+    }
+
+    private void openInviteCandidatesDialog(Player player) {
+        UUID playerId = player.getUniqueId();
         List<GameRoomManager.InviteCandidate> candidates;
         try {
             candidates = rooms.onlineInviteCandidates(player);
@@ -388,78 +1305,91 @@ public final class GameCraftCommand implements CommandExecutor, TabCompleter {
             tell(player, exception.getMessage());
             return;
         }
+        ActionButton back = ActionButton.builder(Component.text("← Back to Room", NamedTextColor.GRAY))
+                .width(140)
+                .action(DialogAction.customClick((view, audience) -> {
+                    Player current = Bukkit.getPlayer(playerId);
+                    if (current != null) openRoomDialog(current);
+                }, DialogMenuService.singleUseOptions()))
+                .build();
+
         if (candidates.isEmpty()) {
-            openMenu(playerId, "<gold>✦ Invite players</gold>", List.of(
-                    option("info:no-candidates", "<gray>No players available to invite</gray>",
-                            "Players already in a game or in this room cannot be invited.")),
-                    ignored -> openRoomMenu(playerId));
+            Dialog dialog = Dialog.create(factory -> factory.empty()
+                    .base(DialogBase.builder(MINI.deserialize("<gold>✦ Invite Online Players</gold>"))
+                            .canCloseWithEscape(true)
+                            .pause(false)
+                            .afterAction(DialogBase.DialogAfterAction.CLOSE)
+                            .body(List.of(DialogBody.plainMessage(
+                                    Component.text("No eligible players are online right now. Players already in a game or room cannot be invited.", NamedTextColor.GRAY))))
+                            .build())
+                    .type(DialogType.notice(back)));
+            dialogs.show(playerId, dialog);
             return;
         }
-        List<MenuOption> options = candidates.stream().map(candidate -> option("invite:" + candidate.playerId(),
-                "<yellow>" + safe(candidate.name()) + "</yellow>", "Invite this online player.")).toList();
-        openMenu(playerId, "<gold>✦ Invite online players</gold>", options, selected -> {
-            if (!selected.startsWith("invite:")) return;
-            try {
-                rooms.invite(player, UUID.fromString(selected.substring("invite:".length())));
-                openRoomMenu(playerId);
-            } catch (IllegalArgumentException | IllegalStateException exception) {
-                tell(player, exception.getMessage());
-            }
-        });
+
+        List<ActionButton> buttons = candidates.stream().map(candidate -> ActionButton.builder(
+                        Component.text(candidate.remoteServer() == null
+                                ? candidate.name()
+                                : candidate.name() + " (" + candidate.remoteServer() + ")", NamedTextColor.YELLOW))
+                .tooltip(Component.text("Send a room invitation to " + candidate.name(), NamedTextColor.GRAY))
+                .width(150)
+                .action(DialogAction.customClick((view, audience) -> {
+                    Player current = Bukkit.getPlayer(playerId);
+                    if (current == null) return;
+                    try {
+                        if (candidate.remoteServer() != null) rooms.invite(current, candidate.name());
+                        else rooms.invite(current, candidate.playerId());
+                        openRoomDialog(current);
+                    } catch (IllegalArgumentException | IllegalStateException exception) {
+                        tell(current, exception.getMessage());
+                    }
+                }, DialogMenuService.singleUseOptions()))
+                .build()).toList();
+
+        Dialog dialog = Dialog.create(factory -> factory.empty()
+                .base(DialogBase.builder(MINI.deserialize("<gold>✦ Invite Online Players</gold>"))
+                        .canCloseWithEscape(true)
+                        .pause(false)
+                        .afterAction(DialogBase.DialogAfterAction.CLOSE)
+                        .body(List.of(DialogBody.plainMessage(Component.text("Click a player to invite them:", NamedTextColor.GRAY))))
+                        .build())
+                .type(DialogType.multiAction(buttons)
+                        .columns(2)
+                        .exitAction(back)
+                        .build()));
+        dialogs.show(playerId, dialog);
     }
 
-    private void onRoomMenuChoice(UUID playerId, String choice) {
-        Player player = Bukkit.getPlayer(playerId);
-        if (player == null) return;
-        try {
-            switch (choice) {
-                case "room:invite" -> openInviteCandidates(playerId);
-                case "room:start" -> {
-                    rooms.start(player);
-                    tell(player, "<green>✦ Multiplayer game started.</green>");
-                }
-                case "room:cancel" -> {
-                    rooms.cancel(player);
-                    tell(player, "<gray>Room cancelled.</gray>");
-                    openGamePicker(player);
-                }
-                case "room:leave" -> {
-                    rooms.leave(player);
-                    openGamePicker(player);
-                }
-                default -> { }
-            }
-        } catch (IllegalArgumentException | IllegalStateException exception) {
-            tell(player, exception.getMessage());
-        }
-    }
-
-    private void legacyPlay(Player player, String[] args) {
-        if (args.length < 3) {
-            openGamePicker(player);
-            return;
-        }
-        GameModule module = plugin.moduleManager().getModule(args[1].toLowerCase(Locale.ROOT)).orElse(null);
+    private void directPlay(Player player, String gameId, String modeRaw, String difficultyRaw, int seatsArg, int hostSeat) {
+        GameModule module = plugin.moduleManager().getModule(gameId.toLowerCase(Locale.ROOT)).orElse(null);
         if (module == null) {
             tell(player, "<red>Game not found.</red> <gray>Use <yellow>/gc play</yellow> to browse installed games.</gray>");
             return;
         }
-        String mode = args[2].toLowerCase(Locale.ROOT);
-        String difficulty = args.length > 3 ? args[3].toLowerCase(Locale.ROOT) : "medium";
+        String mode = modeRaw.toLowerCase(Locale.ROOT);
+        String difficulty = difficultyRaw.toLowerCase(Locale.ROOT);
+        boolean isRoom = mode.equals("multiplayer") || mode.equals("multi") || mode.equals("pvp") || mode.equals("room");
+        boolean isComputer = mode.equals("computer") || mode.equals("ai") || mode.equals("cpu");
+        boolean isSolo = mode.equals("solo");
+        if (!isRoom && !isComputer && !isSolo) {
+            tell(player, "<red>Unknown mode '" + safe(modeRaw) + "'.</red> <gray>Choose <yellow>solo</yellow>, <yellow>computer</yellow>, or <yellow>room</yellow>.</gray>");
+            return;
+        }
         try {
-            if (mode.equals("multiplayer") || mode.equals("multi") || mode.equals("pvp")) {
-                tell(player, "<yellow>Use <gold>/gc play</gold> to host a room, then invite friends with <gold>/gc invite</gold>.</yellow>");
+            if (isRoom) {
+                int seats = seatsArg > 0 ? seatsArg : Math.max(2, module.minPlayers());
+                rooms.create(player, module, seats, difficulty, false, hostSeat);
+                openRoomDialog(player);
                 return;
             }
-            boolean computer = mode.equals("computer") || mode.equals("ai") || mode.equals("cpu");
-            int count = mode.equals("solo") ? 1 : (args.length > 4 ? Integer.parseInt(args[4]) : 2);
+            int count = isSolo ? 1 : (seatsArg > 0 ? seatsArg : Math.max(2, module.minPlayers()));
             Map<String, String> properties = new HashMap<>();
-            if (computer && args.length > 5 && args[5].matches("[01]")) properties.put("human-seat-order", args[5]);
+            if (isComputer && hostSeat >= 0 && hostSeat < count) {
+                properties.put("human-seat-order", Integer.toString(hostSeat));
+            }
             GameSession session = startSessionWithTable(player, module.descriptor().id(),
-                    difficulty, computer, count, properties);
-            session.broadcastMessage("<gold>✦ " + safe(module.descriptor().displayName()) + " match started!</gold>");
-        } catch (NumberFormatException exception) {
-            tell(player, "<red>Player count must be a number.</red>");
+                    difficulty, isComputer, count, properties);
+            session.broadcastMessage("<#63E6BE>✦ Press <bold><#FFD43B>TAB</#FFD43B></bold> anytime to see every player, computer bot, and live standings!</#63E6BE>");
         } catch (IllegalArgumentException | IllegalStateException exception) {
             tell(player, "<red>" + safe(exception.getMessage()) + "</red>");
         }
@@ -468,179 +1398,508 @@ public final class GameCraftCommand implements CommandExecutor, TabCompleter {
     private GameSession startSessionWithTable(Player player, String gameId, String difficulty,
                                               boolean computerOpponent, int totalPlayers,
                                               Map<String, String> properties) {
+        if (plugin.behaviorGuard() != null) {
+            plugin.behaviorGuard().validatePlayerCanStart(player, gameId);
+        }
         FurnitureManager.GameTablePlacement table = furniture.findOrPlaceGameTableForMatch(gameId, player);
         try {
             GameSession session = sessions.createSession(gameId, List.of(player.getUniqueId()), difficulty,
                     table.origin(), computerOpponent, totalPlayers, properties);
-            if (table.temporary()) sessions.removeFurnitureWhenSessionEnds(session, table.furnitureId());
+            if (table.temporary() && table.furnitureId() != null) {
+                sessions.removeFurnitureWhenSessionEnds(session, table.furnitureId());
+            }
             return session;
         } catch (RuntimeException exception) {
-            if (table.temporary()) sessions.removeTemporaryFurnitureIfUnused(table.furnitureId());
+            if (table.temporary() && table.furnitureId() != null) {
+                sessions.removeTemporaryFurnitureIfUnused(table.furnitureId());
+            }
             throw exception;
         }
     }
 
-    private void placeFurniture(CommandSender sender, String[] args) {
-        if (!sender.hasPermission("gamecraft.admin")) {
-            deny(sender);
-            return;
-        }
-        if (!(sender instanceof Player player)) {
-            tell(sender, "<yellow>Furniture placement requires an in-game player.</yellow>");
-            return;
-        }
-        if (args.length < 2) {
-            tell(sender, "<yellow>Usage: /gc furniture table ‹game› | chair [‹game›] | give ‹game› [player]</yellow>");
-            return;
-        }
-        if (args[1].equalsIgnoreCase("give")) {
-            if (args.length < 3) {
-                tell(player, "<yellow>Usage: /gc furniture give ‹game› [player]</yellow>");
-                return;
-            }
-            Player recipient = args.length > 3 ? Bukkit.getPlayerExact(args[3]) : player;
-            if (recipient == null) {
-                tell(player, "<red>That player is not online.</red>");
-                return;
-            }
-            try {
-                furniture.giveTableItem(recipient, args[2].toLowerCase(Locale.ROOT));
-                tell(player, "<green>✦ Gave a " + safe(capitalize(args[2])) + " table item to "
-                        + safe(recipient.getName()) + ".</green>");
-            } catch (IllegalArgumentException exception) {
-                tell(player, "<red>" + safe(exception.getMessage()) + "</red>");
-            }
-            return;
-        }
-        if (!(args[1].equalsIgnoreCase("table") || args[1].equalsIgnoreCase("chair"))) {
-            tell(sender, "<yellow>Usage: /gc furniture table ‹game› | chair [‹game›] | give ‹game› [player]</yellow>");
-            return;
-        }
-        String gameId = args.length > 2 ? args[2].toLowerCase(Locale.ROOT) : null;
-        if (args[1].equalsIgnoreCase("table") && gameId == null) {
-            tell(player, "<yellow>Every game has its own footprint. Choose one: "
-                    + String.join(", ", plugin.moduleManager().loadedModules().stream().map(m -> m.descriptor().id()).toList()) + "</yellow>");
-            return;
-        }
+    private void placeFurnitureTable(Player player, String gameId) {
         Block target = player.getTargetBlockExact(6);
         if (target == null) {
             tell(player, "<yellow>Look at a block within six blocks first.</yellow>");
             return;
         }
         Location placement = target.getLocation().add(0, 1, 0);
-        GameLocation point = toGameLocation(placement);
         try {
-            if (args[1].equalsIgnoreCase("chair")) {
-                if (gameId != null) furniture.placeGameChair(gameId, point);
-                else furniture.placeChair(point);
-                tell(player, "<green>✦ Chair placed. Right-click it to take a seat.</green>");
-            } else {
-                furniture.placeGameTable(gameId, point);
-                tell(player, "<green>✦ " + safe(capitalize(gameId)) + " table placed!</green> "
-                        + "<gray>Its custom-size board will anchor here.</gray>");
-            }
+            furniture.placeGameTable(gameId, toGameLocation(placement));
+            tell(player, "<green>✦ " + safe(capitalize(gameId)) + " table placed!</green> "
+                    + "<gray>Its custom-size board will anchor here.</gray>");
         } catch (IllegalArgumentException exception) {
             tell(player, "<red>" + safe(exception.getMessage()) + "</red>");
         }
     }
 
-    private void sit(CommandSender sender) {
-        if (!(sender instanceof Player player)) {
-            tell(sender, "<yellow>This command can only be used in-game.</yellow>");
+    private void placeFurnitureChair(Player player, String gameId) {
+        Block target = player.getTargetBlockExact(6);
+        if (target == null) {
+            tell(player, "<yellow>Look at a block within six blocks first.</yellow>");
             return;
         }
-        if (!furniture.sitNearest(player)) tell(player, "<gray>No GameCraft chair is nearby.</gray>");
+        Location placement = target.getLocation().add(0, 1, 0);
+        try {
+            furniture.placePlayerChair(player, gameId, toGameLocation(placement));
+            tell(player, "<green>✦ Chair placed. Right-click it to take a seat.</green>");
+        } catch (IllegalArgumentException exception) {
+            tell(player, "<red>" + safe(exception.getMessage()) + "</red>");
+        }
     }
 
-    private void stand(CommandSender sender) {
-        if (!(sender instanceof Player player)) {
-            tell(sender, "<yellow>This command can only be used in-game.</yellow>");
-            return;
+    private void giveTableItem(CommandSender sender, String gameId, Player recipient) {
+        try {
+            furniture.giveTableItem(recipient, gameId);
+            tell(sender, "<green>✦ Gave a " + safe(capitalize(gameId)) + " table item to "
+                    + safe(recipient.getName()) + ".</green>");
+        } catch (IllegalArgumentException exception) {
+            tell(sender, "<red>" + safe(exception.getMessage()) + "</red>");
         }
-        if (!furniture.stand(player.getUniqueId())) tell(player, "<gray>You are already on your feet.</gray>");
     }
 
-    private void invite(CommandSender sender, String[] args) {
-        if (!(sender instanceof Player player)) {
-            tell(sender, "<yellow>Open <gold>/gc play</gold> in-game to invite players.</yellow>");
-            return;
+    private void giveChairItem(CommandSender sender, String gameId, Player recipient) {
+        try {
+            furniture.giveChairItem(recipient, gameId);
+            tell(sender, "<green>✦ Gave a " + safe(capitalize(gameId)) + " chair item to "
+                    + safe(recipient.getName()) + ".</green>");
+        } catch (IllegalArgumentException exception) {
+            tell(sender, "<red>" + safe(exception.getMessage()) + "</red>");
         }
-        if (args.length < 2) {
-            openRoomMenu(player.getUniqueId());
-            return;
-        }
-        try { rooms.invite(player, args[1]); }
-        catch (IllegalArgumentException | IllegalStateException exception) { tell(player, exception.getMessage()); }
     }
 
-    private void accept(CommandSender sender, String[] args) {
-        if (!(sender instanceof Player player)) {
-            tell(sender, "<yellow>Accept invitations in-game.</yellow>");
+    private void removeLookedAtFurniture(Player player) {
+        Block target = player.getTargetBlockExact(6);
+        if (target == null) {
+            tell(player, "<yellow>Look at a GameCraft table or chair within six blocks first.</yellow>");
             return;
         }
-        if (args.length == 1) {
-            openInvitationsMenu(player.getUniqueId());
+        UUID id = furniture.furnitureAt(target);
+        if (id == null) {
+            tell(player, "<gray>That block is not part of a GameCraft table or chair.</gray>");
             return;
         }
-        try { rooms.accept(player, args.length > 1 ? args[1] : null); }
-        catch (IllegalArgumentException | IllegalStateException exception) { tell(player, exception.getMessage()); }
+        if (furniture.remove(id)) {
+            tell(player, "<green>✓ Removed GameCraft furniture.</green>");
+        }
     }
 
-    private void roomAction(CommandSender sender, java.util.function.Consumer<Player> action) {
-        if (!(sender instanceof Player player)) {
-            tell(sender, "<yellow>This action is only available in-game.</yellow>");
+    private void status(CommandSender sender) {
+        tell(sender, "<gradient:#FFB703:#FB8500><bold>✦ GAMECRAFT STATUS</bold></gradient> <dark_gray>•</dark_gray> <#FFD43B>v"
+                + safe(plugin.getPluginMeta().getVersion()) + "</#FFD43B>");
+        tell(sender, "<#ADB5BD>Server:</#ADB5BD> <#E9ECEF>" + safe(Bukkit.getName()) + " "
+                + safe(Bukkit.getBukkitVersion()) + "</#E9ECEF>");
+        tell(sender, "<#ADB5BD>Loaded modules:</#ADB5BD> <#63E6BE><bold>" + plugin.moduleManager().loadedModules().size() + "</bold></#63E6BE>"
+                + " <dark_gray>•</dark_gray> <#ADB5BD>2D Mode:</#ADB5BD> "
+                + (plugin.boardService() != null && plugin.boardService().is2DGameplayEnabled() ? "<#51CF66>enabled</#51CF66>" : "<dark_gray>off</dark_gray>"));
+        tell(sender, "<#ADB5BD>Active matches:</#ADB5BD> <#4DABF7><bold>" + sessions.getActiveSessions().size() + "</bold></#4DABF7>"
+                + (plugin.proxyService() != null && plugin.proxyService().isEnabled()
+                ? " <dark_gray>(network: <#63E6BE>" + plugin.proxyService().networkActiveGames() + "</#63E6BE> via "
+                + safe(plugin.proxyService().proxyType()) + ")</dark_gray>" : ""));
+        if (sender instanceof Player p) {
+            boolean mod = plugin.boardService() != null && plugin.boardService().isClientModReady(p.getUniqueId());
+            boolean bedrock = plugin.bedrockBridge() != null && plugin.bedrockBridge().isBedrockPlayer(p.getUniqueId());
+            boolean legacy = plugin.viaVersion() != null && plugin.viaVersion().usesLegacyChatFallback(p.getUniqueId());
+            boolean is2D = plugin.boardService() != null && plugin.boardService().uses2DMode(p.getUniqueId());
+            String flagBadge = plugin.flagService() != null
+                    ? plugin.flagService().formatPlayerMiniForViewer(p.getUniqueId(), p.getName(), p.getUniqueId())
+                    : safe(p.getName());
+            String clientVer = plugin.viaVersion() != null ? plugin.viaVersion().clientVersionLabel(p.getUniqueId()) : "Native";
+            tell(sender, "<#ADB5BD>Your profile:</#ADB5BD> " + flagBadge + " <dark_gray>•</dark_gray> "
+                    + (bedrock ? "<#63E6BE><bold>✓ Bedrock / Geyser (3D + Forms)</bold></#63E6BE>"
+                    : legacy ? "<#FFD43B><bold>✓ Legacy Client (" + safe(clientVer) + " • Chat UI)</bold></#FFD43B>"
+                    : mod ? "<#51CF66><bold>✓ 3D Mod Connected</bold></#51CF66> <gray>(Active: " + (is2D ? "2D" : "3D") + ")</gray>"
+                    : "<#63E6BE><bold>✓ Vanilla Java (" + safe(clientVer) + " • 2D Dialog Mode)</bold></#63E6BE>"));
+            if (plugin.worldService() != null) {
+                String alias = plugin.worldService().worldAlias(p.getWorld());
+                var check = plugin.worldService().checkPlayerWorld(p, null);
+                tell(sender, "<#ADB5BD>Current world:</#ADB5BD> <#E9ECEF>" + safe(p.getWorld().getName()) + "</#E9ECEF>"
+                        + (!alias.equals(p.getWorld().getName()) ? " <gray>(MV: " + safe(alias) + ")</gray>" : "")
+                        + " <dark_gray>•</dark_gray> " + (check.allowed() ? "<#51CF66>Games Allowed</#51CF66>" : "<#FF6B6B>Blocked</#FF6B6B>"));
+            }
+        }
+        boolean papi = Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI");
+        tell(sender, "<#ADB5BD>Plugins:</#ADB5BD> <#51CF66>LuckPerms</#51CF66>="
+                + (plugin.luckPerms() != null && plugin.luckPerms().isHooked() ? "<#51CF66>hooked+ctx</#51CF66>" : "<gray>bukkit</gray>")
+                + " <dark_gray>•</dark_gray> <#FFD43B>PAPI</#FFD43B>=" + (papi ? "<#51CF66>on</#51CF66>" : "<gray>off</gray>")
+                + " <dark_gray>•</dark_gray> <#74C0FC>Via</#74C0FC>="
+                + (plugin.viaVersion() != null && plugin.viaVersion().isViaVersionPresent()
+                ? "<#51CF66>" + safe(plugin.viaVersion().summaryLabel()) + "</#51CF66>" : "<gray>off</gray>")
+                + " <dark_gray>•</dark_gray> <#E599F7>Multiverse</#E599F7>="
+                + (plugin.worldService() != null && plugin.worldService().isMultiverseHooked()
+                ? "<#51CF66>v" + plugin.worldService().multiverseMajorVersion() + "</#51CF66>" : "<gray>off</gray>"));
+        tell(sender, "<#ADB5BD>Hooks:</#ADB5BD> <#74C0FC>DiscordSRV</#74C0FC>="
+                + (plugin.discordSrv() != null && plugin.discordSrv().isHooked() ? "<#51CF66>hooked</#51CF66>" : "<gray>off</gray>")
+                + " <dark_gray>•</dark_gray> <#51CF66>WorldGuard</#51CF66>="
+                + (plugin.behaviorGuard() != null && plugin.behaviorGuard().isWorldGuardPresent() ? "<#51CF66>protected</#51CF66>" : "<gray>off</gray>")
+                + " <dark_gray>•</dark_gray> <#FFD43B>VentureChat</#FFD43B>="
+                + (plugin.matchChatService() != null && plugin.matchChatService().isVentureChatHooked() ? "<#51CF66>hooked</#51CF66>" : "<gray>standalone</gray>")
+                + " <dark_gray>•</dark_gray> <#74C0FC>BetterChat</#74C0FC>="
+                + (plugin.flagService() != null && plugin.flagService().isBetterChatInstalled() ? "<#51CF66>hooked</#51CF66>" : "<gray>standalone flags</gray>"));
+        tell(sender, "<#ADB5BD>Manifest &amp; HUD:</#ADB5BD> <#E599F7>Manifest</#E599F7>="
+                + (plugin.manifestService() != null && plugin.manifestService().cached().isPresent()
+                ? "<#51CF66>v" + safe(plugin.manifestService().cached().get().latestCoreVersion()) + "</#51CF66>"
+                : "<gray>not loaded</gray>")
+                + " <dark_gray>•</dark_gray> <#FFD43B>Toasts</#FFD43B>="
+                + (plugin.hudService() != null && plugin.hudService().toastsEnabled() ? "<#51CF66>on</#51CF66>" : "<dark_gray>off</dark_gray>")
+                + " <dark_gray>•</dark_gray> <#74C0FC>TabList</#74C0FC>="
+                + (plugin.hudService() != null && plugin.hudService().tablistEnabled() ? "<#51CF66>on</#51CF66>" : "<dark_gray>off</dark_gray>")
+                + " <dark_gray>•</dark_gray> <#E599F7>BossBar</#E599F7>="
+                + (plugin.hudService() != null && plugin.hudService().bossbarEnabled() ? "<#51CF66>on</#51CF66>" : "<dark_gray>off</dark_gray>"));
+        tell(sender, "<#ADB5BD>Bedrock / Geyser:</#ADB5BD> "
+                + (plugin.bedrockBridge() != null && plugin.bedrockBridge().isEnabled() ? "<#51CF66>enabled</#51CF66>" : "<dark_gray>off</dark_gray>")
+                + " <dark_gray>•</dark_gray> <#ADB5BD>AI:</#ADB5BD> "
+                + (plugin.aiService().isEnabled() ? "<#51CF66>online</#51CF66>" : "<dark_gray>off</dark_gray>"));
+    }
+
+    private void worldsInfo(CommandSender sender) {
+        if (plugin.worldService() == null) {
+            tell(sender, "<gray>World policy service is not active.</gray>");
             return;
         }
-        try { action.accept(player); }
-        catch (IllegalArgumentException | IllegalStateException exception) { tell(player, exception.getMessage()); }
-    }
-
-    private void roomStatus(CommandSender sender) {
-        if (sender instanceof Player player) {
-            rooms.show(player);
-            openRoomMenu(player.getUniqueId());
+        var policy = plugin.worldService().currentPolicy();
+        tell(sender, "<gradient:#FFB703:#FB8500><bold>✦ GAMECRAFT WORLD POLICY</bold></gradient>");
+        tell(sender, "<#ADB5BD>Mode:</#ADB5BD> <#FFD43B>" + (policy.whitelistMode() ? "whitelist" : "blacklist") + "</#FFD43B>"
+                + " <dark_gray>•</dark_gray> <#ADB5BD>Nether:</#ADB5BD> " + (policy.allowNether() ? "<#51CF66>on</#51CF66>" : "<#FF6B6B>off</#FF6B6B>")
+                + " <dark_gray>•</dark_gray> <#ADB5BD>End:</#ADB5BD> " + (policy.allowEnd() ? "<#51CF66>on</#51CF66>" : "<#FF6B6B>off</#FF6B6B>")
+                + " <dark_gray>•</dark_gray> <#ADB5BD>Multiverse:</#ADB5BD> "
+                + (plugin.worldService().isMultiverseHooked() ? "<#51CF66>v" + plugin.worldService().multiverseMajorVersion() + "</#51CF66>" : "<gray>off</gray>"));
+        if (sender instanceof Player p) {
+            String alias = plugin.worldService().worldAlias(p.getWorld());
+            var check = plugin.worldService().checkPlayerWorld(p, null);
+            tell(sender, "<#ADB5BD>Your world:</#ADB5BD> <white>" + safe(p.getWorld().getName()) + "</white>"
+                    + (!alias.equals(p.getWorld().getName()) ? " <gray>(alias: " + safe(alias) + ")</gray>" : "")
+                    + " → " + (check.allowed() ? "<#51CF66>✓ Allowed</#51CF66>" : "<#FF6B6B>✕ " + safe(check.reason()) + "</#FF6B6B>"));
         }
-        else tell(sender, "<yellow>Room status is available in-game.</yellow>");
+        if (policy.whitelistMode()) {
+            tell(sender, "<#ADB5BD>Allowed worlds:</#ADB5BD> <#E9ECEF>"
+                    + (policy.allowedWorlds().isEmpty() ? "(none)" : safe(String.join(", ", policy.allowedWorlds()))) + "</#E9ECEF>");
+        } else if (!policy.blockedWorlds().isEmpty()) {
+            tell(sender, "<#ADB5BD>Blocked worlds:</#ADB5BD> <#FF6B6B>" + safe(String.join(", ", policy.blockedWorlds())) + "</#FF6B6B>");
+        }
+        if (!policy.perGameWorlds().isEmpty()) {
+            tell(sender, "<#ADB5BD>Per-game rules:</#ADB5BD> <#74C0FC>" + safe(policy.perGameWorlds().keySet().toString()) + "</#74C0FC>");
+        }
     }
 
-    private void forfeit(CommandSender sender) {
-        if (!(sender instanceof Player player)) return;
+    private void handleModeCommand(Player player, String modeArg) {
+        UUID id = player.getUniqueId();
+        boolean bedrock = plugin.bedrockBridge() != null && plugin.bedrockBridge().isBedrockPlayer(id);
+        if (bedrock) {
+            tell(player, "<#63E6BE>Bedrock / Floodgate players always use 3D Tabletop + Cumulus Forms with the required Bedrock resource pack.</#63E6BE>");
+            return;
+        }
+        boolean modded = plugin.boardService() != null && plugin.boardService().isClientModReady(id);
+        if (modeArg == null || modeArg.isBlank()) {
+            boolean using2D = plugin.boardService() != null && plugin.boardService().uses2DMode(id);
+            tell(player, "<#ADB5BD>Current view mode:</#ADB5BD> <#FFD43B><bold>" + (using2D ? "2D Dialog" : "3D Tabletop") + "</bold></#FFD43B> "
+                    + (modded ? "<gray>— Use <yellow>/gc mode 2d</yellow>, <yellow>/gc mode 3d</yellow>, or <yellow>/gc mode auto</yellow>.</gray>"
+                    : "<gray>— Install the optional 3D mod (<yellow>/gc clientmod</yellow>) to unlock 3D switching.</gray>"));
+            return;
+        }
+        ProfileStatsStore.RenderMode requested = ProfileStatsStore.RenderMode.parse(modeArg);
+        if (requested == ProfileStatsStore.RenderMode.MODE_3D && !modded) {
+            tell(player, "<yellow>3D mode requires the optional GameCraft Fabric or NeoForge client mod.</yellow> "
+                    + "<gray>You are playing in 2D Dialog mode — run <yellow>/gc clientmod</yellow> for download links!</gray>");
+            if (plugin.featureDialogs() != null) plugin.featureDialogs().openClientModDialog(player);
+            return;
+        }
+        if (requested == ProfileStatsStore.RenderMode.MODE_2D && plugin.boardService() != null && !plugin.boardService().is2DGameplayEnabled()) {
+            tell(player, "<red>2D Dialog gameplay is currently disabled by server configuration.</red>");
+            return;
+        }
+        plugin.storage().updateRenderMode(id, player.getName(), requested);
+        tell(player, "<#51CF66>✓ GameCraft render mode set to <bold>" + requested.label() + "</bold>!</#51CF66>");
+        if (plugin.boardService() != null) {
+            plugin.boardService().refreshViewAfterModeSwitch(player);
+        }
+    }
+
+    private void handleFlagCommand(Player player, String countryQuery) {
+        if (plugin.flagService() == null || !plugin.flagService().flagsEnabled()) {
+            tell(player, "<gray>Country flags are currently disabled on this server.</gray>");
+            return;
+        }
+        if (plugin.flagService().isBetterChatInstalled()) {
+            String code = plugin.flagService().resolveCountryCode(player.getUniqueId(), player.getName());
+            tell(player, "<#63E6BE>BetterChat is installed and manages your flag ("
+                    + safe(CountryCatalog.displayName(code)) + " / " + code + "). Change it using BetterChat's flag command.</#63E6BE>");
+            return;
+        }
+        if (countryQuery == null || countryQuery.isBlank()) {
+            if (plugin.featureDialogs() != null) {
+                plugin.featureDialogs().openCountryPicker(player, "", 0, false);
+            }
+            return;
+        }
+        String resolved = CountryCatalog.resolve(countryQuery).orElse(null);
+        if (resolved == null) {
+            if (plugin.featureDialogs() != null) {
+                plugin.featureDialogs().openCountryPicker(player, countryQuery.trim(), 0, false);
+            } else {
+                tell(player, "<red>Unknown country:</red> <white>" + safe(countryQuery) + "</white>");
+            }
+            return;
+        }
+        plugin.flagService().setPlayerCountry(player, resolved);
+        tell(player, "<#51CF66>✓ Country flag set to </#51CF66>"
+                + plugin.flagService().flagBadgeMiniForViewer(resolved, player.getUniqueId())
+                + " <#FFD43B>" + safe(CountryCatalog.displayName(resolved)) + "</#FFD43B> "
+                + "<gray>(GameCraft-only — does not affect other server chat or plugins)</gray>");
+    }
+
+    private void openLeaderboardCmd(Player player, String gameId, String sortStr) {
+        if (plugin.featureDialogs() == null) return;
+        plugin.featureDialogs().openLeaderboard(player, gameId, ProfileStatsStore.LeaderboardSort.parse(sortStr), 0);
+    }
+
+    private void handleStatsCommand(Player viewer, String targetName) {
+        if (plugin.featureDialogs() == null) return;
+        if (targetName == null || targetName.isBlank()) {
+            plugin.featureDialogs().openProfileStats(viewer, viewer.getUniqueId(), viewer.getName());
+            return;
+        }
+        Player online = Bukkit.getPlayerExact(targetName);
+        if (online != null) {
+            plugin.featureDialogs().openProfileStats(viewer, online.getUniqueId(), online.getName());
+            return;
+        }
+        plugin.storage().findPlayerByName(targetName).thenAccept(opt -> {
+            if (opt.isEmpty()) {
+                tell(viewer, "<yellow>No GameCraft stats found for <white>" + safe(targetName) + "</white>.</yellow>");
+                return;
+            }
+            ProfileStatsStore.PlayerProfile found = opt.get();
+            plugin.featureDialogs().openProfileStats(viewer, found.playerId(), found.playerName(), found);
+        });
+    }
+
+    private void handleChatCommand(Player player, String channelArg) {
+        if (plugin.matchChatService() == null) return;
+        Boolean explicit = null;
+        if (channelArg != null) {
+            if (channelArg.equalsIgnoreCase("match")) explicit = true;
+            else if (channelArg.equalsIgnoreCase("global")) explicit = false;
+        }
+        boolean inMatch = sessions.getPlayerSession(player.getUniqueId())
+                .filter(s -> s.state() == GameSessionState.IN_PROGRESS && s.players().size() >= 2)
+                .isPresent();
+        if (!inMatch) {
+            tell(player, "<gray>Match chat is only active during multiplayer GameCraft matches.</gray>");
+            return;
+        }
+        boolean nowMatch = plugin.matchChatService().toggleMatchChat(player, explicit);
+        tell(player, nowMatch
+                ? "<#63E6BE>✓ Switched to private Match Chat channel.</#63E6BE> <gray>(Prefix with ! for global chat)</gray>"
+                : "<#FFD43B>✓ Switched to Global Chat.</#FFD43B> <gray>(Use /gc chat match to return to Match Chat)</gray>");
+    }
+
+    private void handleNewsCommand(CommandSender sender) {
+        if (plugin.manifestService() == null) {
+            tell(sender, "<gray>Manifest service is disabled.</gray>");
+            return;
+        }
+        String current = plugin.getPluginMeta().getVersion();
+        boolean isAdmin = sender.hasPermission("gamecraft.admin");
+        UUID viewerId = sender instanceof Player p ? p.getUniqueId() : null;
+        List<ManifestData.Announcement> list = plugin.manifestService().activeAnnouncementsFor(current, isAdmin, viewerId, false);
+        tell(sender, "<gradient:#FFB703:#FB8500><bold>✦ GAMECRAFT ANNOUNCEMENTS</bold></gradient>");
+        if (list.isEmpty()) {
+            tell(sender, "<#ADB5BD>No announcements in manifest.xml right now.</#ADB5BD>");
+            return;
+        }
+        for (ManifestData.Announcement a : list) {
+            String col = switch (a.level().toLowerCase(Locale.ROOT)) {
+                case "critical" -> "#FF6B6B";
+                case "warning" -> "#FFD43B";
+                default -> "#63E6BE";
+            };
+            tell(sender, "<" + col + "><bold>◆ " + safe(a.title().isBlank() ? "Notice" : a.title())
+                    + "</bold></" + col + "> <dark_gray>—</dark_gray> <#E9ECEF>" + safe(a.message()) + "</#E9ECEF>"
+                    + (a.url().isBlank() ? "" : " <#74C0FC>(" + safe(a.url()) + ")</#74C0FC>"));
+        }
+    }
+
+    private void handlePackCommand(Player player) {
+        if (plugin.bedrockBridge() != null && plugin.bedrockBridge().isBedrockPlayer(player.getUniqueId())) {
+            tell(player, "<#63E6BE>Bedrock resource packs are pushed automatically by the Geyser GameCraft extension when you join.</#63E6BE>");
+            return;
+        }
+        if (plugin.resourcePackService() == null || !plugin.resourcePackService().sendPackPrompt(player)) {
+            tell(player, "<yellow>No Java resource pack URL is configured yet in manifest.xml or config.yml.</yellow>");
+        } else {
+            tell(player, "<#51CF66>✓ Sent the GameCraft resource pack prompt (flags + 2D boards + 3D models)!</#51CF66>");
+        }
+    }
+
+    private void handleUpdateCheck(CommandSender sender) {
+        if (plugin.manifestService() == null) {
+            tell(sender, "<red>Manifest service is disabled in config.yml.</red>");
+            return;
+        }
+        tell(sender, "<#74C0FC>Checking manifest.xml…</#74C0FC>");
+        String current = plugin.getPluginMeta().getVersion();
+        plugin.manifestService().refreshAsync().thenAccept(opt -> {
+            if (opt.isEmpty()) {
+                tell(sender, "<yellow>Could not fetch manifest.xml (check URL & connectivity in config.yml).</yellow>");
+                return;
+            }
+            ManifestData data = opt.get();
+            boolean newer = plugin.manifestService().isUpdateAvailable(current);
+            tell(sender, "<gradient:#FFB703:#FB8500><bold>✦ Manifest Status</bold></gradient> "
+                    + "<#ADB5BD>Installed:</#ADB5BD> <#E9ECEF>" + safe(current) + "</#E9ECEF> "
+                    + "<dark_gray>•</dark_gray> <#ADB5BD>Latest:</#ADB5BD> "
+                    + (newer ? "<#51CF66><bold>" : "<#FFD43B>") + safe(data.latestCoreVersion())
+                    + (newer ? "</bold> (Update available!)</#51CF66>" : " (Up to date)</#FFD43B>"));
+            tell(sender, "<#ADB5BD>Core releases listed:</#ADB5BD> <#74C0FC>" + data.coreReleases().size()
+                    + "</#74C0FC> <dark_gray>•</dark_gray> <#ADB5BD>Modules listed:</#ADB5BD> <#63E6BE>"
+                    + data.modules().size() + "</#63E6BE>");
+            tell(sender, "<gray>Use <yellow>/gc update core [version]</yellow> or <yellow>/gc update module &lt;id|all&gt; [version]</yellow> to download.</gray>");
+        });
+    }
+
+    private void handleUpdateCore(CommandSender sender, String version) {
+        if (plugin.manifestService() == null) return;
+        boolean reqHash = plugin.getConfig().getBoolean("updates.require-checksum", false);
+        java.nio.file.Path updateDir = plugin.getDataFolder().toPath().getParent().resolve("update");
+        tell(sender, "<#74C0FC>Downloading GameCraft Paper core (" + safe(version) + ") from manifest.xml…</#74C0FC>");
+        plugin.manifestService().downloadCoreAsync("paper", "", version, updateDir, reqHash).thenAccept(res -> {
+            String suffix = res.success() && !res.message().toLowerCase(Locale.ROOT).contains("restart")
+                    ? " Restart the server to apply the staged update." : "";
+            tell(sender, (res.success() ? "<#51CF66>✓ " : "<#FF6B6B>✕ ") + safe(res.message())
+                    + suffix + (res.success() ? "</#51CF66>" : "</#FF6B6B>"));
+        });
+    }
+
+    private void handleUpdateModule(CommandSender sender, String moduleId, String version) {
+        if (plugin.manifestService() == null) return;
+        boolean reqHash = plugin.getConfig().getBoolean("updates.require-checksum", false);
+        java.nio.file.Path modDir = plugin.getDataFolder().toPath().resolve("modules");
+        if ("all".equalsIgnoreCase(moduleId)) {
+            List<String> manifestIds = plugin.manifestService().cached()
+                    .map(data -> data.modules().stream().map(ManifestData.ModuleCatalogEntry::id).toList())
+                    .filter(list -> !list.isEmpty())
+                    .orElse(List.of("chess", "checkers", "ludo", "chinese-checkers", "monopoly", "uno", "solitaire", "sudoku"));
+            tell(sender, "<#74C0FC>Downloading all " + manifestIds.size() + " game modules (" + safe(version) + ") from manifest.xml…</#74C0FC>");
+            for (String id : manifestIds) {
+                plugin.manifestService().downloadModuleAsync(id, version, modDir, reqHash).thenAccept(res ->
+                        tell(sender, (res.success() ? "<#51CF66>✓ " : "<#FF6B6B>✕ ") + safe(res.message())
+                                + (res.success() ? "</#51CF66>" : "</#FF6B6B>")));
+            }
+            return;
+        }
+        tell(sender, "<#74C0FC>Downloading module '" + safe(moduleId) + "' (" + safe(version) + ") from manifest.xml…</#74C0FC>");
+        plugin.manifestService().downloadModuleAsync(moduleId, version, modDir, reqHash).thenAccept(res -> {
+            String suffix = res.success() && !res.message().toLowerCase(Locale.ROOT).contains("restart")
+                    ? " Restart to load the updated module." : "";
+            tell(sender, (res.success() ? "<#51CF66>✓ " : "<#FF6B6B>✕ ") + safe(res.message())
+                    + suffix + (res.success() ? "</#51CF66>" : "</#FF6B6B>"));
+        });
+    }
+
+    private void handleInternalChoice(Player player, String sessionStr, String actionType, String choice) {
+        try {
+            UUID sid = UUID.fromString(sessionStr);
+            GameSession active = sessions.getSession(sid).orElse(null);
+            if (active == null || active.state() != GameSessionState.IN_PROGRESS) return;
+            if (plugin.boardService().isValidChoice(sid, player.getUniqueId(), actionType, choice)) {
+                active.sendAction(new GameAction(actionType, player.getUniqueId(), Map.of("choice", choice)));
+            }
+        } catch (IllegalArgumentException ignored) { }
+    }
+
+    private void modules(CommandSender sender) {
+        List<GameModule> loaded = plugin.moduleManager().loadedModules();
+        tell(sender, "<gradient:#FFB703:#FB8500><bold>✦ GAMECRAFT LIBRARY</bold></gradient>");
+        if (loaded.isEmpty()) {
+            tell(sender, "<#ADB5BD>No game modules installed yet. Copy module JARs into <#FFD43B>plugins/GameCraft/modules/</#FFD43B>.</#ADB5BD>");
+            return;
+        }
+        loaded.stream().sorted(Comparator.comparing(module -> module.descriptor().displayName()))
+                .forEach(module -> tell(sender, "<#63E6BE>◆ <bold>" + safe(module.descriptor().displayName()) + "</bold></#63E6BE> "
+                        + "<#FFD43B>v" + safe(module.descriptor().version()) + "</#FFD43B> <dark_gray>—</dark_gray> <#E9ECEF>"
+                        + safe(module.descriptor().description()) + "</#E9ECEF>"));
+    }
+
+    private void setModule(CommandSender sender, String moduleId, boolean enabled) {
+        String id = moduleId.toLowerCase(Locale.ROOT);
+        if (!id.matches("[a-z][a-z0-9-]{1,31}")) {
+            tell(sender, "<red>Usage: /gc " + (enabled ? "enable" : "disable") + " ‹module-id›</red>");
+            return;
+        }
+        List<String> ids = new ArrayList<>(plugin.getConfig().getStringList("modules.enabled-games"));
+        if (enabled && ids.stream().noneMatch(s -> s.equalsIgnoreCase(id))) ids.add(id);
+        else if (!enabled) ids.removeIf(s -> s.equalsIgnoreCase(id));
+        plugin.getConfig().set("modules.enabled-games", ids);
+        plugin.saveConfig();
+        plugin.moduleManager().checkRegistryAsync();
+        tell(sender, "<green>✓ Updated game packs. Restart after a download or unload to activate the change.</green>");
+    }
+
+    private void forfeit(Player player) {
         sessions.getPlayerSession(player.getUniqueId()).ifPresentOrElse(session -> {
-            session.end(null);
-            tell(player, "<gray>Game ended. Better luck next round!</gray>");
+            UUID winner = session.players().size() == 2 && !session.isComputerOpponent()
+                    ? session.players().stream().filter(id -> !id.equals(player.getUniqueId())).findFirst().orElse(null)
+                    : null;
+            session.broadcastMessage("<yellow>" + safe(player.getName()) + " forfeited the match.</yellow>");
+            session.end(winner);
         }, () -> tell(player, "<gray>You're not in an active game.</gray>"));
     }
 
     private void help(CommandSender sender) {
-        tell(sender, "<gold><bold>✦ GAMECRAFT</bold></gold> <dark_gray>• games come alive in-world</dark_gray>");
-        tell(sender, "<yellow>/gc play</yellow> <gray>Browse games and create a room</gray>");
-        tell(sender, "<yellow>/gc invite ‹player›</yellow> <gray>Invite a friend • /gc accept [host]</gray>");
-        tell(sender, "<yellow>/gc start</yellow> <gray>Start your full room • /gc room • /gc cancel</gray>");
-        tell(sender, "<yellow>/gc status</yellow> <gray>View active modules • /gc sit • /gc stand • /gc forfeit</gray>");
-        if (sender.hasPermission("gamecraft.admin")) {
-            tell(sender, "<yellow>/gc furniture table ‹game›</yellow> <gray>Place the matching 3D table</gray>");
-            tell(sender, "<yellow>/gc furniture give ‹game› [player]</yellow> <gray>Give a placeable table item (no recipe)</gray>");
-            tell(sender, "<yellow>/gc furniture chair [‹game›] • /gc reload • /gc enable|disable ‹id›</yellow>");
+        tell(sender, "<gradient:#FFB703:#FB8500><bold>✦ GAMECRAFT</bold></gradient> <dark_gray>•</dark_gray> <#63E6BE>2D Dialog & 3D Tabletop Cross-Play Games</#63E6BE>");
+        tell(sender, "<#FFD43B>/gc play</#FFD43B> <dark_gray>—</dark_gray> <#E9ECEF>Open Lobby Dialog</#E9ECEF> <dark_gray>•</dark_gray> <#FFD43B>/gc mode [2d|3d|auto]</#FFD43B> <dark_gray>—</dark_gray> <#E9ECEF>Switch 2D/3D</#E9ECEF>");
+        tell(sender, "<#63E6BE>/gc flag [country]</#63E6BE> <dark_gray>•</dark_gray> <#FFD43B>/gc lb [game] [sort]</#FFD43B> <dark_gray>•</dark_gray> <#74C0FC>/gc stats [player]</#74C0FC>");
+        tell(sender, "<#4DABF7>/gc invite ‹player›</#4DABF7> <dark_gray>•</dark_gray> <#51CF66>/gc accept [host]</#51CF66> <dark_gray>•</dark_gray> <#FFD43B>/gc timer [unlimited|5+3|30s]</#FFD43B> <dark_gray>•</dark_gray> <#63E6BE>/gc start</#63E6BE> <dark_gray>•</dark_gray> <#FF6B6B>/gc forfeit</#FF6B6B>");
+        tell(sender, "<#74C0FC>/gc chat [match|global]</#74C0FC> <dark_gray>•</dark_gray> <#74C0FC>/gc news</#74C0FC> <dark_gray>•</dark_gray> <#74C0FC>/gc pack</#74C0FC> <dark_gray>•</dark_gray> <#E599F7>/gc clientmod</#E599F7>");
+        tell(sender, "<#74C0FC>/gc status</#74C0FC> <dark_gray>•</dark_gray> <#74C0FC>/gc worlds</#74C0FC> <dark_gray>•</dark_gray> <#74C0FC>/gc modules</#74C0FC> <dark_gray>•</dark_gray> <#E599F7>/gc sit</#E599F7> <dark_gray>•</dark_gray> <#E599F7>/gc stand</#E599F7>");
+        if (hasPerm(sender, "gamecraft.admin")) {
+            tell(sender, "<#FF922B>/gc update [check|core [ver]|module ‹id|all› [ver]]</#FF922B>");
+            tell(sender, "<#FF922B>/gc furniture table|chair|give|remove</#FF922B> <dark_gray>•</dark_gray> <#FF922B>/gc reload</#FF922B> <dark_gray>•</dark_gray> <#FF922B>/gc enable|disable ‹id›</#FF922B>");
         }
     }
 
-    private void openMenu(UUID playerId, String title, List<MenuOption> options,
-                          java.util.function.Consumer<String> callback) {
-        menus.open(playerId, new MenuDefinition("gamecraft-setup", title, options), callback);
+    private boolean hasPerm(CommandSender sender, String node) {
+        return plugin.luckPerms() != null ? plugin.luckPerms().hasPermission(sender, node) : sender.hasPermission(node);
     }
 
-    private static MenuOption option(String id, String title, String description) {
-        return new MenuOption(id, title, List.of("<gray>" + safe(description) + "</gray>"));
+    private void requirePlayer(CommandSender sender, java.util.function.Consumer<Player> action) {
+        if (sender instanceof Player player) {
+            action.accept(player);
+        } else {
+            tell(sender, "<yellow>This command can only be used in-game.</yellow>");
+        }
     }
 
-    private static String difficultyHint(String value) {
-        return switch (value.toLowerCase(Locale.ROOT)) {
-            case "easy" -> "A relaxed, friendly round.";
-            case "medium", "normal" -> "The classic balance.";
-            case "hard" -> "Bring your best moves.";
-            case "expert" -> "A serious challenge.";
-            default -> "Set the pace for your match.";
-        };
+    private java.util.concurrent.CompletableFuture<com.mojang.brigadier.suggestion.Suggestions> suggestGames(SuggestionsBuilder builder) {
+        String prefix = builder.getRemainingLowerCase();
+        plugin.moduleManager().loadedModules().stream()
+                .map(m -> m.descriptor().id())
+                .filter(id -> id.startsWith(prefix))
+                .forEach(builder::suggest);
+        return builder.buildFuture();
+    }
+
+    private java.util.concurrent.CompletableFuture<com.mojang.brigadier.suggestion.Suggestions> suggestOnlinePlayers(SuggestionsBuilder builder) {
+        String prefix = builder.getRemainingLowerCase();
+        Bukkit.getOnlinePlayers().stream()
+                .map(Player::getName)
+                .filter(name -> name.toLowerCase(Locale.ROOT).startsWith(prefix))
+                .forEach(builder::suggest);
+        if (plugin.proxyService() != null && plugin.proxyService().isEnabled()) {
+            plugin.proxyService().remotePlayers().stream()
+                    .map(io.github.tis199.gamecraft.paper.proxy.ProxyMessagingService.NetworkPlayer::name)
+                    .filter(name -> name.toLowerCase(Locale.ROOT).startsWith(prefix))
+                    .forEach(builder::suggest);
+        }
+        return builder.buildFuture();
+    }
+
+    private java.util.concurrent.CompletableFuture<com.mojang.brigadier.suggestion.Suggestions> suggestWords(
+            SuggestionsBuilder builder, List<String> words) {
+        String prefix = builder.getRemainingLowerCase();
+        words.stream().filter(word -> word.startsWith(prefix)).forEach(builder::suggest);
+        return builder.buildFuture();
     }
 
     private static String capitalize(String value) {
@@ -652,55 +1911,23 @@ public final class GameCraftCommand implements CommandExecutor, TabCompleter {
         return new GameLocation(location.getWorld().getUID(), location.getX(), location.getY(), location.getZ());
     }
 
-    private static void deny(CommandSender sender) {
-        tell(sender, "<red>✕ You don't have permission for that.</red>");
-    }
+    private static final String PREFIX =
+            "<dark_gray>[</dark_gray><gradient:#FFB703:#FB8500><bold>✦ GameCraft</bold></gradient><dark_gray>]</dark_gray> ";
 
     private static void tell(CommandSender sender, String message) {
-        if (sender != null && message != null) sender.sendMessage(MINI.deserialize(message));
+        if (sender != null && message != null) sender.sendMessage(MINI.deserialize(PREFIX + message));
+    }
+
+    private static Key tableModelKey(String gameId) {
+        if (gameId == null) return Key.key("gamecraft", "table-wood");
+        return switch (gameId.toLowerCase(Locale.ROOT)) {
+            case "chess", "checkers", "ludo", "chinese-checkers", "monopoly", "sudoku", "uno", "solitaire" ->
+                    Key.key("gamecraft", "table-" + gameId.toLowerCase(Locale.ROOT));
+            default -> Key.key("gamecraft", "table-wood");
+        };
     }
 
     private static String safe(String text) {
         return text == null ? "" : MINI.escapeTags(text);
-    }
-
-    @Override
-    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-        if (args.length == 1) {
-            return List.of("help", "play", "menu", "status", "modules", "invite", "accept", "start", "room",
-                            "cancel", "sit", "stand", "reload", "enable", "disable", "furniture", "forfeit")
-                    .stream().filter(value -> value.startsWith(args[0].toLowerCase(Locale.ROOT))).toList();
-        }
-        if (args[0].equalsIgnoreCase("invite") || args[0].equalsIgnoreCase("accept")) {
-            return Bukkit.getOnlinePlayers().stream().map(Player::getName)
-                    .filter(name -> name.toLowerCase(Locale.ROOT).startsWith(args[args.length - 1].toLowerCase(Locale.ROOT))).toList();
-        }
-        if (args[0].equalsIgnoreCase("furniture") && args.length == 2) return List.of("table", "chair", "give");
-        if (args[0].equalsIgnoreCase("furniture") && args.length == 3
-                && (args[1].equalsIgnoreCase("table") || args[1].equalsIgnoreCase("chair")
-                || args[1].equalsIgnoreCase("give"))) {
-            return plugin.moduleManager().loadedModules().stream().map(module -> module.descriptor().id())
-                    .filter(id -> id.startsWith(args[2].toLowerCase(Locale.ROOT))).toList();
-        }
-        if (args[0].equalsIgnoreCase("furniture") && args.length == 4 && args[1].equalsIgnoreCase("give")) {
-            return Bukkit.getOnlinePlayers().stream().map(Player::getName)
-                    .filter(name -> name.toLowerCase(Locale.ROOT).startsWith(args[3].toLowerCase(Locale.ROOT))).toList();
-        }
-        if (args[0].equalsIgnoreCase("play") && args.length == 2) {
-            return plugin.moduleManager().loadedModules().stream().map(module -> module.descriptor().id())
-                    .filter(id -> id.startsWith(args[1].toLowerCase(Locale.ROOT))).toList();
-        }
-        return List.of();
-    }
-
-    private static final class SetupDraft {
-        final GameModule module;
-        String mode;
-        String difficulty = "medium";
-        int capacity;
-        int hostSeat;
-        boolean teamMode;
-
-        SetupDraft(GameModule module) { this.module = module; }
     }
 }

@@ -2,55 +2,68 @@
 
 ## Requirements
 
-- JDK 25 to run Gradle and build the distribution.
+- JDK 25 to run Gradle and build all server, proxy, Geyser, pack, and Fabric 26.x artifacts.
+- Python 3 with Pillow (`python3 -m pip install Pillow`) if regenerating textures/models via `:resource-packs:generatePacks`.
 - Gradle is provided by the checked-in wrapper (`./gradlew`).
-- Java sources compile to Java 21 bytecode and use public Paper APIs, without NMS.
+- Server, module, proxy, and Geyser sources compile to Java 21 bytecode using public APIs without NMS.
 
 ## Build the distribution
 
 ```sh
-./gradlew assembleDistribution
+./gradlew check assembleDistribution
 ```
 
-This creates separate artifacts in `build/distributions/`:
+This compiles, tests, and collects all **24** release artifacts into `build/distributions/`:
 
-- `GameCraft.jar` — Paper/Folia core.
-- `gamecraft-client-<minecraft-version>-<version>.jar` — required Fabric client mod, built separately for Minecraft Java 1.20.1, 1.21.1, 1.21.11, 26.1.2, 26.2, and 26.3. Each bundles board/piece textures, click handling, movement animation, and the UNO hand screen. Clients must install the matching build.
-- `gamecraft-api-<version>.jar` — compile-time API for module developers; do not put it in the server's `plugins/` directory.
-- `chess.jar`, `ludo.jar`, `chinese-checkers.jar`, `checkers.jar`, `monopoly.jar`, `uno.jar`, `solitaire.jar`, `sudoku.jar` — separate, shaded game modules. These JARs include their runtime game libraries where needed, but not duplicate GameCraft API classes.
-- `gc-velocity.jar`, `gc-bungeecord.jar`, and `gc-geyser-addon.jar` — project scaffolds. They are not yet usable proxy plugins or a Forms bridge.
-- `gamecraft-java-legacy.zip` — Java 1.20 through 1.21.3 board textures and 3D models.
-- `gamecraft-java-modern.zip` — Java 1.21.4 and later board textures and 3D models.
-- `gamecraft-java-universal.zip` — both model formats in one pack for Java 1.20 through 26.3. This pack is also embedded in `GameCraft.jar` and offered to clients automatically when `resource-pack.public-url` is configured.
-- `gamecraft-<game>-java-legacy.zip` and `gamecraft-<game>-java-modern.zip` — standalone packs for Chess, Ludo, Chinese Checkers, Checkers, Monopoly, UNO, Solitaire, and Sudoku.
-- `gamecraft-bedrock-core.mcpack` — Bedrock base pack. Custom Geyser item mappings are not implemented yet.
+- `GameCraft.jar` — Paper/Folia core plugin (`paper-plugin.yml`, Paper 1.21.11+ / 26.x), with `packs/gamecraft-resource-pack.zip` embedded inside.
+- `gamecraft-fabric-<minecraft-version>-0.1.0+<minecraft-version>.jar` — Universal **Fabric server + client** mod (4 builds: `1.21.11`, `26.1.2`, `26.2`, `26.3`), bundling `mod-common`, `gamecraft-api`, `snakeyaml`, and all 200 assets via JiJ.
+- `gamecraft-neoforge-<minecraft-version>-0.1.0+<minecraft-version>.jar` — Universal **NeoForge server + client** mod (4 builds: `1.21.11`, `26.1.2`, `26.2`, `26.3`), bundling `mod-common`, `gamecraft-api`, `snakeyaml`, and all 200 assets via Jar-in-Jar.
+- `gamecraft-api-<version>.jar` — compile-time pure-Java SPI JAR for third-party game module developers (do not place in `plugins/` or `mods/`).
+- `chess.jar`, `ludo.jar`, `chinese-checkers.jar`, `checkers.jar`, `monopoly.jar`, `uno.jar`, `solitaire.jar`, `sudoku.jar` — standalone pure-Java game modules placed in `plugins/GameCraft/modules/` (Paper) or `config/gamecraft/modules/` (Fabric & NeoForge).
+- `gc-velocity.jar` — Velocity 3.4+ / 4.x proxy plugin for cross-server invites, automatic server switching, and `/gcnetwork`.
+- `gc-bungeecord.jar` — BungeeCord / Waterfall proxy plugin for cross-server invites, automatic server switching, and `/gcnetwork`.
+- `gc-geyser-addon.jar` — Geyser 2.11+ extension (placed in Geyser's `extensions/` folder) with `packs/gamecraft-bedrock.mcpack` embedded and automatic v2 registration for all 200 custom items.
+- `gamecraft-resource-pack.zip` — single unified Java 1.21.11+ / 26.x resource pack containing all 8 games' 200 `items/*.json`, `models/item/*.json`, square `textures/item/*.png` assets, 249 Twemoji country flags (`font/flags.json`), and all 15 Rhea 2D interactive board sprite sheets (`font/board2d.json`, including Staunton chess pieces) at once.
+- `gamecraft-bedrock.mcpack` — single unified Bedrock Edition resource pack (`manifest.json`, `textures/item_texture.json`, `texts/en_US.lang`, and 200 custom `textures/items/gamecraft_*.png` icons including Staunton chess pieces) for Geyser or manual Bedrock installation.
+- `manifest.xml` (repository root) — central XML manifest template for announcements, core & module versioned downloads, optional 3D client mod links, and default Java/Bedrock resource pack URLs + SHA-1 hashes.
+- `gamecraft-mappings.json` — standalone Geyser format-v2 custom item mappings file (only needed if you prefer manual Geyser `custom_mappings/` + `packs/` folders instead of `gc-geyser-addon.jar`).
 
-The original per-project outputs remain under each project's `build/libs/` directory. Resource-pack outputs are under `resource-packs/build/packs/`.
+Per-project outputs are also written under each subproject's `build/libs/` directory, and compiled packs are written to `resource-packs/build/packs/`.
 
 ## Install the core and selected games
 
 1. Copy `GameCraft.jar` to the Paper server's `plugins/` folder and start once.
-2. Copy each selected game JAR to `plugins/GameCraft/modules/`.
+2. Copy each desired game JAR to `plugins/GameCraft/modules/`.
 3. Add each module ID to `modules.enabled-games` in `plugins/GameCraft/config.yml`, for example:
 
    ```yaml
    modules:
      enabled-games:
        - chess
+       - checkers
        - ludo
+       - chinese-checkers
+       - monopoly
+       - uno
+       - solitaire
        - sudoku
    ```
 
-4. Restart. GameCraft copies module defaults to `plugins/GameCraft/games/<id>.yml` and the module is ready to use.
-5. Each Java player installs Fabric Loader and Fabric API for their Minecraft version, then puts the matching `gamecraft-client-<minecraft-version>-<version>.jar` in the local `.minecraft/mods/` folder. For example, use `gamecraft-client-26.3-<version>.jar` on Minecraft 26.3.
+4. Restart the server. GameCraft generates module defaults under `plugins/GameCraft/games/<id>.yml` (configure Stockfish in `games/chess.yml` before playing Chess).
+5. **Java players**: Install Fabric Loader + Fabric API and place the matching `gamecraft-client-<minecraft-version>-<version>.jar` in `.minecraft/mods/`.
+6. **Bedrock players (optional)**: Drop `gc-geyser-addon.jar` into Geyser's `extensions/` directory. See [Proxy and Geyser setup](proxy-and-geyser.md) for Velocity, BungeeCord, Geyser, and Floodgate details.
 
-To build just the client mods and collect the JARs in `build/client-mods/`, run:
+To build only the Fabric client mods into `build/client-mods/`:
 
 ```sh
 ./gradlew assembleClientMods
 ```
 
-Each game module is optional and independent. Modules installed this way are loaded from the local module directory; the GitHub manifest is for downloading published modules and does not need to contain locally built modules.
+To regenerate and compile both unified Java and Bedrock resource packs at once:
+
+```sh
+./gradlew :resource-packs:generatePacks :resource-packs:buildPacks
+```
 
 ## Build individual artifacts
 
@@ -68,19 +81,21 @@ Each game module is optional and independent. Modules installed this way are loa
 ./gradlew :proxy-velocity:jar
 ./gradlew :proxy-bungeecord:jar
 ./gradlew :geyser-addon:jar
-./gradlew :client-mods:fabric-1.20.1:remapJar
-./gradlew :client-mods:fabric-1.21.1:remapJar
 ./gradlew :client-mods:fabric-1.21.11:remapJar
 ./gradlew :client-mods:fabric-26.1.2:jar
 ./gradlew :client-mods:fabric-26.2:jar
 ./gradlew :client-mods:fabric-26.3:jar
+./gradlew :neoforge-mods:neoforge-1.21.11:jar
+./gradlew :neoforge-mods:neoforge-26.1.2:jar
+./gradlew :neoforge-mods:neoforge-26.2:jar
+./gradlew :neoforge-mods:neoforge-26.3:jar
+./gradlew :mod-common:check
 ./gradlew :resource-packs:buildPacks
 ```
 
 ## Compatibility notes
 
-The core declares Paper API version 1.20 and compiles against Paper 1.20.1, targeting Java 21 bytecode. The plugin avoids NMS and uses Paper's public scheduler interfaces for Folia-aware work. Run the server on a supported Java runtime: Java 21 for older Paper lines and Java 25 for 26.x. Builds do not prove runtime compatibility across every Paper patch line, so deploy against the exact Paper/Folia version you operate and report incompatibilities with that version and startup log.
-
-The combined Java packs contain all game models; the standalone packs contain only one game's cards/pieces and matching table/chair art. The pack generator uses Python 3 with Pillow (`python3 -m pip install Pillow` if needed). In-world gameplay requires the Fabric client mod, which bundles the render assets. The optional server resource pack only affects vanilla item appearances. Bedrock custom item mappings remain incomplete.
-
-The Velocity, BungeeCord, and Geyser artifacts are included for project structure and ongoing integration work; only the Paper core and individual game modules are usable as gameplay components today.
+- **Paper / Folia**: `GameCraft.jar` declares `api-version: '1.21.11'` in `paper-plugin.yml` and compiles to Java 21 bytecode using public Paper & Adventure APIs (Paper Dialogs, Brigadier `LifecycleEvents.COMMANDS`, `DataComponentTypes.ITEM_MODEL`, Adventure `ResourcePackRequest`, Folia region/entity schedulers). Run Paper 1.21.11 on Java 21+ and Paper 26.x on Java 25.
+- **Fabric & NeoForge**: All 4 Fabric universal JARs and 4 NeoForge universal JARs share `mod-common`, use zero mixins, and load the exact same 8 pure-Java game module JARs from `config/gamecraft/modules/`. NeoForge builds use ModDevGradle's binary patching (`isDisableRecompilation = true`) with sequential Gradle execution (`org.gradle.parallel=false`) so builds stay fast and memory-friendly on 6–8 GB RAM machines. See [Fabric & NeoForge guide](fabric-and-neoforge.md).
+- **Velocity & BungeeCord**: `gc-velocity.jar` compiles against Velocity API 3.4.0 (Java 21 bytecode) and runs on Velocity 3.4+ and 4.x. `gc-bungeecord.jar` compiles against BungeeCord API `26.1-R0.1-SNAPSHOT` with shaded Gson and runs on modern BungeeCord/Waterfall builds.
+- **Geyser & Floodgate**: `gc-geyser-addon.jar` targets Geyser API `2.11.2+` (format v2 `CustomItemDefinition` + `GeyserDefineResourcePacksEvent`). Paper's `BedrockBridge` optionally hooks Floodgate `2.2.4+` and Geyser API `2.11.2+` for Cumulus `SimpleForm` UIs, and falls back to Geyser-translated Paper Dialogs when Geyser runs exclusively on a proxy without Floodgate on Paper.

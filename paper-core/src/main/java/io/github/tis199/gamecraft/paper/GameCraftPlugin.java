@@ -1,47 +1,85 @@
 package io.github.tis199.gamecraft.paper;
 
 import io.github.tis199.gamecraft.api.GameCraftServices;
+import io.github.tis199.gamecraft.mod.manifest.ManifestData;
+import io.github.tis199.gamecraft.mod.manifest.ManifestService;
 import io.github.tis199.gamecraft.paper.ai.AiServiceImpl;
 import io.github.tis199.gamecraft.paper.command.GameCraftCommand;
 import io.github.tis199.gamecraft.paper.furniture.FurnitureManager;
+import io.github.tis199.gamecraft.paper.integration.BStatsMetricsService;
+import io.github.tis199.gamecraft.paper.integration.BedrockBridge;
+import io.github.tis199.gamecraft.paper.integration.BetterChatFlagService;
+import io.github.tis199.gamecraft.paper.integration.DiscordSrvHook;
+import io.github.tis199.gamecraft.paper.integration.LuckPermsService;
+import io.github.tis199.gamecraft.paper.integration.MatchChatService;
+import io.github.tis199.gamecraft.paper.integration.MultiverseWorldService;
 import io.github.tis199.gamecraft.paper.integration.PlaceholderIntegration;
-import io.github.tis199.gamecraft.paper.menu.InventoryMenuService;
+import io.github.tis199.gamecraft.paper.integration.ViaVersionBridge;
+import io.github.tis199.gamecraft.paper.menu.DialogMenuService;
+import io.github.tis199.gamecraft.paper.menu.LegacyChatBoardRenderer;
+import io.github.tis199.gamecraft.paper.menu.PaperBoard2DRenderer;
+import io.github.tis199.gamecraft.paper.menu.PaperFeatureDialogs;
 import io.github.tis199.gamecraft.paper.module.GameModuleManager;
 import io.github.tis199.gamecraft.paper.platform.PaperGameCraftServices;
 import io.github.tis199.gamecraft.paper.platform.PaperScheduler;
-import io.github.tis199.gamecraft.paper.storage.JdbcStorageService;
-import io.github.tis199.gamecraft.paper.session.GameSessionManagerImpl;
-import io.github.tis199.gamecraft.paper.session.GameRoomManager;
-import io.github.tis199.gamecraft.paper.session.GameBoardServiceImpl;
+import io.github.tis199.gamecraft.paper.proxy.ProxyMessagingService;
 import io.github.tis199.gamecraft.paper.resourcepack.ResourcePackService;
-import org.bstats.bukkit.Metrics;
+import io.github.tis199.gamecraft.paper.session.GameBoardServiceImpl;
+import io.github.tis199.gamecraft.paper.session.GameRoomManager;
+import io.github.tis199.gamecraft.paper.session.GameSessionManagerImpl;
+import io.github.tis199.gamecraft.paper.session.MatchBehaviorGuard;
+import io.github.tis199.gamecraft.paper.session.MatchHudService;
+import io.github.tis199.gamecraft.paper.storage.JdbcStorageService;
+import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.minimessage.MiniMessage;
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-public final class GameCraftPlugin extends JavaPlugin {
-    /** GameCraft's registered bStats project ID. */
-    private static final int BSTATS_PLUGIN_ID = 34497;
+public final class GameCraftPlugin extends JavaPlugin implements Listener {
+    private static final MiniMessage MINI = MiniMessage.miniMessage();
 
     private ExecutorService ioExecutor;
     private JdbcStorageService storage;
+    private ManifestService manifestService;
     private AiServiceImpl aiService;
     private GameModuleManager moduleManager;
     private FurnitureManager furniture;
     private GameSessionManagerImpl sessionManager;
-    private InventoryMenuService menuService;
+    private DialogMenuService dialogMenuService;
+    private PaperBoard2DRenderer board2DRenderer;
+    private PaperFeatureDialogs featureDialogs;
     private GameRoomManager roomManager;
     private GameBoardServiceImpl boardService;
+    private MatchHudService hudService;
+    private BetterChatFlagService flagService;
+    private MatchChatService matchChatService;
+    private BedrockBridge bedrockBridge;
+    private LuckPermsService luckPerms;
+    private ViaVersionBridge viaVersion;
+    private MultiverseWorldService worldService;
+    private MatchBehaviorGuard behaviorGuard;
+    private DiscordSrvHook discordSrv;
+    private LegacyChatBoardRenderer legacyChatRenderer;
+    private ProxyMessagingService proxyService;
     private ResourcePackService resourcePackService;
     private PaperGameCraftServices services;
-    private Metrics metrics;
+    private GameCraftCommand command;
+    private PlaceholderIntegration placeholderIntegration;
+    private BStatsMetricsService metricsService;
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
         getDataFolder().mkdirs();
-        startMetrics();
         ioExecutor = Executors.newFixedThreadPool(4, runnable -> {
             Thread thread = new Thread(runnable, "GameCraft-IO");
             thread.setDaemon(true);
@@ -57,104 +95,202 @@ public final class GameCraftPlugin extends JavaPlugin {
             return;
         }
 
+        String manifestUrl = getConfig().getString("manifest.url", ManifestService.DEFAULT_MANIFEST_URL);
+        boolean allowCustomHosts = getConfig().getBoolean("manifest.allow-custom-hosts", false);
+        manifestService = new ManifestService(manifestUrl, allowCustomHosts, ioExecutor, getLogger());
+
         aiService = new AiServiceImpl(this, ioExecutor);
         PaperScheduler scheduler = new PaperScheduler(this);
+        luckPerms = new LuckPermsService(this);
+        viaVersion = new ViaVersionBridge(this);
+        bedrockBridge = new BedrockBridge(this, scheduler);
+        flagService = new BetterChatFlagService(this, storage);
+        hudService = new MatchHudService(this, scheduler);
         sessionManager = new GameSessionManagerImpl(this, scheduler);
+        board2DRenderer = new PaperBoard2DRenderer(this, scheduler);
         boardService = new GameBoardServiceImpl(this, sessionManager, scheduler);
         furniture = new FurnitureManager(this, scheduler, sessionManager);
-        menuService = new InventoryMenuService(this, scheduler);
-        services = new PaperGameCraftServices(scheduler, menuService, furniture, storage, aiService, sessionManager, boardService);
-        roomManager = new GameRoomManager(sessionManager, furniture);
+        dialogMenuService = new DialogMenuService(scheduler);
+        featureDialogs = new PaperFeatureDialogs(this, dialogMenuService);
+        legacyChatRenderer = new LegacyChatBoardRenderer(this);
+        services = new PaperGameCraftServices(scheduler, dialogMenuService, furniture, storage, aiService, sessionManager, boardService);
+        worldService = new MultiverseWorldService(this);
+        behaviorGuard = new MatchBehaviorGuard(this);
+        discordSrv = new DiscordSrvHook(this);
+        roomManager = new GameRoomManager(this, sessionManager, furniture);
+        getServer().getPluginManager().registerEvents(roomManager, this);
+        matchChatService = new MatchChatService(this, scheduler);
+        proxyService = new ProxyMessagingService(this, scheduler);
         resourcePackService = new ResourcePackService(this);
+        getServer().getPluginManager().registerEvents(this, this);
 
-        GameCraftCommand command = new GameCraftCommand(this, furniture, sessionManager, menuService, roomManager);
-        if (getCommand("gamecraft") != null) {
-            getCommand("gamecraft").setExecutor(command);
-            getCommand("gamecraft").setTabCompleter(command);
-        }
+        command = new GameCraftCommand(this, furniture, sessionManager, dialogMenuService, roomManager);
+        getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event ->
+                event.registrar().register(command.buildCommand(),
+                        "GameCraft core, 2D/3D dialog lobby, flags, leaderboards, furniture, and updates.",
+                        List.of("gc")));
 
         moduleManager = new GameModuleManager(this, services, ioExecutor);
         moduleManager.loadCachedModules();
         moduleManager.checkRegistryAsync();
 
-        // Game actions now arrive over gamecraft:client from the required client mod.
+        if (getConfig().getBoolean("manifest.enabled", true)) {
+            manifestService.refreshAsync().thenAccept(opt -> opt.ifPresent(this::onManifestLoaded));
+        }
 
-        if (getServer().getPluginManager().isPluginEnabled("PlaceholderAPI")) {
-            new PlaceholderIntegration(this).register();
+        boolean papiEnabled = getServer().getPluginManager().isPluginEnabled("PlaceholderAPI");
+        if (papiEnabled) {
+            placeholderIntegration = new PlaceholderIntegration(this);
+            placeholderIntegration.register();
             getLogger().info("PlaceholderAPI integration enabled.");
         }
 
-        getLogger().info("GameCraft core enabled. Install game modules separately and enable them in config.yml.");
+        metricsService = new BStatsMetricsService(this);
+
+        getLogger().info("GameCraft core " + getPluginMeta().getVersion()
+                + " enabled [Hooks: LuckPerms=" + luckPerms.isHooked()
+                + ", PAPI=" + papiEnabled
+                + ", Via=" + viaVersion.summaryLabel()
+                + ", Multiverse=" + (worldService.isMultiverseHooked() ? "v" + worldService.multiverseMajorVersion() : "no")
+                + ", DiscordSRV=" + discordSrv.isHooked()
+                + ", WorldGuard=" + behaviorGuard.isWorldGuardPresent()
+                + ", VentureChat=" + matchChatService.isVentureChatHooked()
+                + ", BetterChat=" + flagService.isBetterChatInstalled() + "].");
     }
 
-    @Override
-    public void onDisable() {
-        if (sessionManager != null) {
-            sessionManager.close();
+    private void onManifestLoaded(ManifestData data) {
+        String current = getPluginMeta().getVersion();
+        if (manifestService.isUpdateAvailable(current)) {
+            getLogger().info("A newer GameCraft version (" + data.latestCoreVersion()
+                    + ") is available in manifest.xml! Run /gc update core to stage it.");
         }
-        if (resourcePackService != null) {
-            resourcePackService.close();
-        }
-        if (moduleManager != null) {
-            moduleManager.close();
-        }
-        if (furniture != null) {
-            furniture.close();
-        }
-        if (storage != null) {
-            storage.close();
-        }
-        if (ioExecutor != null) {
-            ioExecutor.shutdownNow();
-        }
-        if (metrics != null) {
-            try {
-                metrics.shutdown();
-            } catch (RuntimeException exception) {
-                getLogger().fine("Could not shut down bStats metrics cleanly: " + exception.getMessage());
-            } finally {
-                metrics = null;
+        if (getConfig().getBoolean("updates.auto-download-modules", false)) {
+            boolean reqHash = getConfig().getBoolean("updates.require-checksum", false);
+            for (String id : moduleManager.enabledIds()) {
+                if (moduleManager.getModule(id).isEmpty()) {
+                    manifestService.downloadModuleAsync(id, "latest", getDataFolder().toPath().resolve("modules"), reqHash)
+                            .thenAccept(res -> getLogger().info(res.message()));
+                }
             }
         }
     }
 
-    private void startMetrics() {
-        if (BSTATS_PLUGIN_ID <= 0) {
-            getLogger().warning("bStats is disabled because the configured GameCraft project ID is invalid.");
-            return;
+    @EventHandler
+    public void onPlayerJoinNotices(PlayerJoinEvent event) {
+        if (!getConfig().getBoolean("manifest.enabled", true)) return;
+        Player player = event.getPlayer();
+        boolean isAdmin = luckPerms != null ? luckPerms.hasPermission(player, "gamecraft.admin") : player.hasPermission("gamecraft.admin");
+        String current = getPluginMeta().getVersion();
+        player.getScheduler().runDelayed(this, task -> {
+            if (!player.isOnline()) return;
+            if (isAdmin && getConfig().getBoolean("updates.remind-admins-on-join", true)
+                    && manifestService.isUpdateAvailable(current)) {
+                String latest = manifestService.cached().map(ManifestData::latestCoreVersion).orElse("latest");
+                player.sendMessage(MINI.deserialize(
+                        "<dark_gray>[</dark_gray><gradient:#FFB703:#FB8500><bold>✦ GameCraft Update</bold></gradient><dark_gray>]</dark_gray> "
+                                + "<#FFD43B>Version " + MINI.escapeTags(latest) + " is available</#FFD43B> <gray>(running "
+                                + MINI.escapeTags(current) + ")</gray> ")
+                        .append(MINI.deserialize("<#51CF66><bold>[Download Update]</bold></#51CF66>")
+                                .clickEvent(ClickEvent.runCommand("/gc update core"))));
+            }
+            if (getConfig().getBoolean("manifest.show-announcements", true)) {
+                for (ManifestData.Announcement a : manifestService.activeAnnouncementsFor(current, isAdmin, player.getUniqueId(), true)) {
+                    String color = switch (a.level().toLowerCase()) {
+                        case "critical" -> "#FF6B6B";
+                        case "warning" -> "#FFD43B";
+                        default -> "#63E6BE";
+                    };
+                    var msg = MINI.deserialize("<dark_gray>[</dark_gray><" + color + "><bold>✦ "
+                            + MINI.escapeTags(a.title().isBlank() ? "GameCraft News" : a.title())
+                            + "</bold></" + color + "><dark_gray>]</dark_gray> <#E9ECEF>" + MINI.escapeTags(a.message()) + "</#E9ECEF>");
+                    if (a.url() != null && !a.url().isBlank()) {
+                        msg = msg.append(MINI.deserialize(" <#74C0FC>[Link]</#74C0FC>").clickEvent(ClickEvent.openUrl(a.url())));
+                    }
+                    player.sendMessage(msg);
+                }
+            }
+        }, null, 60L);
+    }
+
+    @EventHandler
+    public void onPlayerQuitNotices(org.bukkit.event.player.PlayerQuitEvent event) {
+        if (manifestService != null) manifestService.clearPlayer(event.getPlayer().getUniqueId());
+    }
+
+    @Override
+    public void onDisable() {
+        if (placeholderIntegration != null) {
+            try { placeholderIntegration.unregister(); } catch (Throwable ignored) { }
+            placeholderIntegration = null;
         }
-        try {
-            metrics = new Metrics(this, BSTATS_PLUGIN_ID);
-        } catch (RuntimeException exception) {
-            getLogger().warning("Could not initialize bStats metrics: " + exception.getMessage());
+        if (sessionManager != null) sessionManager.close();
+        if (matchChatService != null) matchChatService.close();
+        if (hudService != null) hudService.close();
+        if (boardService != null) boardService.close();
+        if (luckPerms != null) luckPerms.close();
+        if (proxyService != null) proxyService.close();
+        if (resourcePackService != null) resourcePackService.close();
+        if (moduleManager != null) moduleManager.close();
+        if (furniture != null) furniture.close();
+        if (storage != null) storage.close();
+        if (ioExecutor != null) {
+            ioExecutor.shutdown();
+            try {
+                if (!ioExecutor.awaitTermination(3, java.util.concurrent.TimeUnit.SECONDS)) {
+                    ioExecutor.shutdownNow();
+                }
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                ioExecutor.shutdownNow();
+            }
+        }
+        if (metricsService != null) {
+            metricsService.close();
+            metricsService = null;
         }
     }
 
     public void reloadGameCraft() {
         reloadConfig();
+        if (manifestService != null) {
+            manifestService.reconfigure(
+                    getConfig().getString("manifest.url", ManifestService.DEFAULT_MANIFEST_URL),
+                    getConfig().getBoolean("manifest.allow-custom-hosts", false));
+            if (getConfig().getBoolean("manifest.enabled", true)) {
+                manifestService.refreshAsync();
+            }
+        }
+        if (resourcePackService != null) {
+            resourcePackService.reload();
+        }
         if (moduleManager != null) {
             moduleManager.checkRegistryAsync();
         }
         getLogger().info("Configuration reloaded. Module code changes require a server restart.");
     }
 
-    public GameModuleManager moduleManager() {
-        return moduleManager;
-    }
-
-    public FurnitureManager furniture() {
-        return furniture;
-    }
-
-    public GameCraftServices services() {
-        return services;
-    }
-
-    public AiServiceImpl aiService() {
-        return aiService;
-    }
-
-    public GameBoardServiceImpl boardService() {
-        return boardService;
-    }
+    public GameModuleManager moduleManager() { return moduleManager; }
+    public FurnitureManager furniture() { return furniture; }
+    public GameCraftServices services() { return services; }
+    public JdbcStorageService storage() { return storage; }
+    public ManifestService manifestService() { return manifestService; }
+    public AiServiceImpl aiService() { return aiService; }
+    public GameBoardServiceImpl boardService() { return boardService; }
+    public PaperBoard2DRenderer board2DRenderer() { return board2DRenderer; }
+    public PaperFeatureDialogs featureDialogs() { return featureDialogs; }
+    public GameCraftCommand command() { return command; }
+    public BedrockBridge bedrockBridge() { return bedrockBridge; }
+    public BetterChatFlagService flagService() { return flagService; }
+    public MatchChatService matchChatService() { return matchChatService; }
+    public ResourcePackService resourcePackService() { return resourcePackService; }
+    public ProxyMessagingService proxyService() { return proxyService; }
+    public GameRoomManager roomManager() { return roomManager; }
+    public MatchHudService hudService() { return hudService; }
+    public LuckPermsService luckPerms() { return luckPerms; }
+    public ViaVersionBridge viaVersion() { return viaVersion; }
+    public MultiverseWorldService worldService() { return worldService; }
+    public MatchBehaviorGuard behaviorGuard() { return behaviorGuard; }
+    public DiscordSrvHook discordSrv() { return discordSrv; }
+    public LegacyChatBoardRenderer legacyChatRenderer() { return legacyChatRenderer; }
+    public BStatsMetricsService metricsService() { return metricsService; }
 }

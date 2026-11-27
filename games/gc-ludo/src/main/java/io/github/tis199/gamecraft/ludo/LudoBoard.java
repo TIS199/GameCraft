@@ -30,6 +30,12 @@ public final class LudoBoard {
         for (int[] player : progress) Arrays.fill(player, -1);
     }
 
+    public void resetPlayer(int player) {
+        if (player >= 0 && player < playerCount) {
+            Arrays.fill(progress[player], -1);
+        }
+    }
+
     public int playerCount() { return playerCount; }
     public int progress(int player, int token) { return progress[player][token]; }
     public LudoToken getTokenState(int player, int token) {
@@ -68,9 +74,14 @@ public final class LudoBoard {
         return captureAt(player, trackSquare(player, token));
     }
 
+    public boolean isSafeSquare(int square) {
+        for (int safe : SAFE) if (safe == square) return true;
+        for (int seat = 0; seat < playerCount; seat++) if (startSquare(seat) == square) return true;
+        return false;
+    }
+
     private int captureAt(int player, int square) {
-        for (int safe : SAFE) if (safe == square) return 0;
-        for (int seat = 0; seat < playerCount; seat++) if (startSquare(seat) == square) return 0;
+        if (isSafeSquare(square)) return 0;
         int captured = 0;
         for (int other = 0; other < playerCount; other++) {
             if (other == player || areTeammates(player, other)) continue;

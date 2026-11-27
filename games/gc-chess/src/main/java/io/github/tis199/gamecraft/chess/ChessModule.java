@@ -10,18 +10,22 @@ import io.github.tis199.gamecraft.api.GameAction;
 import io.github.tis199.gamecraft.api.GameModuleContext;
 import io.github.tis199.gamecraft.api.GameModuleDescriptor;
 import io.github.tis199.gamecraft.api.GameSession;
+import io.github.tis199.gamecraft.api.MatchTimerConfig;
 import io.github.tis199.gamecraft.api.MenuOption;
 import io.github.tis199.gamecraft.api.ModuleConfiguration;
 import io.github.tis199.gamecraft.engine.ai.UciEngine;
 import io.github.tis199.gamecraft.engine.module.AbstractGameModule;
+import io.github.tis199.gamecraft.engine.timer.MatchTimer;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Logger;
 import java.util.regex.Pattern;
@@ -29,6 +33,9 @@ import java.util.regex.Pattern;
 /** Legal standard chess. Computer play requires the configured Stockfish-compatible UCI engine. */
 public final class ChessModule extends AbstractGameModule {
     private static final Pattern SHA_256 = Pattern.compile("[a-fA-F0-9]{64}");
+    private static final String[] SIDE_BADGES = {"♔ White", "♚ Black"};
+    private static final String[] SIDE_HEX = {"#F8F9FA", "#ADB5BD"};
+
     private final Map<UUID, ChessMatch> matches = new ConcurrentHashMap<>();
     private final Logger logger = Logger.getLogger("GameCraft");
     private StockfishManager engines;
@@ -83,35 +90,69 @@ public final class ChessModule extends AbstractGameModule {
         engines = new StockfishManager(logger);
     }
 
-    @Override public void onSessionStart(GameSession session) {
-        matches.put(session.sessionId(), new ChessMatch());
-        session.broadcastMessage("<gold>♟ Chess is on!</gold> <gray>Click one of your pieces, then click a glowing legal destination.</gray>");
+    @Override
+    public void onSessionStart(GameSession session) {
+        ChessMatch match = new ChessMatch(createMatchTimer(session));
+        matches.put(session.sessionId(), match);
+        match.timer.startTurn(0, humanAt(session, 0) != null, System.nanoTime());
+        startMatchTimer(session, match.timer,
+                () -> refreshTimerHud(session, match),
+                seat -> handleTimeout(session, match, seat));
+        broadcastPersonalized(session, viewer -> "<gradient:#FFD43B:#FF922B><bold>♟ Chess Started!</bold></gradient> "
+                + coloredActor(session, 0, viewer, SIDE_BADGES[0], SIDE_HEX[0])
+                + " <dark_gray>vs</dark_gray> "
+                + coloredActor(session, 1, viewer, SIDE_BADGES[1], SIDE_HEX[1])
+                + timerAnnouncementTag(session, match.timer));
+        toastPersonalized(session, "table-chess",
+                viewer -> "<#FFD43B><bold>♟ Chess Match Live</bold></#FFD43B>",
+                viewer -> plainActorWithBadge(session, 0, viewer, "White") + " vs "
+                        + plainActorWithBadge(session, 1, viewer, "Black")
+                        + (match.timer.isEnabled() ? " • " + match.timer.config().compactRuleLabel() : ""),
+                "goal");
         prompt(session);
     }
 
     @Override
     public void onPlayerAction(GameAction action) {
         GameSession session = services.sessions().getPlayerSession(action.playerId()).orElse(null);
-        if (session == null || !session.moduleId().equals("chess")) return;
+        if (session == null || !session.moduleId().equals("chess") || isInactive(session)) return;
         ChessMatch match = matches.get(session.sessionId());
         if (match == null) return;
         if ("draw-offer".equals(action.data().get("choice"))) {
+            if (session.isComputerOpponent() || humanAt(session, 0) == null || humanAt(session, 1) == null) {
+                tell(session, action.playerId(), "<#FFD43B>Draw offers are only available in human multiplayer matches.</#FFD43B>");
+                return;
+            }
             synchronized (match) {
+                int offerSeat = action.playerId().equals(humanAt(session, 0)) ? 0 : 1;
                 if (match.drawOfferedBy != null && !match.drawOfferedBy.equals(action.playerId())) {
                     match.drawOfferedBy = null;
-                    session.broadcastMessage("<gold>½ The draw was accepted. The game is a draw.</gold>");
+                    broadcastPersonalized(session, viewer ->
+                            "<#63E6BE>½ " + coloredActor(session, offerSeat, viewer, SIDE_BADGES[offerSeat], SIDE_HEX[offerSeat])
+                                    + " accepted the draw! Match drawn by agreement.</#63E6BE>");
                     session.end(null);
                     return;
                 }
                 if (match.drawOfferedBy == null) {
                     match.drawOfferedBy = action.playerId();
-                    session.broadcastMessage("<yellow>½ Draw offered. The other player can accept from the hotbar.</yellow>");
+                    UUID otherId = humanAt(session, 1 - offerSeat);
+                    broadcastPersonalized(session, viewer ->
+                            "<#FFD43B>½ " + coloredActor(session, offerSeat, viewer, SIDE_BADGES[offerSeat], SIDE_HEX[offerSeat])
+                                    + " offered a draw.</#FFD43B> <#ADB5BD>Click Accept Draw or use Hotbar Slot 2 to accept.</#ADB5BD>");
+                    if (otherId != null) {
+                        toast(session, otherId, "gamecraft-control",
+                                "<#FFD43B><bold>½ Draw Offered</bold></#FFD43B>",
+                                "<#E9ECEF>" + escapeMini(session.playerName(action.playerId())) + " offered a draw</#E9ECEF>",
+                                "info");
+                    }
                 }
             }
+            if (!isInactive(session)) prompt(session);
             return;
         }
         boolean changed = false;
         synchronized (match) {
+            if (isInactive(session)) return;
             Side side = match.board.getSideToMove();
             if (!action.playerId().equals(humanAt(session, seat(side)))) return;
             String choice = action.data().getOrDefault("choice", "");
@@ -137,7 +178,7 @@ public final class ChessModule extends AbstractGameModule {
                         .filter(move -> move.getTo() == destination).toList();
                 if (candidates.isEmpty()) return;
                 if (candidates.size() == 1) {
-                    applyMove(session, match, candidates.get(0));
+                    applyMove(session, match, seat(side), candidates.get(0));
                 } else {
                     match.pendingPromotion = destination;
                 }
@@ -151,11 +192,14 @@ public final class ChessModule extends AbstractGameModule {
                         .filter(move -> move.getPromotion().getFenSymbol().equalsIgnoreCase(piece))
                         .findFirst().orElse(null);
                 if (promotion == null) return;
-                applyMove(session, match, promotion);
+                applyMove(session, match, seat(side), promotion);
+                changed = true;
+            } else if (choice.equals("cancel-promotion")) {
+                match.pendingPromotion = null;
                 changed = true;
             }
         }
-        if (changed) prompt(session);
+        if (changed && !isInactive(session)) prompt(session);
     }
 
     @Override public void onSessionEnd(GameSession session) { matches.remove(session.sessionId()); closeScene(session); }
@@ -169,28 +213,54 @@ public final class ChessModule extends AbstractGameModule {
 
     private void prompt(GameSession session) {
         ChessMatch match = matches.get(session.sessionId());
-        if (match == null || session.state().name().equals("FINISHED")) return;
+        if (match == null || isInactive(session)) return;
         Side side = match.board.getSideToMove();
-        int seat = seat(side);
-        if (!isHumanSeat(session, seat)) {
-            String turnName = side == Side.WHITE ? "White" : "Black";
-            renderScene(session, null, "Stockfish is thinking · " + turnName,
-                    List.of(new MenuOption("status", turnName + " to move", boardLines(match.board))), "chess");
-            if (!match.botPending) {
-                match.botPending = true;
-                requestComputerMove(session, match);
+        int turnSeat = seat(side);
+        String turnColor = side == Side.WHITE ? "White" : "Black";
+        UUID activeHuman = humanAt(session, turnSeat);
+
+        updateHud(session, match, turnSeat, activeHuman);
+
+        if (activeHuman != null && match.lastNotifiedTurnSeat != turnSeat && match.movesPlayed > 0) {
+            match.lastNotifiedTurnSeat = turnSeat;
+            toast(session, activeHuman, "table-chess",
+                    "<#51CF66><bold>✦ Your Turn (" + turnColor + ")</bold></#51CF66>",
+                    match.board.isKingAttacked()
+                            ? "<#FF6B6B>⚠ Your King is in Check!</#FF6B6B>"
+                            : "<#E9ECEF>Click a " + turnColor + " piece on the board</#E9ECEF>",
+                    match.board.isKingAttacked() ? "warning" : "turn");
+        } else {
+            match.lastNotifiedTurnSeat = turnSeat;
+        }
+
+        if (activeHuman == null) {
+            String engineLabel = botName(session, turnSeat);
+            renderScene(session, null, engineLabel + " (" + turnColor + ") is thinking...",
+                    List.of(new MenuOption("status", turnColor + " • " + engineLabel + " to move", boardLines(match.board, match.timer))), "chess");
+            synchronized (match) {
+                if (!match.botPending) {
+                    match.botPending = true;
+                    requestComputerMove(session, match);
+                }
             }
             return;
         }
 
         List<MenuOption> options = new ArrayList<>();
-        String turnName = side == Side.WHITE ? "White" : "Black";
-        options.add(new MenuOption("status", turnName + " to move", boardLines(match.board)));
+        String ownerLabel = plainActorWithBadge(session, turnSeat, activeHuman, turnColor);
+        options.add(new MenuOption("status", turnColor + " • " + ownerLabel + " to move", boardLines(match.board, match.timer)));
         if (match.pendingPromotion != null) {
+            if (match.selected != null) {
+                options.add(new MenuOption("selected:" + toLower(match.selected),
+                        "Selected " + toLower(match.selected), List.of()));
+            }
+            options.add(new MenuOption("promoting:" + toLower(match.pendingPromotion),
+                    "Promoting on " + toLower(match.pendingPromotion), List.of("Choose piece")));
             options.add(new MenuOption("promote:q", "Promote to Queen", List.of("Recommended")));
             options.add(new MenuOption("promote:r", "Promote to Rook", List.of()));
             options.add(new MenuOption("promote:b", "Promote to Bishop", List.of()));
             options.add(new MenuOption("promote:n", "Promote to Knight", List.of()));
+            options.add(new MenuOption("cancel-promotion", "Cancel", List.of()));
         } else {
             if (match.selected != null) {
                 options.add(new MenuOption("selected:" + toLower(match.selected),
@@ -208,13 +278,89 @@ public final class ChessModule extends AbstractGameModule {
                 }
             }
             if (match.selected != null) {
+                java.util.Set<String> seenDest = new java.util.LinkedHashSet<>();
                 for (Move move : legalFrom(match.board, match.selected)) {
-                    options.add(new MenuOption("destination:" + toLower(move.getTo()),
-                            "Legal move to " + toLower(move.getTo()), List.of("Glowing marker on the board")));
+                    String dest = toLower(move.getTo());
+                    if (seenDest.add(dest)) {
+                        options.add(new MenuOption("destination:" + dest,
+                                "Legal move to " + dest, List.of("Glowing marker on the board")));
+                    }
                 }
             }
         }
-        renderScene(session, humanAt(session, seat), turnName + " to move", options, "chess");
+        if (!session.isComputerOpponent() && humanAt(session, 0) != null && humanAt(session, 1) != null) {
+            boolean opponentOffered = match.drawOfferedBy != null && !match.drawOfferedBy.equals(activeHuman);
+            options.add(new MenuOption("draw-offer", opponentOffered ? "Accept Draw" : "Offer Draw",
+                    List.of(opponentOffered ? "Accept opponent's draw offer" : "Offer a draw to your opponent")));
+        }
+        renderScene(session, activeHuman, turnColor + " to move", options, "chess");
+    }
+
+    private void refreshTimerHud(GameSession session, ChessMatch match) {
+        if (isInactive(session)) return;
+        int turnSeat;
+        synchronized (match) {
+            if (isInactive(session)) return;
+            turnSeat = seat(match.board.getSideToMove());
+        }
+        updateHud(session, match, turnSeat, humanAt(session, turnSeat));
+    }
+
+    void handleTimeout(GameSession session, ChessMatch match, int timedOutSeat) {
+        boolean reprompt = false;
+        synchronized (match) {
+            if (isInactive(session)) return;
+            int currentSeat = seat(match.board.getSideToMove());
+            if (currentSeat != timedOutSeat) return;
+            if (match.timer.config().timeoutBehavior() == MatchTimerConfig.TimeoutBehavior.AUTO_MOVE) {
+                List<Move> legal = match.board.legalMoves();
+                if (!legal.isEmpty()) {
+                    Move autoMove = legal.get(ThreadLocalRandom.current().nextInt(legal.size()));
+                    broadcastPersonalized(session, viewer ->
+                            "<#FFD43B>⏱ Time's up!</#FFD43B> "
+                                    + coloredActor(session, timedOutSeat, viewer, SIDE_BADGES[timedOutSeat], SIDE_HEX[timedOutSeat])
+                                    + " <#ADB5BD>auto-played</#ADB5BD> <#FFD43B><bold>" + moveLabel(autoMove.toString()) + "</bold></#FFD43B>");
+                    applyMove(session, match, timedOutSeat, autoMove);
+                    reprompt = true;
+                }
+            } else {
+                int winSeat = 1 - timedOutSeat;
+                UUID winner = humanAt(session, winSeat);
+                String winBadge = winSeat == 0 ? "White" : "Black";
+                broadcastPersonalized(session, viewer ->
+                        "<bold><#FF6B6B>⏱ Time's Up!</#FF6B6B></bold> "
+                                + coloredActor(session, timedOutSeat, viewer, SIDE_BADGES[timedOutSeat], SIDE_HEX[timedOutSeat])
+                                + " <#ADB5BD>flagged —</#ADB5BD> "
+                                + coloredActor(session, winSeat, viewer, SIDE_BADGES[winSeat], SIDE_HEX[winSeat])
+                                + " <#51CF66>wins on time!</#51CF66>");
+                toastPersonalized(session, "table-chess",
+                        viewer -> "<#FF6B6B><bold>⏱ Flagged on Time!</bold></#FF6B6B>",
+                        viewer -> plainActorWithBadge(session, winSeat, viewer, winBadge) + " wins on time!",
+                        "warning");
+                session.end(winner, plainActorWithBadge(session, winSeat, null, winBadge));
+                return;
+            }
+        }
+        if (reprompt && !isInactive(session)) prompt(session);
+    }
+
+    private void updateHud(GameSession session, ChessMatch match, int turnSeat, UUID activeHuman) {
+        String lastMoveText = match.lastMoveLabel.isEmpty() ? "" : " <dark_gray>•</dark_gray> <#ADB5BD>Last: " + match.lastMoveLabel + "</#ADB5BD>";
+        String checkTag = match.board.isKingAttacked() ? " <bold><#FF6B6B>⚠ CHECK!</#FF6B6B></bold>" : "";
+        String clockTag = match.timer.isEnabled() ? " <dark_gray>|</dark_gray> " + match.timer.formatHudBadge() : "";
+        session.updateMatchHud(activeHuman, match.timer.activeProgress(), match.timer.isUrgent(),
+                viewer -> (viewer != null && viewer.equals(activeHuman)
+                        ? "<bold><#51CF66>▶ YOUR TURN</#51CF66></bold> <dark_gray>•</dark_gray> " + coloredActor(session, turnSeat, viewer, SIDE_BADGES[turnSeat], SIDE_HEX[turnSeat])
+                        : "<#FFD43B>⏳ Turn:</#FFD43B> " + coloredActor(session, turnSeat, viewer, SIDE_BADGES[turnSeat], SIDE_HEX[turnSeat]))
+                        + checkTag + clockTag + lastMoveText,
+                viewer -> List.of(
+                        (turnSeat == 0 ? "<#51CF66>▶ </#51CF66>" : "<dark_gray>• </dark_gray>")
+                                + coloredActor(session, 0, viewer, SIDE_BADGES[0], SIDE_HEX[0])
+                                + match.timer.formatSeatClockMini(0),
+                        (turnSeat == 1 ? "<#51CF66>▶ </#51CF66>" : "<dark_gray>• </dark_gray>")
+                                + coloredActor(session, 1, viewer, SIDE_BADGES[1], SIDE_HEX[1])
+                                + match.timer.formatSeatClockMini(1)
+                ));
     }
 
     private void requestComputerMove(GameSession session, ChessMatch match) {
@@ -242,12 +388,12 @@ public final class ChessModule extends AbstractGameModule {
             Exception engineFailure = failure;
             services.scheduler().runGlobal(() -> {
                 synchronized (match) {
-                    if (session.state().name().equals("FINISHED")) return;
+                    if (isInactive(session)) return;
                     match.botPending = false;
                     if (engineFailure != null) {
                         logger.severe("Stockfish failed during Chess; ending the match instead of fabricating a move: "
                                 + engineFailure.getMessage());
-                        session.broadcastMessage("<red>Stockfish stopped responding. This Chess match has been ended safely.</red>");
+                        session.broadcastMessage("<#FF6B6B>Stockfish stopped responding. This Chess match has been ended safely.</#FF6B6B>");
                         session.end(null);
                         return;
                     }
@@ -258,17 +404,14 @@ public final class ChessModule extends AbstractGameModule {
                     Move move = findLegal(match.board, engineMove);
                     if (move == null) {
                         logger.severe("Stockfish returned no legal move ('" + engineMove + "'); ending the Chess match.");
-                        session.broadcastMessage("<red>Stockfish returned an invalid move. This Chess match has been ended safely.</red>");
+                        session.broadcastMessage("<#FF6B6B>Stockfish returned an invalid move. This Chess match has been ended safely.</#FF6B6B>");
                         session.end(null);
                         return;
                     }
-                    String played = move.toString();
-                    applyMove(session, match, move);
-                    if (session.state().name().equals("IN_PROGRESS")) {
-                        session.broadcastMessage("The computer played " + moveLabel(played) + ".");
-                    }
+                    int botSeat = seat(match.board.getSideToMove());
+                    applyMove(session, match, botSeat, move);
                 }
-                prompt(session);
+                if (!isInactive(session)) prompt(session);
             });
         });
     }
@@ -281,21 +424,62 @@ public final class ChessModule extends AbstractGameModule {
                 maxThreads, maxMemoryMb, timeoutMs);
     }
 
-    private void applyMove(GameSession session, ChessMatch match, Move move) {
+    private void applyMove(GameSession session, ChessMatch match, int moverSeat, Move move) {
+        String label = moveLabel(move.toString());
+        Piece moving = match.board.getPiece(move.getFrom());
+        Piece captured = match.board.getPiece(move.getTo());
+        boolean enPassant = captured == Piece.NONE
+                && moving != Piece.NONE
+                && moving.getPieceType() == com.github.bhlangonijr.chesslib.PieceType.PAWN
+                && move.getTo() == match.board.getEnPassant();
         match.board.doMove(move);
+        match.timer.onMoveCompleted(moverSeat, System.nanoTime());
+        match.movesPlayed++;
+        match.lastMoveLabel = label;
         match.selected = null;
         match.pendingPromotion = null;
+        match.drawOfferedBy = null;
+
+        String captureInfo = captured != Piece.NONE
+                ? " <dark_gray>(</dark_gray><#FF6B6B>captured " + captured.getPieceType().name().toLowerCase(Locale.ROOT) + "</#FF6B6B><dark_gray>)</dark_gray>"
+                : enPassant
+                ? " <dark_gray>(</dark_gray><#FF6B6B>captured pawn en passant</#FF6B6B><dark_gray>)</dark_gray>"
+                : "";
+        broadcastPersonalized(session, viewer ->
+                coloredActor(session, moverSeat, viewer, SIDE_BADGES[moverSeat], SIDE_HEX[moverSeat])
+                        + " <#ADB5BD>played</#ADB5BD> <#FFD43B><bold>" + label + "</bold></#FFD43B>" + captureInfo);
+
         finishIfOver(session, match);
+        if (!isInactive(session)) {
+            int nextSeat = seat(match.board.getSideToMove());
+            match.timer.startTurn(nextSeat, humanAt(session, nextSeat) != null, System.nanoTime());
+        }
+        if (!isInactive(session) && match.board.isKingAttacked()) {
+            int checkedSeat = seat(match.board.getSideToMove());
+            broadcastPersonalized(session, viewer ->
+                    "<bold><#FF6B6B>⚠ Check!</#FF6B6B></bold> "
+                            + coloredActor(session, checkedSeat, viewer, SIDE_BADGES[checkedSeat], SIDE_HEX[checkedSeat])
+                            + " <#FFD43B>must defend their King!</#FFD43B>");
+            toastPersonalized(session, "table-chess",
+                    viewer -> "<#FF6B6B><bold>⚠ Check!</bold></#FF6B6B>",
+                    viewer -> plainActorWithBadge(session, checkedSeat, viewer, checkedSeat == 0 ? "White" : "Black") + " is in check!",
+                    "warning");
+        }
     }
 
     private void finishIfOver(GameSession session, ChessMatch match) {
         if (match.board.isMated()) {
             Side winnerSide = match.board.getSideToMove() == Side.WHITE ? Side.BLACK : Side.WHITE;
-            UUID winner = humanAt(session, seat(winnerSide));
-            session.broadcastMessage(winner == null ? "The computer won by checkmate." : "Checkmate!");
-            session.end(winner);
+            int winSeat = seat(winnerSide);
+            UUID winner = humanAt(session, winSeat);
+            String winBadge = winSeat == 0 ? "White" : "Black";
+            broadcastPersonalized(session, viewer ->
+                    "<gradient:#FFD43B:#FF922B><bold>♛ Checkmate!</bold></gradient> "
+                            + coloredActor(session, winSeat, viewer, SIDE_BADGES[winSeat], SIDE_HEX[winSeat])
+                            + " <#51CF66>wins!</#51CF66>");
+            session.end(winner, plainActorWithBadge(session, winSeat, null, winBadge));
         } else if (match.board.isDraw() || match.board.isStaleMate()) {
-            session.broadcastMessage("Chess ended in a draw.");
+            session.broadcastMessage("<#FFD43B><bold>½ Stalemate / Draw!</bold></#FFD43B> <#ADB5BD>Neither side wins.</#ADB5BD>");
             session.end(null);
         }
     }
@@ -312,38 +496,49 @@ public final class ChessModule extends AbstractGameModule {
 
     private static Square parseSquare(String value) {
         if (value == null || !value.matches("(?i)[a-h][1-8]")) return null;
-        try { return Square.valueOf(value.toUpperCase(java.util.Locale.ROOT)); }
+        try { return Square.valueOf(value.toUpperCase(Locale.ROOT)); }
         catch (IllegalArgumentException ignored) { return null; }
     }
 
-    private static String toLower(Square square) { return square.toString().toLowerCase(java.util.Locale.ROOT); }
+    private static String toLower(Square square) { return square.toString().toLowerCase(Locale.ROOT); }
     private static int seat(Side side) { return side == Side.WHITE ? 0 : 1; }
 
-    private static List<String> boardLines(Board board) {
+    private static List<String> boardLines(Board board, MatchTimer timer) {
         List<String> lines = new ArrayList<>();
         for (int rank = 8; rank >= 1; rank--) {
             StringBuilder line = new StringBuilder().append(rank).append(" | ");
             for (char file = 'a'; file <= 'h'; file++) {
-                Piece piece = board.getPiece(Square.valueOf(("" + file + rank).toUpperCase(java.util.Locale.ROOT)));
+                Piece piece = board.getPiece(Square.valueOf(("" + file + rank).toUpperCase(Locale.ROOT)));
                 line.append(piece == Piece.NONE ? '.' : piece.getFenSymbol()).append(' ');
             }
             lines.add(line.append('|').toString());
         }
         lines.add("Files: a b c d e f g h • Click a piece, then a glowing destination.");
+        if (timer != null && timer.isEnabled()) {
+            lines.add(timer.formatPlainClocks(new String[]{"White", "Black"}));
+        }
         return lines;
     }
 
     private static String moveLabel(String uci) {
         if (uci == null || uci.length() < 4) return "Legal move";
-        return uci.substring(0, 2).toUpperCase() + " → " + uci.substring(2, 4).toUpperCase()
-                + (uci.length() == 5 ? " = " + uci.substring(4).toUpperCase() : "");
+        return uci.substring(0, 2).toUpperCase(Locale.ROOT) + " → " + uci.substring(2, 4).toUpperCase(Locale.ROOT)
+                + (uci.length() == 5 ? " = " + uci.substring(4).toUpperCase(Locale.ROOT) : "");
     }
 
-    private static final class ChessMatch {
+    static final class ChessMatch {
         final Board board = new Board();
+        final MatchTimer timer;
         Square selected;
         Square pendingPromotion;
         boolean botPending;
         UUID drawOfferedBy;
+        int movesPlayed;
+        int lastNotifiedTurnSeat = -1;
+        String lastMoveLabel = "";
+
+        ChessMatch(MatchTimer timer) {
+            this.timer = timer;
+        }
     }
 }

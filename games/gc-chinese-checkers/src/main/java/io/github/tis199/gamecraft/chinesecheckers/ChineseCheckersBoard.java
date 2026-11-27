@@ -59,9 +59,10 @@ public final class ChineseCheckersBoard {
                 HexPosition middle = current.neighbor(dir[0], dir[1]);
                 HexPosition landing = current.neighbor(dir[0] * 2, dir[1] * 2);
                 if (pieces.containsKey(middle) && validPositions.contains(landing)
-                        && !pieces.containsKey(landing)
-                        && (!alreadyInGoal || goals.get(player).contains(landing)) && visited.add(landing)) {
-                    destinations.add(landing);
+                        && !pieces.containsKey(landing) && visited.add(landing)) {
+                    if (!alreadyInGoal || goals.get(player).contains(landing)) {
+                        destinations.add(landing);
+                    }
                     queue.add(landing);
                 }
             }
@@ -86,6 +87,10 @@ public final class ChineseCheckersBoard {
         if (!isValidMove(from, to, player)) throw new IllegalArgumentException("Illegal Chinese Checkers move");
         pieces.remove(from);
         pieces.put(to, player);
+    }
+
+    public void removePlayer(int player) {
+        pieces.values().removeIf(owner -> owner == player);
     }
 
     public List<Move> legalMoves(int player) {
@@ -128,7 +133,7 @@ public final class ChineseCheckersBoard {
     private static Set<HexPosition> arm(int direction) {
         Set<HexPosition> result = new HashSet<>();
         for (int depth = 1; depth <= 4; depth++) {
-            for (int offset = -depth; offset < 0; offset++) {
+            for (int offset = -4; offset <= -depth; offset++) {
                 int q = 4 + depth;
                 int r = offset;
                 for (int rotate = 0; rotate < direction; rotate++) {
@@ -144,9 +149,16 @@ public final class ChineseCheckersBoard {
     }
 
     private int distanceToGoal(HexPosition position, int player) {
-        int best = Integer.MAX_VALUE;
-        for (HexPosition goal : goals.get(player)) best = Math.min(best, hexDistance(position, goal));
-        return best;
+        int bestUnoccupied = Integer.MAX_VALUE;
+        int bestAny = Integer.MAX_VALUE;
+        for (HexPosition goal : goals.get(player)) {
+            int d = hexDistance(position, goal);
+            bestAny = Math.min(bestAny, d);
+            if (!Integer.valueOf(player).equals(pieces.get(goal)) || goal.equals(position)) {
+                bestUnoccupied = Math.min(bestUnoccupied, d);
+            }
+        }
+        return bestUnoccupied != Integer.MAX_VALUE ? bestUnoccupied : bestAny;
     }
 
     private static int hexDistance(HexPosition a, HexPosition b) {

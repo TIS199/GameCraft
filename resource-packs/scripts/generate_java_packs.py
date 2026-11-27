@@ -1,318 +1,754 @@
 #!/usr/bin/env python3
-"""Regenerate the checked-in Java resource-pack models and pixel textures."""
+"""Regenerate modern Java 1.21.11–26.3 GameCraft models, item definitions, and 1:1 aligned textures."""
 
 from __future__ import annotations
 
 import json
+import math
 import shutil
-import struct
-import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1] / "src/main/packs"
 REFERENCE_MODELS = ROOT.parent / "reference-models/wanna-play-chess"
 THIRD_PARTY_NOTICE = ROOT.parent / "licenses/WannaPlayChess-MIT.txt"
+CLIENT_MOD_TARGETS = ("fabric-1.21.11", "fabric-26.1.2", "fabric-26.2", "fabric-26.3")
+NEOFORGE_MOD_TARGETS = ("neoforge-1.21.11", "neoforge-26.1.2", "neoforge-26.2", "neoforge-26.3")
+
+# World tabletop geometry: all 8 games use a 3.0m x 3.0m table mapped 1:1 to a 256x256 texture.
+TABLE_METERS = 3.0
+TABLE_TEX = 256
+PX_PER_METER = TABLE_TEX / TABLE_METERS  # 85.333333 px/m
+BORDER_PX = 16  # 16 / 256 * 3.0 = 0.1875m wooden frame => inner playable area [-1.3125m, +1.3125m]
+
+# Chinese Checkers shared world spacing (in meters)
+HEX_SPACING = 0.095
+
+
+def m_to_px(coord_m: float) -> float:
+    """Convert table-relative meters [-1.50..+1.50] to exact pixel coordinates [0..256]."""
+    return TABLE_TEX / 2.0 + coord_m * PX_PER_METER
+
+
+def draw_star_arm(direction: int) -> list[tuple[int, int]]:
+    points: list[tuple[int, int]] = []
+    for depth in range(1, 5):
+        for offset in range(-4, -depth + 1):
+            q = 4 + depth
+            r = offset
+            for _ in range(direction):
+                q, r = -r, q + r
+            points.append((q, r))
+    return points
+
+
+def ludo_track_cells() -> list[tuple[int, int]]:
+    """Exact 52 outer cells (col, row) on a classic 15x15 Ludo cross board, starting at Red start (1, 6)."""
+    cells: list[tuple[int, int]] = []
+    # 0..4: right along top of left arm
+    for c in range(1, 6):
+        cells.append((c, 6))
+    # 5..10: up along left of top arm
+    for r in range(5, -1, -1):
+        cells.append((6, r))
+    # 11..12: top cap
+    cells.append((7, 0))
+    cells.append((8, 0))
+    # 13..17: down along right of top arm (13 = Yellow start at (8, 1))
+    for r in range(1, 6):
+        cells.append((8, r))
+    # 18..23: right along top of right arm
+    for c in range(9, 15):
+        cells.append((c, 6))
+    # 24..25: right cap
+    cells.append((14, 7))
+    cells.append((14, 8))
+    # 26..30: left along bottom of right arm (26 = Blue start at (13, 8))
+    for c in range(13, 8, -1):
+        cells.append((c, 8))
+    # 31..36: down along right of bottom arm
+    for r in range(9, 15):
+        cells.append((8, r))
+    # 37..38: bottom cap
+    cells.append((7, 14))
+    cells.append((6, 14))
+    # 39..43: up along left of bottom arm (39 = Green start at (6, 13))
+    for r in range(13, 8, -1):
+        cells.append((6, r))
+    # 44..49: left along bottom of left arm
+    for c in range(5, -1, -1):
+        cells.append((c, 8))
+    # 50..51: left cap
+    cells.append((0, 7))
+    cells.append((0, 6))
+    assert len(cells) == 52
+    return cells
+
+
+LUDO_TRACK = ludo_track_cells()
+
+
+def draw_glyph(draw, text: str, cx: float, cy: float, scale: int, color: tuple[int, ...],
+               shadow: tuple[int, ...] | None = None) -> None:
+    """Crisp pixel-bitmap font renderer for 0-9, A-Z, +, x so textures never depend on tiny blurry default fonts."""
+    font5x7 = {
+        "0": ("01110", "10001", "10011", "10101", "11001", "10001", "01110"),
+        "1": ("00100", "01100", "00100", "00100", "00100", "00100", "01110"),
+        "2": ("01110", "10001", "00001", "00110", "01000", "10000", "11111"),
+        "3": ("11110", "00001", "00001", "01110", "00001", "00001", "11110"),
+        "4": ("00010", "00110", "01010", "10010", "11111", "00010", "00010"),
+        "5": ("11111", "10000", "10000", "11110", "00001", "00001", "11110"),
+        "6": ("01110", "10000", "10000", "11110", "10001", "10001", "01110"),
+        "7": ("11111", "00001", "00010", "00100", "01000", "01000", "01000"),
+        "8": ("01110", "10001", "10001", "01110", "10001", "10001", "01110"),
+        "9": ("01110", "10001", "10001", "01111", "00001", "00001", "01110"),
+        "A": ("01110", "10001", "10001", "11111", "10001", "10001", "10001"),
+        "B": ("11110", "10001", "10001", "11110", "10001", "10001", "11110"),
+        "C": ("01111", "10000", "10000", "10000", "10000", "10000", "01111"),
+        "D": ("11110", "10001", "10001", "10001", "10001", "10001", "11110"),
+        "E": ("11111", "10000", "10000", "11110", "10000", "10000", "11111"),
+        "G": ("01111", "10000", "10000", "10111", "10001", "10001", "01111"),
+        "I": ("01110", "00100", "00100", "00100", "00100", "00100", "01110"),
+        "J": ("00111", "00010", "00010", "00010", "10010", "10010", "01100"),
+        "K": ("10001", "10010", "10100", "11000", "10100", "10010", "10001"),
+        "N": ("10001", "11001", "10101", "10011", "10001", "10001", "10001"),
+        "O": ("01110", "10001", "10001", "10001", "10001", "10001", "01110"),
+        "P": ("11110", "10001", "10001", "11110", "10000", "10000", "10000"),
+        "Q": ("01110", "10001", "10001", "10001", "10101", "10010", "01101"),
+        "R": ("11110", "10001", "10001", "11110", "10100", "10010", "10001"),
+        "S": ("01111", "10000", "10000", "01110", "00001", "00001", "11110"),
+        "U": ("10001", "10001", "10001", "10001", "10001", "10001", "01110"),
+        "W": ("10001", "10001", "10001", "10101", "10101", "11011", "10001"),
+        "X": ("10001", "01010", "00100", "00100", "00100", "01010", "10001"),
+        "Y": ("10001", "01010", "00100", "00100", "00100", "00100", "00100"),
+        "+": ("00000", "00100", "00100", "11111", "00100", "00100", "00000"),
+    }
+    chars = [c for c in text.upper() if c in font5x7]
+    if not chars:
+        return
+    total_w = len(chars) * 5 * scale + (len(chars) - 1) * scale
+    total_h = 7 * scale
+    start_x = int(round(cx - total_w / 2.0))
+    start_y = int(round(cy - total_h / 2.0))
+    for idx, ch in enumerate(chars):
+        ox = start_x + idx * 6 * scale
+        for r, row_bits in enumerate(font5x7[ch]):
+            for c, bit in enumerate(row_bits):
+                if bit == "1":
+                    x0 = ox + c * scale
+                    y0 = start_y + r * scale
+                    if shadow is not None:
+                        draw.rectangle((x0 + max(1, scale // 2), y0 + max(1, scale // 2),
+                                        x0 + scale - 1 + max(1, scale // 2), y0 + scale - 1 + max(1, scale // 2)),
+                                       fill=shadow)
+                    draw.rectangle((x0, y0, x0 + scale - 1, y0 + scale - 1), fill=color)
+
+
+def draw_suit(draw, suit: int, cx: int, cy: int, color: tuple[int, int, int], size: int) -> None:
+    half = size // 2
+    if suit == 0:  # heart
+        r = max(2, half // 2 + 1)
+        draw.ellipse((cx - half, cy - half, cx + 1, cy - half + 2 * r), fill=color)
+        draw.ellipse((cx - 1, cy - half, cx + half, cy - half + 2 * r), fill=color)
+        draw.polygon(((cx - half, cy - half + r), (cx + half, cy - half + r), (cx, cy + half + 2)), fill=color)
+    elif suit == 1:  # diamond
+        draw.polygon(((cx, cy - half - 2), (cx + half, cy), (cx, cy + half + 2), (cx - half, cy)), fill=color)
+    elif suit == 2:  # club
+        r = max(2, half // 2)
+        draw.ellipse((cx - r, cy - half - 1, cx + r, cy - half - 1 + 2 * r), fill=color)
+        draw.ellipse((cx - half, cy - r + 1, cx - half + 2 * r, cy + r + 1), fill=color)
+        draw.ellipse((cx + half - 2 * r, cy - r + 1, cx + half, cy + r + 1), fill=color)
+        draw.polygon(((cx - 2, cy), (cx + 2, cy), (cx + 4, cy + half + 2), (cx - 4, cy + half + 2)), fill=color)
+    else:  # spade
+        r = max(2, half // 2 + 1)
+        draw.polygon(((cx, cy - half - 2), (cx + half, cy), (cx - half, cy)), fill=color)
+        draw.ellipse((cx - half, cy - 2, cx, cy + r + 2), fill=color)
+        draw.ellipse((cx, cy - 2, cx + half, cy + r + 2), fill=color)
+        draw.polygon(((cx - 2, cy + 2), (cx + 2, cy + 2), (cx + 4, cy + half + 3), (cx - 4, cy + half + 3)), fill=color)
+
+
+def draw_table_frame(draw, size: int, felt_fill: tuple[int, int, int]) -> None:
+    """256x256 carved walnut frame with brass corner inlays and exact 16px (0.1875m) rim."""
+    wood_mid = (88, 50, 29)
+    wood_light = (118, 70, 39)
+    wood_dark = (56, 31, 18)
+    brass = (206, 168, 86)
+    draw.rectangle((0, 0, size - 1, size - 1), fill=wood_mid)
+    for step in range(0, size, 8):
+        shade = wood_light if (step // 8) % 2 == 0 else wood_dark
+        draw.line((0, step, size - 1, step), fill=shade, width=1)
+    # Outer bevel & brass trim
+    draw.rectangle((0, 0, size - 1, size - 1), outline=(42, 23, 13), width=2)
+    draw.rectangle((4, 4, size - 5, size - 5), outline=brass, width=2)
+    # Brass corner L-brackets
+    for cx in (4, size - 18):
+        for cy in (4, size - 18):
+            draw.rectangle((cx, cy, cx + 13, cy + 3), fill=brass)
+            draw.rectangle((cx, cy, cx + 3, cy + 13), fill=brass)
+    # Inner shadow groove right at pixel 14..15, felt begins at pixel 16 (-1.3125m) to 239 (+1.3125m)
+    draw.rectangle((13, 13, size - 14, size - 14), fill=(38, 21, 12))
+    draw.rectangle((BORDER_PX, BORDER_PX, size - BORDER_PX - 1, size - BORDER_PX - 1), fill=felt_fill)
 
 
 def png(path: Path, base: tuple[int, int, int], accent: tuple[int, int, int], mark: int,
         kind: str = "") -> None:
-    """Create crisp, original pixel-art textures for furniture, cards, and pieces."""
+    """Generate crisp, aspect-ratio-true textures for GameCraft tables, chairs, cards, dice, and pieces."""
     from PIL import Image, ImageDraw
 
     path.parent.mkdir(parents=True, exist_ok=True)
-    image = Image.new("RGBA", (64, 64), (25, 22, 21, 255))
-    draw = ImageDraw.Draw(image)
+
     if kind == "table-wood":
-        image = Image.new("RGBA", (16, 16), (76, 43, 22, 255))
+        image = Image.new("RGBA", (64, 64), (82, 46, 25, 255))
         wood = ImageDraw.Draw(image)
-        for y in range(16):
-            shade = ((91, 53, 28), (81, 46, 24), (99, 60, 31), (72, 40, 22))[(y // 4) % 4]
-            wood.line((0, y, 15, y), fill=shade)
-        for y in (0, 4, 8, 12):
-            wood.line((0, y, 15, y), fill=(55, 31, 17))
-            for x in (3, 11):
-                wood.point((x, min(y + 1, 15)), fill=(54, 31, 17))
+        for y in range(64):
+            shade = ((94, 54, 29), (82, 46, 25), (104, 62, 34), (70, 39, 21))[(y // 8) % 4]
+            wood.line((0, y, 63, y), fill=shade)
+        wood.rectangle((0, 0, 63, 3), fill=(52, 29, 16))
+        wood.rectangle((0, 60, 63, 63), fill=(46, 25, 14))
+        wood.line((0, 5, 63, 5), fill=(186, 148, 74), width=2)
         image.save(path)
         return
+
+    if kind == "table-leg":
+        image = Image.new("RGBA", (64, 64), (72, 40, 22, 255))
+        wood = ImageDraw.Draw(image)
+        for x in range(64):
+            shade = ((84, 48, 26), (70, 39, 21), (92, 54, 30), (58, 32, 17))[(x // 8) % 4]
+            wood.line((x, 0, x, 63), fill=shade)
+        wood.rectangle((0, 0, 63, 5), fill=(48, 26, 14))
+        wood.rectangle((0, 56, 63, 63), fill=(188, 152, 78))  # brass foot ferrule
+        image.save(path)
+        return
+
+    if kind == "card-edge":
+        image = Image.new("RGBA", (64, 64), (242, 238, 226, 255))
+        draw = ImageDraw.Draw(image)
+        for y in range(0, 64, 3):
+            draw.line((0, y, 63, y), fill=(212, 206, 190), width=1)
+        draw.rectangle((0, 0, 63, 3), fill=(250, 248, 240))
+        draw.rectangle((0, 60, 63, 63), fill=(186, 180, 165))
+        image.save(path)
+        return
+
     if kind.startswith("table-"):
         game = kind[6:]
-        surfaces = {
-            "chess": ((44, 111, 62), (80, 145, 83)),
-            "ludo": ((231, 216, 178), (175, 152, 106)),
-            "chinese-checkers": ((38, 67, 102), (222, 181, 88)),
-            "checkers": ((63, 103, 61), (129, 152, 93)),
-            "monopoly": ((222, 208, 168), (177, 56, 48)),
-            "uno": ((38, 112, 56), (65, 139, 73)),
-            "solitaire": ((43, 101, 57), (95, 147, 81)),
-            "sudoku": ((229, 221, 197), (92, 112, 84)),
+        size = TABLE_TEX
+        image = Image.new("RGBA", (size, size), (86, 48, 28, 255))
+        draw = ImageDraw.Draw(image)
+        felts = {
+            "chess": (36, 74, 52),
+            "checkers": (58, 40, 28),
+            "ludo": (236, 228, 206),
+            "chinese-checkers": (28, 48, 74),
+            "monopoly": (204, 224, 198),
+            "uno": (26, 92, 50),
+            "solitaire": (28, 96, 54),
+            "sudoku": (232, 225, 206),
         }
-        base, accent = surfaces.get(game, (base, accent))
-        wood = (86, 48, 28)
-        wood_light = (137, 82, 42)
-        draw.rectangle((0, 0, 63, 63), fill=wood)
-        for y in range(2, 64, 5):
-            draw.line((0, y, 63, y), fill=wood_light if y % 10 else (64, 36, 24), width=1)
-        draw.rectangle((6, 6, 57, 57), fill=base)
-        for n in range(24):
-            x = (n * 19 + mark * 3) % 50 + 7
-            y = (n * 31 + mark) % 50 + 7
-            draw.point((x, y), fill=accent)
-        if game in ("chess", "checkers"):
-            for y in range(8):
-                for x in range(8):
-                    if (x + y) % 2 == 0:
-                        draw.rectangle((8 + x * 6, 8 + y * 6, 13 + x * 6, 13 + y * 6), fill=accent)
+        draw_table_frame(draw, size, felts.get(game, base))
+
+        if game == "chess":
+            # 8x8 board spans [-1.04m .. +1.04m], cell = 0.26m (leaves 27cm south apron for promotion tray)
+            b0 = m_to_px(-1.04)
+            b1 = m_to_px(1.04)
+            draw.rectangle((b0 - 5, b0 - 5, b1 + 5, b1 + 5), fill=(48, 30, 19), outline=(198, 162, 84), width=2)
+            for row in range(8):
+                for col in range(8):
+                    x0 = round(m_to_px(-1.04 + col * 0.26))
+                    y0 = round(m_to_px(-1.04 + row * 0.26))
+                    x1 = round(m_to_px(-1.04 + (col + 1) * 0.26))
+                    y1 = round(m_to_px(-1.04 + (row + 1) * 0.26))
+                    sq_color = (238, 228, 202) if (row + col) % 2 == 0 else (76, 124, 82)
+                    draw.rectangle((x0, y0, x1 - 1, y1 - 1), fill=sq_color)
+        elif game == "checkers":
+            # 8x8 board spans [-1.12m .. +1.12m], cell = 0.28m
+            b0 = m_to_px(-1.12)
+            b1 = m_to_px(1.12)
+            draw.rectangle((b0 - 5, b0 - 5, b1 + 5, b1 + 5), fill=(42, 25, 16), outline=(196, 154, 78), width=2)
+            for row in range(8):
+                for col in range(8):
+                    x0 = round(m_to_px(-1.12 + col * 0.28))
+                    y0 = round(m_to_px(-1.12 + row * 0.28))
+                    x1 = round(m_to_px(-1.12 + (col + 1) * 0.28))
+                    y1 = round(m_to_px(-1.12 + (row + 1) * 0.28))
+                    # Playable dark squares at (file + rank) % 2 == 1 <=> (col + (7 - row)) % 2 == 1 <=> (row + col) % 2 == 0
+                    sq_color = (84, 50, 32) if (row + col) % 2 == 0 else (218, 194, 152)
+                    draw.rectangle((x0, y0, x1 - 1, y1 - 1), fill=sq_color)
         elif game == "ludo":
-            for x, y, color in ((11, 11, (204, 49, 48)), (44, 11, (241, 194, 42)),
-                                (11, 44, (61, 128, 216)), (44, 44, (70, 172, 87))):
-                draw.rectangle((x, y, x + 8, y + 8), fill=color)
-            draw.polygon(((26, 21), (43, 32), (32, 43), (21, 32)), fill=(239, 230, 200))
-        elif game == "monopoly":
-            draw.rectangle((9, 9, 54, 54), outline=(240, 229, 193), width=3)
-            palette = ((204, 49, 48), (241, 194, 42), (61, 128, 216), (70, 172, 87))
-            for i in range(8):
-                color = palette[i % len(palette)]
-                draw.rectangle((12 + i * 5, 9, 15 + i * 5, 14), fill=color)
-                draw.rectangle((12 + i * 5, 49, 15 + i * 5, 54), fill=color)
-                draw.rectangle((9, 13 + i * 4, 14, 16 + i * 4), fill=color)
-                draw.rectangle((49, 13 + i * 4, 54, 16 + i * 4), fill=color)
-        elif game == "sudoku":
-            for i in range(10):
-                width = 2 if i % 3 == 0 else 1
-                p = 8 + i * 6
-                draw.line((10, p, 54, p), fill=accent, width=width)
-                draw.line((p, 10, p, 54), fill=accent, width=width)
+            # True 15x15 cross-shaped Ludo board spanning [-1.20m .. +1.20m], cell = 0.16m
+            cell_m = 0.16
+            start_m = -1.20
+            b0 = round(m_to_px(-1.20))
+            b1 = round(m_to_px(1.20))
+            draw.rectangle((b0 - 2, b0 - 2, b1 + 2, b1 + 2), fill=(248, 244, 232), outline=(58, 44, 30), width=2)
+            red, yellow, blue, green = (214, 54, 54), (238, 192, 42), (52, 114, 208), (54, 164, 82)
+            # 1) Draw all 15x15 cells for the cross arms (cols 6..8 or rows 6..8)
+            for r in range(15):
+                for c in range(15):
+                    if not (6 <= c <= 8 or 6 <= r <= 8):
+                        continue
+                    if 6 <= c <= 8 and 6 <= r <= 8:
+                        continue
+                    x0 = round(m_to_px(start_m + c * cell_m))
+                    y0 = round(m_to_px(start_m + r * cell_m))
+                    x1 = round(m_to_px(start_m + (c + 1) * cell_m))
+                    y1 = round(m_to_px(start_m + (r + 1) * cell_m))
+                    fill = (250, 247, 238)
+                    # Colored home lanes & start squares
+                    if r == 7 and 1 <= c <= 5:
+                        fill = red
+                    elif c == 7 and 1 <= r <= 5:
+                        fill = yellow
+                    elif r == 7 and 9 <= c <= 13:
+                        fill = blue
+                    elif c == 7 and 9 <= r <= 13:
+                        fill = green
+                    elif (c, r) == (1, 6):
+                        fill = red
+                    elif (c, r) == (8, 1):
+                        fill = yellow
+                    elif (c, r) == (13, 8):
+                        fill = blue
+                    elif (c, r) == (6, 13):
+                        fill = green
+                    elif (c, r) in ((6, 2), (12, 6), (8, 12), (2, 8)):
+                        fill = (232, 214, 168)  # star safe squares
+                    draw.rectangle((x0, y0, x1, y1), fill=fill, outline=(96, 84, 68), width=1)
+            # 2) Four 6x6 corner yards with 2x2 white token pads
+            yards = (
+                (0, 0, red),
+                (9, 0, yellow),
+                (9, 9, blue),
+                (0, 9, green),
+            )
+            for yc, yr, ycol in yards:
+                yx0 = round(m_to_px(start_m + yc * cell_m))
+                yy0 = round(m_to_px(start_m + yr * cell_m))
+                yx1 = round(m_to_px(start_m + (yc + 6) * cell_m))
+                yy1 = round(m_to_px(start_m + (yr + 6) * cell_m))
+                draw.rectangle((yx0, yy0, yx1, yy1), fill=ycol, outline=(58, 44, 30), width=2)
+                ix0 = round(m_to_px(start_m + (yc + 1.0) * cell_m))
+                iy0 = round(m_to_px(start_m + (yr + 1.0) * cell_m))
+                ix1 = round(m_to_px(start_m + (yc + 5.0) * cell_m))
+                iy1 = round(m_to_px(start_m + (yr + 5.0) * cell_m))
+                draw.rounded_rectangle((ix0, iy0, ix1, iy1), radius=6, fill=(248, 244, 232), outline=(58, 44, 30), width=2)
+                for tc, tr in ((1.9, 1.9), (4.1, 1.9), (1.9, 4.1), (4.1, 4.1)):
+                    px = m_to_px(start_m + (yc + tc) * cell_m)
+                    py = m_to_px(start_m + (yr + tr) * cell_m)
+                    draw.ellipse((px - 7, py - 7, px + 7, py + 7), fill=ycol, outline=(58, 44, 30), width=2)
+            # 3) Center 3x3 home triangles (cols 6..9, rows 6..9)
+            cx0, cy0 = round(m_to_px(start_m + 6 * cell_m)), round(m_to_px(start_m + 6 * cell_m))
+            cx1, cy1 = round(m_to_px(start_m + 9 * cell_m)), round(m_to_px(start_m + 9 * cell_m))
+            mid = round(m_to_px(0.0))
+            draw.polygon(((cx0, cy0), (mid, mid), (cx0, cy1)), fill=red, outline=(58, 44, 30))
+            draw.polygon(((cx0, cy0), (cx1, cy0), (mid, mid)), fill=yellow, outline=(58, 44, 30))
+            draw.polygon(((cx1, cy0), (cx1, cy1), (mid, mid)), fill=blue, outline=(58, 44, 30))
+            draw.polygon(((cx0, cy1), (cx1, cy1), (mid, mid)), fill=green, outline=(58, 44, 30))
+            draw.ellipse((mid - 11, mid - 11, mid + 11, mid + 11), fill=(250, 246, 234), outline=(58, 44, 30), width=2)
         elif game == "chinese-checkers":
-            for y in range(5):
-                for x in range(5):
-                    draw.ellipse((13 + x * 8, 13 + y * 8, 17 + x * 8, 17 + y * 8), fill=accent)
+            # 121-hole star using exact HEX_SPACING = 0.095m (max tip Z = +-1.14m inside +-1.3125m)
+            draw.ellipse((22, 22, size - 23, size - 23), fill=(36, 62, 94), outline=(206, 172, 92), width=3)
+            arm_colors = (
+                (214, 58, 58), (238, 194, 48), (62, 122, 214),
+                (58, 168, 94), (168, 82, 192), (238, 136, 48),
+            )
+            hole_colors: dict[tuple[int, int], tuple[int, int, int]] = {}
+            for q in range(-4, 5):
+                for r in range(-4, 5):
+                    if max(abs(q), abs(r), abs(q + r)) <= 4:
+                        hole_colors[(q, r)] = (228, 214, 178)
+            for direction in range(6):
+                for pos in draw_star_arm(direction):
+                    hole_colors[pos] = arm_colors[direction]
+            # Draw subtle lattice lines between adjacent holes
+            dirs = ((1, 0), (0, 1), (-1, 1))
+            for (q, r) in hole_colors:
+                x0 = m_to_px(HEX_SPACING * (math.sqrt(3.0) * q + math.sqrt(3.0) / 2.0 * r))
+                y0 = m_to_px(HEX_SPACING * 1.5 * r)
+                for dq, dr in dirs:
+                    nb = (q + dq, r + dr)
+                    if nb in hole_colors:
+                        x1 = m_to_px(HEX_SPACING * (math.sqrt(3.0) * nb[0] + math.sqrt(3.0) / 2.0 * nb[1]))
+                        y1 = m_to_px(HEX_SPACING * 1.5 * nb[1])
+                        draw.line((x0, y0, x1, y1), fill=(72, 98, 132), width=1)
+            for (q, r), color in hole_colors.items():
+                px = m_to_px(HEX_SPACING * (math.sqrt(3.0) * q + math.sqrt(3.0) / 2.0 * r))
+                py = m_to_px(HEX_SPACING * 1.5 * r)
+                draw.ellipse((px - 5, py - 5, px + 5, py + 5), fill=color, outline=(18, 28, 44), width=2)
+        elif game == "monopoly":
+            # Exact outer = 1.24m, inner = 0.88m, 9 property spaces between -0.88m and +0.88m
+            outer = m_to_px(1.24)
+            outer_min = m_to_px(-1.24)
+            inner = m_to_px(0.88)
+            inner_min = m_to_px(-0.88)
+            draw.rectangle((outer_min, outer_min, outer, outer), fill=(232, 239, 224), outline=(44, 58, 46), width=2)
+            draw.rectangle((inner_min, inner_min, inner, inner), fill=(198, 222, 192), outline=(58, 78, 60), width=2)
+            # 4 corners: GO (BR), Jail (BL), Free Parking (TL), Go To Jail (TR)
+            draw.rectangle((inner, inner, outer, outer), fill=(242, 230, 184), outline=(44, 58, 46), width=2)
+            draw.rectangle((outer_min, inner, inner_min, outer), fill=(236, 186, 112), outline=(44, 58, 46), width=2)
+            draw.rectangle((outer_min, outer_min, inner_min, inner_min), fill=(214, 228, 240))
+            draw.rectangle((outer_min, outer_min, inner_min, inner_min), outline=(44, 58, 46), width=2)
+            draw.rectangle((inner, outer_min, outer, inner_min), fill=(228, 132, 124), outline=(44, 58, 46), width=2)
+            # Free parking TL fix:
+            draw.rectangle((outer_min, outer_min, inner_min, inner_min), fill=(214, 228, 240), outline=(44, 58, 46), width=2)
+            step_m = 1.76 / 9.0
+            bottom_colors = [(142, 86, 48), None, (142, 86, 48), None, (52, 52, 58), (126, 192, 236), None, (126, 192, 236), (126, 192, 236)]
+            left_colors = [(198, 66, 142), None, (198, 66, 142), (198, 66, 142), (52, 52, 58), (236, 140, 42), None, (236, 140, 42), (236, 140, 42)]
+            top_colors = [(214, 48, 48), None, (214, 48, 48), (214, 48, 48), (52, 52, 58), (238, 206, 52), (238, 206, 52), None, (238, 206, 52)]
+            right_colors = [(48, 156, 82), (48, 156, 82), None, (48, 156, 82), (52, 52, 58), None, (44, 88, 188), None, (44, 88, 188)]
+            band = 8
+            for i in range(9):
+                # Bottom: pos 1..9 goes +0.88 down to -0.88 in X
+                bx0 = round(m_to_px(0.88 - (i + 1) * step_m))
+                bx1 = round(m_to_px(0.88 - i * step_m))
+                draw.rectangle((bx0, round(inner), bx1, round(outer)), outline=(68, 82, 70), width=1)
+                if bottom_colors[i]:
+                    draw.rectangle((bx0 + 1, round(inner) + 1, bx1 - 1, round(inner) + band), fill=bottom_colors[i])
+                # Left: pos 11..19 goes +0.88 down to -0.88 in Z
+                ly0 = round(m_to_px(0.88 - (i + 1) * step_m))
+                ly1 = round(m_to_px(0.88 - i * step_m))
+                draw.rectangle((round(outer_min), ly0, round(inner_min), ly1), outline=(68, 82, 70), width=1)
+                if left_colors[i]:
+                    draw.rectangle((round(inner_min) - band, ly0 + 1, round(inner_min) - 1, ly1 - 1), fill=left_colors[i])
+                # Top: pos 21..29 goes -0.88 up to +0.88 in X
+                tx0 = round(m_to_px(-0.88 + i * step_m))
+                tx1 = round(m_to_px(-0.88 + (i + 1) * step_m))
+                draw.rectangle((tx0, round(outer_min), tx1, round(inner_min)), outline=(68, 82, 70), width=1)
+                if top_colors[i]:
+                    draw.rectangle((tx0 + 1, round(inner_min) - band, tx1 - 1, round(inner_min) - 1), fill=top_colors[i])
+                # Right: pos 31..39 goes -0.88 up to +0.88 in Z
+                ry0 = round(m_to_px(-0.88 + i * step_m))
+                ry1 = round(m_to_px(-0.88 + (i + 1) * step_m))
+                draw.rectangle((round(inner), ry0, round(outer), ry1), outline=(68, 82, 70), width=1)
+                if right_colors[i]:
+                    draw.rectangle((round(inner) + 1, ry0 + 1, round(inner) + band, ry1 - 1), fill=right_colors[i])
+            # Center banner
+            draw.rounded_rectangle((round(m_to_px(-0.42)), round(m_to_px(-0.18)),
+                                    round(m_to_px(0.42)), round(m_to_px(0.18))),
+                                   radius=8, fill=(192, 46, 44), outline=(248, 240, 214), width=2)
+            draw_glyph(draw, "GC", 128, 128, 2, (250, 244, 224))
+        elif game == "sudoku":
+            # 9x9 grid X in [-0.99..+0.99], Z in [-1.16..+0.82], cell = 0.22m; digit tray at Z=+1.05m
+            gx0, gx1 = round(m_to_px(-0.99)), round(m_to_px(0.99))
+            gz0, gz1 = round(m_to_px(-1.16)), round(m_to_px(0.82))
+            draw.rectangle((gx0 - 3, gz0 - 3, gx1 + 3, gz1 + 3), fill=(249, 246, 236), outline=(38, 54, 44), width=3)
+            for r in range(9):
+                for c in range(9):
+                    if ((r // 3) + (c // 3)) % 2 == 1:
+                        cx0 = round(m_to_px(-0.99 + c * 0.22))
+                        cz0 = round(m_to_px(-1.16 + r * 0.22))
+                        cx1 = round(m_to_px(-0.99 + (c + 1) * 0.22))
+                        cz1 = round(m_to_px(-1.16 + (r + 1) * 0.22))
+                        draw.rectangle((cx0, cz0, cx1, cz1), fill=(238, 234, 218))
+            for i in range(10):
+                px = round(m_to_px(-0.99 + i * 0.22))
+                pz = round(m_to_px(-1.16 + i * 0.22))
+                w = 3 if i % 3 == 0 else 1
+                col_line = (38, 54, 44) if i % 3 == 0 else (142, 152, 138)
+                draw.line((px, gz0, px, gz1), fill=col_line, width=w)
+                draw.line((gx0, pz, gx1, pz), fill=col_line, width=w)
+            # South digit input tray bar centered at Z = +1.05m ([-0.99..+0.99] x [+0.93..+1.17])
+            draw.rounded_rectangle((gx0, round(m_to_px(0.92)), gx1, round(m_to_px(1.18))),
+                                   radius=6, fill=(214, 206, 184), outline=(74, 88, 72), width=2)
+        elif game == "uno":
+            # 3x3 casino felt with inlaid gold ring, exact Draw (-0.32, -0.22) and Discard (+0.32, -0.22) slots
+            draw.ellipse((round(m_to_px(-1.14)), round(m_to_px(-1.14)),
+                          round(m_to_px(1.14)), round(m_to_px(1.14))),
+                         outline=(198, 166, 88), width=3)
+            for sx in (-0.32, 0.32):
+                x0 = round(m_to_px(sx - 0.14))
+                x1 = round(m_to_px(sx + 0.14))
+                z0 = round(m_to_px(-0.22 - 0.19))
+                z1 = round(m_to_px(-0.22 + 0.19))
+                draw.rounded_rectangle((x0, z0, x1, z1), radius=5, fill=(22, 78, 42), outline=(218, 194, 124), width=2)
+            # Player hand arc tray guide along Z = +0.78m
+            draw.rounded_rectangle((round(m_to_px(-1.08)), round(m_to_px(0.58)),
+                                    round(m_to_px(1.08)), round(m_to_px(1.02))),
+                                   radius=10, fill=(22, 80, 44), outline=(72, 138, 86), width=2)
+        elif game == "solitaire":
+            # 7 columns at x = (col - 3) * 0.34m; top row at z = -0.96m (cols 0, 1, and 3..6), tableau z = [-0.44..+1.12m]
+            for col in (0, 1, 3, 4, 5, 6):
+                cx = (col - 3) * 0.34
+                draw.rounded_rectangle((round(m_to_px(cx - 0.13)), round(m_to_px(-0.96 - 0.18)),
+                                        round(m_to_px(cx + 0.13)), round(m_to_px(-0.96 + 0.18))),
+                                       radius=4, fill=(22, 80, 44), outline=(146, 192, 136), width=2)
+            for col in range(7):
+                cx = (col - 3) * 0.34
+                draw.rounded_rectangle((round(m_to_px(cx - 0.13)), round(m_to_px(-0.62)),
+                                        round(m_to_px(cx + 0.13)), round(m_to_px(1.18))),
+                                       radius=4, outline=(58, 124, 72), width=1)
+
         image.save(path)
         return
-    if kind.startswith("chess-"):
-        draw.rectangle((0, 0, 63, 63), fill=base)
-        dark_piece = "black" in kind
-        shade = (28, 25, 26) if dark_piece else (255, 248, 222)
-        highlight = (104, 96, 91) if dark_piece else (210, 189, 143)
-        draw.line((5, 7, 58, 7), fill=highlight, width=3)
-        draw.line((6, 12, 57, 12), fill=shade, width=2)
-        for y in range(17, 61, 8):
-            draw.line((10, y, 53, y), fill=highlight if y % 16 else shade, width=1)
-        if "bishop" in kind:
-            draw.line((30, 15, 38, 7), fill=shade, width=3)
-        elif "king" in kind:
-            draw.rectangle((29, 5, 35, 10), fill=highlight)
-            draw.rectangle((25, 7, 39, 9), fill=highlight)
-        elif "queen" in kind:
-            for x in (12, 23, 32, 41, 52):
-                draw.ellipse((x - 2, 5, x + 2, 9), fill=highlight)
-        elif "rook" in kind:
-            for x in (13, 25, 38, 50):
-                draw.rectangle((x - 2, 3, x + 2, 9), fill=highlight)
-        elif "knight" in kind:
-            draw.ellipse((25, 5, 43, 18), fill=highlight)
-            draw.polygon(((25, 13), (17, 4), (23, 5), (32, 12)), fill=shade)
+
+    # Cards use proportional 90x126 (5:7 = 10:14) drawing resampled into 128x128 square atlas PNG!
+    if kind.startswith("uno-card-") or kind == "uno-draw-pile":
+        cw, ch = 90, 126
+        canvas = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
+        cdraw = ImageDraw.Draw(canvas)
+        cdraw.rounded_rectangle((2, 2, cw - 3, ch - 3), radius=12, fill=(18, 18, 20))
+        cdraw.rounded_rectangle((6, 6, cw - 7, ch - 7), radius=10, fill=(250, 246, 234))
+        colors = ((214, 44, 48), (236, 188, 34), (46, 156, 74), (46, 106, 208))
+        if kind == "uno-draw-pile":
+            cdraw.rounded_rectangle((11, 11, cw - 12, ch - 12), radius=8, fill=(28, 28, 32))
+            cdraw.ellipse((16, 28, cw - 17, ch - 29), fill=(214, 44, 48), outline=(250, 246, 234), width=3)
+            draw_glyph(cdraw, "UNO", cw / 2, ch / 2, 4, (252, 224, 68), shadow=(20, 20, 24))
         else:
-            draw.ellipse((25, 5, 39, 19), fill=highlight)
-        image.save(path)
+            card = int(kind.rsplit("-", 1)[1])
+            if card < 52:
+                card_color = colors[card // 13]
+                rank = card % 13
+                symbol = str(rank) if rank < 10 else ("S" if rank == 10 else "R" if rank == 11 else "+2")
+                cdraw.rounded_rectangle((11, 11, cw - 12, ch - 12), radius=8, fill=card_color)
+                cdraw.ellipse((17, 30, cw - 18, ch - 31), fill=(250, 246, 234))
+                cdraw.ellipse((22, 36, cw - 23, ch - 37), fill=card_color)
+                draw_glyph(cdraw, symbol, cw / 2, ch / 2, 4 if len(symbol) == 1 else 3,
+                           (252, 250, 242), shadow=(24, 24, 28))
+                draw_glyph(cdraw, symbol, 21, 22, 2, (252, 250, 242), shadow=(24, 24, 28))
+                draw_glyph(cdraw, symbol, cw - 21, ch - 22, 2, (252, 250, 242), shadow=(24, 24, 28))
+            else:
+                rank = card - 52
+                symbol = "W" if rank == 0 else "+4"
+                cdraw.rounded_rectangle((11, 11, cw - 12, ch - 12), radius=8, fill=(30, 30, 36))
+                for idx, col_rgb in enumerate(colors):
+                    cdraw.pieslice((18, 30, cw - 19, ch - 31), start=idx * 90, end=(idx + 1) * 90, fill=col_rgb)
+                cdraw.ellipse((18, 30, cw - 19, ch - 31), outline=(250, 246, 234), width=3)
+                draw_glyph(cdraw, symbol, cw / 2, ch / 2, 4 if len(symbol) == 1 else 3,
+                           (255, 252, 240), shadow=(18, 18, 22))
+                draw_glyph(cdraw, symbol, 22, 22, 2, (255, 252, 240))
+        canvas.resize((128, 128), Image.Resampling.NEAREST).save(path)
         return
-    if kind in ("chess-move-marker", "chess-selected-marker"):
-        image = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
-        draw = ImageDraw.Draw(image)
-        if kind == "chess-move-marker":
-            draw.ellipse((6, 6, 58, 58), fill=(76, 220, 104, 220), outline=(236, 255, 235, 245), width=4)
-            draw.ellipse((20, 20, 44, 44), fill=(35, 154, 69, 220))
+
+    if kind.startswith("solitaire-card-") or kind == "solitaire-deck" or kind == "solitaire-slot":
+        cw, ch = 90, 126
+        canvas = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
+        cdraw = ImageDraw.Draw(canvas)
+        if kind == "solitaire-slot":
+            cdraw.rounded_rectangle((4, 4, cw - 5, ch - 5), radius=10, fill=(24, 82, 46, 180),
+                                    outline=(168, 214, 158, 235), width=4)
+            cdraw.ellipse((26, 44, cw - 27, ch - 45), outline=(168, 214, 158, 210), width=3)
+        elif kind == "solitaire-deck":
+            cdraw.rounded_rectangle((2, 2, cw - 3, ch - 3), radius=10, fill=(22, 24, 30))
+            cdraw.rounded_rectangle((6, 6, cw - 7, ch - 7), radius=8, fill=(248, 244, 232))
+            cdraw.rounded_rectangle((11, 11, cw - 12, ch - 12), radius=6, fill=(36, 78, 148),
+                                    outline=(212, 178, 96), width=3)
+            for step in range(18, cw - 18, 10):
+                cdraw.line((step, 16, step, ch - 17), fill=(52, 98, 172), width=2)
+            for step in range(20, ch - 20, 10):
+                cdraw.line((16, step, cw - 17, step), fill=(52, 98, 172), width=2)
+            cdraw.ellipse((26, 44, cw - 27, ch - 45), fill=(248, 244, 232), outline=(212, 178, 96), width=2)
+            draw_glyph(cdraw, "GC", cw / 2, ch / 2, 2, (36, 78, 148))
         else:
-            draw.ellipse((4, 4, 60, 60), fill=(251, 194, 42, 245), outline=(255, 248, 194, 255), width=4)
-            draw.ellipse((13, 13, 51, 51), fill=(0, 0, 0, 0), outline=(135, 88, 13, 235), width=4)
-        image.save(path)
-        return
-    if kind.startswith("chair-"):
-        # Upholstery color per game, with deep walnut edging.
-        draw.rectangle((4, 5, 59, 59), fill=(62, 39, 28))
-        draw.rectangle((9, 9, 54, 48), fill=base)
-        draw.rectangle((11, 11, 52, 15), fill=accent)
-        draw.rectangle((11, 20, 52, 43), fill=base)
-        draw.rectangle((8, 49, 15, 62), fill=(75, 47, 31))
-        draw.rectangle((48, 49, 55, 62), fill=(75, 47, 31))
-        image.save(path)
-        return
-    if kind.startswith("uno-card-"):
-        card = int(kind.rsplit("-", 1)[1])
-        colors = ((210, 45, 50), (234, 189, 35), (52, 151, 75), (52, 103, 200))
-        if card < 52:
-            card_color = colors[card // 13]
+            card = int(kind.rsplit("-", 1)[1])
+            suit = card // 13
             rank = card % 13
-            symbol = str(rank) if rank < 10 else ("S" if rank == 10 else "R" if rank == 11 else "+2")
-        else:
-            card_color = (35, 33, 34)
-            rank = card - 52
-            symbol = "W" if rank == 0 else "+4"
-        draw.rounded_rectangle((7, 3, 57, 61), radius=8, fill=(15, 14, 15))
-        draw.rounded_rectangle((9, 5, 55, 59), radius=7, fill=(246, 239, 215))
-        if card < 52:
-            draw.rounded_rectangle((12, 8, 52, 56), radius=7, fill=card_color)
-            draw.ellipse((14, 14, 50, 50), fill=(248, 241, 217), outline=(255, 255, 240), width=1)
-            draw.ellipse((17, 17, 47, 47), fill=card_color)
-        else:
-            for i, color in enumerate(colors):
-                draw.pieslice((12, 8, 52, 52), start=i * 90, end=(i + 1) * 90 - 8, fill=color)
-        # Large white center pip/rank. The corner labels keep the tile readable from above.
-        draw.text((28, 25), symbol, anchor="mm", fill=(255, 255, 242), stroke_width=1, stroke_fill=(26, 24, 24))
-        draw.text((16, 9), symbol[:2], anchor="mm", fill=(255, 255, 245), stroke_width=1, stroke_fill=(25, 25, 25))
+            rank_text = ("A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K")[rank]
+            ink = (198, 36, 46) if suit < 2 else (26, 30, 36)
+            cdraw.rounded_rectangle((2, 2, cw - 3, ch - 3), radius=10, fill=(26, 26, 30))
+            cdraw.rounded_rectangle((5, 5, cw - 6, ch - 6), radius=8, fill=(252, 250, 240))
+            cdraw.rounded_rectangle((8, 8, cw - 9, ch - 9), radius=6, outline=(224, 218, 202), width=1)
+            draw_glyph(cdraw, rank_text, 19 if len(rank_text) == 1 else 22, 20, 2, ink)
+            draw_suit(cdraw, suit, 19, 38, ink, 14)
+            draw_suit(cdraw, suit, cw // 2, ch // 2 + 4, ink, 28)
+            draw_glyph(cdraw, rank_text, cw - (19 if len(rank_text) == 1 else 22), ch - 20, 2, ink)
+        canvas.resize((128, 128), Image.Resampling.NEAREST).save(path)
+        return
+
+    image = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(image)
+
+    if kind == "chess-move-marker":
+        draw.ellipse((4, 4, 59, 59), fill=(62, 216, 98, 225), outline=(236, 255, 238, 255), width=4)
+        draw.ellipse((18, 18, 45, 45), fill=(32, 152, 66, 235))
         image.save(path)
         return
-    if kind in ("uno-call", "uno-pass"):
-        label = "UNO" if kind == "uno-call" else "OK"
-        draw.rounded_rectangle((4, 8, 60, 56), radius=12, fill=(25, 23, 23))
-        draw.ellipse((9, 13, 55, 51), fill=(205, 39, 43))
-        draw.text((32, 32), label, anchor="mm", fill=(255, 240, 219), stroke_width=1, stroke_fill=(30, 25, 23))
+
+    if kind == "chess-selected-marker":
+        draw.rounded_rectangle((2, 2, 61, 61), radius=10, fill=(252, 198, 44, 90),
+                               outline=(255, 226, 92, 255), width=6)
+        draw.rounded_rectangle((8, 8, 55, 55), radius=7, outline=(168, 108, 14, 240), width=2)
         image.save(path)
         return
-    if kind.startswith("solitaire-card-"):
-        card = int(kind.rsplit("-", 1)[1])
-        suit = card // 13
-        rank = card % 13
-        rank_text = ("A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K")[rank]
-        ink = (189, 31, 44) if suit < 2 else (27, 31, 35)
-        draw.rounded_rectangle((5, 3, 59, 61), radius=5, fill=(22, 20, 20))
-        draw.rounded_rectangle((7, 5, 57, 59), radius=4, fill=(250, 248, 231))
-        draw.text((13, 13), rank_text, anchor="mm", fill=ink)
-        draw_suit(draw, suit, 13, 25, ink, 8)
-        draw_suit(draw, suit, 32, 37, ink, 14)
-        draw.text((51, 51), rank_text, anchor="mm", fill=ink)
-        image.save(path)
-        return
-    if kind.startswith("sudoku-"):
-        digit = int(kind.rsplit("-", 1)[1])
-        glyphs = {
-            1: ("00100", "01100", "00100", "00100", "00100", "00100", "01110"),
-            2: ("01110", "10001", "00001", "00010", "00100", "01000", "11111"),
-            3: ("11110", "00001", "00001", "01110", "00001", "00001", "11110"),
-            4: ("00010", "00110", "01010", "10010", "11111", "00010", "00010"),
-            5: ("11111", "10000", "10000", "11110", "00001", "00001", "11110"),
-            6: ("01110", "10000", "10000", "11110", "10001", "10001", "01110"),
-            7: ("11111", "00001", "00010", "00100", "01000", "01000", "01000"),
-            8: ("01110", "10001", "10001", "01110", "10001", "10001", "01110"),
-            9: ("01110", "10001", "10001", "01111", "00001", "00001", "01110"),
+
+    if kind.startswith("uno-wild-"):
+        wmap = {
+            "uno-wild-red": (214, 44, 48),
+            "uno-wild-yellow": (236, 188, 34),
+            "uno-wild-green": (46, 156, 74),
+            "uno-wild-blue": (46, 106, 208),
         }
-        image = Image.new("RGBA", (64, 64), (239, 232, 204, 255))
+        col = wmap[kind]
+        draw.ellipse((3, 3, 60, 60), fill=(24, 24, 28, 255), outline=(250, 246, 232, 255), width=3)
+        draw.ellipse((9, 9, 54, 54), fill=col + (255,), outline=(255, 255, 245, 255), width=2)
+        draw_glyph(draw, kind.rsplit("-", 1)[1][0].upper(), 32, 32, 3, (255, 255, 245))
+        image.save(path)
+        return
+
+    if kind in ("uno-call", "uno-pass", "action-buy", "action-skip", "action-end", "action-cancel"):
+        specs = {
+            "uno-call": ((208, 42, 46), "UNO"),
+            "uno-pass": ((48, 148, 76), "PASS"),
+            "action-buy": ((42, 156, 82), "BUY"),
+            "action-skip": ((204, 118, 38), "SKIP"),
+            "action-end": ((54, 112, 196), "END"),
+            "action-cancel": ((186, 52, 52), "BACK"),
+        }
+        fill_rgb, label = specs[kind]
+        draw.rounded_rectangle((2, 6, 61, 57), radius=14, fill=(24, 24, 28, 255),
+                               outline=(246, 236, 206, 255), width=3)
+        draw.rounded_rectangle((7, 11, 56, 52), radius=10, fill=fill_rgb + (255,))
+        draw_glyph(draw, label, 32, 32, 2, (255, 250, 238), shadow=(22, 22, 26))
+        image.save(path)
+        return
+
+    if kind == "dice" or kind.startswith("dice-"):
+        face_val = 5 if kind == "dice" else int(kind.split("-")[1])
+        draw.rounded_rectangle((2, 2, 61, 61), radius=10, fill=(248, 245, 236, 255),
+                               outline=(48, 42, 38, 255), width=3)
+        pip_layouts = {
+            1: ((32, 32),),
+            2: ((18, 18), (46, 46)),
+            3: ((18, 18), (32, 32), (46, 46)),
+            4: ((18, 18), (46, 18), (18, 46), (46, 46)),
+            5: ((18, 18), (46, 18), (32, 32), (18, 46), (46, 46)),
+            6: ((18, 16), (46, 16), (18, 32), (46, 32), (18, 48), (46, 48)),
+        }
+        pip_color = (196, 38, 42, 255) if face_val == 1 else (30, 28, 30, 255)
+        r = 6 if face_val == 1 else 5
+        for px, py in pip_layouts[face_val]:
+            draw.ellipse((px - r, py - r, px + r, py + r), fill=pip_color)
+        image.save(path)
+        return
+
+    if kind.startswith("sudoku-"):
+        is_clue = kind.startswith("sudoku-clue-")
+        digit = int(kind.rsplit("-", 1)[1])
+        bg = (228, 222, 206, 255) if is_clue else (246, 252, 244, 255)
+        border = (52, 60, 68, 255) if is_clue else (46, 142, 82, 255)
+        fg = (28, 34, 42, 255) if is_clue else (24, 112, 62, 255)
+        image = Image.new("RGBA", (64, 64), bg)
         draw = ImageDraw.Draw(image)
-        draw.rectangle((2, 2, 61, 61), outline=(51, 72, 54), width=3)
-        draw.rectangle((5, 5, 58, 58), outline=(157, 132, 82), width=1)
-        for row, bits in enumerate(glyphs[digit]):
-            for column, bit in enumerate(bits):
-                if bit == "1":
-                    x, y = 12 + column * 8, 4 + row * 8
-                    draw.rectangle((x, y, x + 6, y + 6), fill=(39, 53, 47))
+        draw.rounded_rectangle((2, 2, 61, 61), radius=6, fill=bg, outline=border, width=4)
+        draw.rectangle((7, 7, 56, 56), outline=(176, 164, 134, 255) if is_clue else (142, 206, 162, 255), width=1)
+        draw_glyph(draw, str(digit), 32, 32, 5, fg)
         image.save(path)
         return
-    if kind == "uno-draw-pile":
-        draw.rounded_rectangle((5, 4, 59, 60), radius=8, fill=(20, 18, 18))
-        for i, color in enumerate(((213, 49, 49), (235, 193, 36), (52, 151, 75), (52, 103, 200))):
-            draw.pieslice((10 + i, 9 + i, 54 - i, 55 - i), start=i * 90, end=(i + 1) * 90 - 4, fill=color)
-        draw.ellipse((21, 22, 43, 42), fill=(248, 241, 217))
-        draw.text((32, 32), "GC", anchor="mm", fill=(28, 24, 24))
+
+    if kind.startswith("checkers-"):
+        is_red = "red" in kind
+        is_king = kind.endswith("king")
+        main = (196, 44, 46, 255) if is_red else (42, 44, 52, 255)
+        rim = (242, 138, 122, 255) if is_red else (118, 122, 136, 255)
+        image = Image.new("RGBA", (64, 64), main)
+        draw = ImageDraw.Draw(image)
+        draw.ellipse((4, 4, 59, 59), fill=main, outline=rim, width=4)
+        draw.ellipse((12, 12, 51, 51), outline=rim, width=2)
+        if is_king:
+            gold = (248, 206, 68, 255)
+            draw.polygon(((18, 42), (16, 24), (25, 31), (32, 20), (39, 31), (48, 24), (46, 42)), fill=gold)
+            draw.rectangle((18, 42, 46, 46), fill=gold)
         image.save(path)
         return
-    # Smaller piece textures use a clean material with a shaded edge and a centered insignia.
-    draw.rectangle((2, 2, 61, 61), fill=base)
-    draw.rectangle((5, 5, 58, 58), outline=(30, 27, 25), width=3)
-    draw.rectangle((9, 9, 54, 54), outline=accent, width=2)
-    for y in range(12, 54, 8):
-        draw.line((11, y, 52, y), fill=accent, width=1)
+
+    if kind.startswith("chair-"):
+        image = Image.new("RGBA", (64, 64), base + (255,))
+        draw = ImageDraw.Draw(image)
+        draw.rectangle((0, 0, 63, 63), fill=base + (255,), outline=(48, 30, 18, 255), width=4)
+        draw.rectangle((6, 6, 57, 57), outline=accent + (255,), width=3)
+        for gx in (18, 32, 46):
+            for gy in (18, 32, 46):
+                draw.ellipse((gx - 2, gy - 2, gx + 2, gy + 2), fill=accent + (255,))
+        image.save(path)
+        return
+
+    # Rich glossy ceramic/acrylic finish for Ludo, Chinese Checkers, Monopoly tokens/houses, and controls
+    image = Image.new("RGBA", (64, 64), base + (255,))
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((0, 0, 63, 63), fill=base + (255,))
+    draw.rectangle((3, 3, 60, 60), outline=(28, 26, 26, 255), width=3)
+    draw.rectangle((8, 8, 55, 55), outline=accent + (255,), width=2)
+    draw.ellipse((16, 14, 34, 28), fill=accent + (180,))
     image.save(path)
 
 
-def draw_suit(draw, suit: int, center_x: int, center_y: int, color: tuple[int, int, int], size: int) -> None:
-    half = size // 2
-    if suit == 0:  # heart
-        draw.ellipse((center_x - half, center_y - half, center_x, center_y + 1), fill=color)
-        draw.ellipse((center_x, center_y - half, center_x + half, center_y + 1), fill=color)
-        draw.polygon(((center_x - half, center_y - 1), (center_x + half, center_y - 1),
-                      (center_x, center_y + half + 2)), fill=color)
-    elif suit == 1:  # diamond
-        draw.polygon(((center_x, center_y - half - 1), (center_x + half, center_y),
-                      (center_x, center_y + half + 1), (center_x - half, center_y)), fill=color)
-    elif suit == 2:  # club
-        draw.ellipse((center_x - half, center_y - half, center_x, center_y + 1), fill=color)
-        draw.ellipse((center_x, center_y - half, center_x + half, center_y + 1), fill=color)
-        draw.ellipse((center_x - half // 2, center_y - half, center_x + half // 2, center_y), fill=color)
-        draw.polygon(((center_x - 2, center_y), (center_x + 2, center_y),
-                      (center_x + 3, center_y + half + 2), (center_x - 3, center_y + half + 2)), fill=color)
-    else:  # spade
-        draw.ellipse((center_x - half, center_y - half, center_x, center_y + 1), fill=color)
-        draw.ellipse((center_x, center_y - half, center_x + half, center_y + 1), fill=color)
-        draw.polygon(((center_x - half, center_y), (center_x + half, center_y),
-                      (center_x, center_y - half - 3)), fill=color)
-        draw.polygon(((center_x - 2, center_y), (center_x + 2, center_y),
-                      (center_x + 3, center_y + half + 3), (center_x - 3, center_y + half + 3)), fill=color)
-
-
-def cube(x1: int, y1: int, z1: int, x2: int, y2: int, z2: int) -> dict:
-    face = {"texture": "#piece"}
-    faces = {direction: dict(face) for direction in ("north", "south", "east", "west", "up", "down")}
+def box(x1: float, y1: float, z1: float, x2: float, y2: float, z2: float,
+        tex: str = "#piece", full_up_uv: bool = False, side_tex: str | None = None) -> dict:
+    s_tex = side_tex or tex
+    faces = {
+        direction: {"texture": s_tex, "uv": [0, 0, 16, 16]}
+        for direction in ("north", "south", "east", "west", "down")
+    }
+    faces["up"] = {"texture": tex, "uv": [0, 0, 16, 16] if full_up_uv else [x1, z1, x2, z2]}
     return {"from": [x1, y1, z1], "to": [x2, y2, z2], "faces": faces}
 
 
 def geometry(kind: str) -> list[dict]:
     if kind == "table-leg":
-        return [cube(4, 0, 4, 12, 16, 12)]
-    if kind.startswith("uno-card-") or kind.startswith("solitaire-card-") or kind in ("uno-call", "uno-pass"):
-        return [cube(2, 0, 1, 14, 1, 15)]
-    if kind.startswith("table-"):
-        return [cube(0, 0, 0, 16, 8, 16)]
+        return [box(3, 0, 3, 13, 16, 13, full_up_uv=True)]
+    if kind.startswith("table-") and kind not in ("table-wood", "table-leg"):
+        return [box(0, 0, 0, 16, 8, 16, tex="#board", full_up_uv=True, side_tex="#side")]
     if kind.startswith("chair-"):
-        return [cube(2, 8, 2, 14, 11, 14), cube(3, 11, 3, 13, 16, 13),
-                cube(3, 0, 3, 5, 8, 5), cube(11, 0, 3, 13, 8, 5),
-                cube(3, 0, 11, 5, 8, 13), cube(11, 0, 11, 13, 8, 13)]
+        # Upholstered cushion + backrest + 4 carved wood legs (faces -Z when yaw=0 so player sits facing forward)
+        return [
+            box(2, 7.5, 2, 14, 10.5, 14, tex="#piece", full_up_uv=True, side_tex="#wood"),
+            box(2.5, 10.5, 11.5, 13.5, 16, 14, tex="#piece", full_up_uv=True, side_tex="#piece"),
+            box(2.5, 0, 2.5, 4.8, 7.5, 4.8, tex="#wood", full_up_uv=True),
+            box(11.2, 0, 2.5, 13.5, 7.5, 4.8, tex="#wood", full_up_uv=True),
+            box(2.5, 0, 11.2, 4.8, 7.5, 13.5, tex="#wood", full_up_uv=True),
+            box(11.2, 0, 11.2, 13.5, 7.5, 13.5, tex="#wood", full_up_uv=True),
+        ]
+    # Portrait 10x14 (2.5:3.5) cards and matching portrait 10x14 tall decks!
+    if kind.startswith("uno-card-") or kind.startswith("solitaire-card-"):
+        return [box(3, 0, 1, 13, 0.7, 15, full_up_uv=True, side_tex="#edge")]
+    if kind in ("uno-draw-pile", "solitaire-deck"):
+        return [box(3, 0, 1, 13, 3.8, 15, full_up_uv=True, side_tex="#edge")]
+    if kind == "solitaire-slot":
+        return [box(3, 0, 1, 13, 0.35, 15, full_up_uv=True)]
+    if kind in ("uno-call", "uno-pass", "action-buy", "action-skip", "action-end", "action-cancel"):
+        return [box(1.5, 0, 2.5, 14.5, 1.8, 13.5, full_up_uv=True)]
+    if kind.startswith("uno-wild-"):
+        return [box(2, 0, 2, 14, 1.8, 14, full_up_uv=True)]
     if kind == "chess-move-marker":
-        return [cube(2, 0, 2, 14, 1, 14)]
+        return [box(2, 0, 2, 14, 0.7, 14, full_up_uv=True)]
     if kind == "chess-selected-marker":
-        return [cube(1, 0, 1, 15, 1, 3), cube(1, 0, 13, 15, 1, 15),
-                cube(1, 0, 3, 3, 1, 13), cube(13, 0, 3, 15, 1, 13)]
-    if kind.startswith("chess-"):
-        rank = kind.rsplit("-", 1)[1]
-        # Layered silhouettes read as carved tournament pieces from all camera angles.
-        elements = [cube(2, 0, 2, 14, 2, 14), cube(3, 2, 3, 13, 4, 13),
-                    cube(5, 4, 5, 11, 7, 11), cube(6, 7, 6, 10, 11, 10)]
-        if rank == "pawn":
-            return elements + [cube(5, 10, 5, 11, 12, 11), cube(4, 12, 4, 12, 15, 12),
-                               cube(5, 15, 5, 11, 16, 11)]
-        if rank == "knight":
-            return elements + [cube(4, 10, 5, 12, 13, 11), cube(6, 12, 5, 12, 16, 10),
-                               cube(5, 13, 4, 7, 15, 7), cube(9, 15, 5, 11, 16, 8),
-                               cube(3, 8, 7, 6, 10, 9)]
-        if rank == "bishop":
-            return elements + [cube(4, 11, 4, 12, 13, 12), cube(5, 13, 5, 11, 15, 11),
-                               cube(6, 15, 6, 10, 16, 10)]
-        if rank == "rook":
-            return elements + [cube(4, 11, 4, 12, 15, 12), cube(3, 14, 3, 6, 16, 13),
-                               cube(10, 14, 3, 13, 16, 13), cube(6, 14, 6, 10, 16, 10)]
-        if rank == "queen":
-            return elements + [cube(4, 11, 4, 12, 14, 12), cube(4, 14, 4, 12, 15, 12),
-                               cube(2, 15, 2, 5, 16, 5), cube(6, 15, 2, 9, 16, 5),
-                               cube(11, 15, 2, 14, 16, 5), cube(2, 15, 11, 5, 16, 14),
-                               cube(6, 15, 11, 9, 16, 14), cube(11, 15, 11, 14, 16, 14)]
-        # Crowned king with a clear cross finial.
-        return elements + [cube(4, 11, 4, 12, 14, 12), cube(6, 14, 6, 10, 16, 10),
-                           cube(7, 15, 7, 9, 16, 15), cube(4, 15, 7, 12, 16, 9)]
+        return [box(0.5, 0, 0.5, 15.5, 0.8, 15.5, full_up_uv=True)]
     if kind.startswith("checkers-"):
-        return [cube(1, 0, 1, 15, 3, 15), cube(2, 3, 2, 14, 5, 14)] + ([cube(3, 5, 3, 13, 7, 13)] if kind.endswith("king") else [])
-    if kind.startswith("ludo-") or kind.startswith("chinese-"):
-        return [cube(4, 0, 4, 12, 3, 12), cube(5, 3, 5, 11, 10, 11), cube(6, 10, 6, 10, 16, 10)]
-    if kind.startswith("monopoly-house"):
-        return [cube(2, 0, 3, 14, 9, 13), cube(1, 9, 2, 8, 15, 14), cube(8, 9, 2, 15, 15, 14)]
-    if kind.startswith("monopoly-hotel"):
-        return [cube(1, 0, 2, 15, 15, 14), cube(3, 15, 1, 13, 16, 15)]
-    if kind.startswith("monopoly"):
-        return [cube(3, 0, 3, 13, 3, 13), cube(5, 3, 5, 11, 11, 11), cube(7, 11, 7, 9, 16, 9)]
-    if kind.startswith("uno-") or kind.startswith("solitaire-"):
-        return [cube(1, 0, 2, 15, 2, 14), cube(2, 2, 3, 14, 3, 13)]
+        if kind.endswith("king"):
+            return [
+                box(1.5, 0, 1.5, 14.5, 3.2, 14.5, full_up_uv=True),
+                box(2.0, 3.2, 2.0, 14.0, 6.2, 14.0, full_up_uv=True),
+            ]
+        return [box(1.5, 0, 1.5, 14.5, 3.4, 14.5, full_up_uv=True)]
+    if kind.startswith("ludo-"):
+        return [
+            box(3.5, 0, 3.5, 12.5, 2.5, 12.5, full_up_uv=True),
+            box(5.0, 2.5, 5.0, 11.0, 10.0, 11.0, full_up_uv=True),
+            box(5.5, 10.0, 5.5, 10.5, 14.5, 10.5, full_up_uv=True),
+        ]
+    if kind.startswith("chinese-"):
+        return [
+            box(4.0, 0, 4.0, 12.0, 2.5, 12.0, full_up_uv=True),
+            box(4.5, 2.5, 4.5, 11.5, 9.5, 11.5, full_up_uv=True),
+            box(5.5, 9.5, 5.5, 10.5, 13.5, 10.5, full_up_uv=True),
+        ]
+    if kind == "monopoly-house":
+        return [
+            box(2, 0, 3, 14, 8, 13, full_up_uv=True),
+            box(1, 8, 2, 15, 12, 14, full_up_uv=True),
+            box(3.5, 12, 2.5, 12.5, 15, 13.5, full_up_uv=True),
+        ]
+    if kind == "monopoly-hotel":
+        return [box(1.5, 0, 2, 14.5, 14, 14, full_up_uv=True), box(3, 14, 1.5, 13, 16, 14.5, full_up_uv=True)]
+    if kind.startswith("monopoly-token-"):
+        return [
+            box(3.5, 0, 3.5, 12.5, 2.5, 12.5, full_up_uv=True),
+            box(5.0, 2.5, 5.0, 11.0, 9.5, 11.0, full_up_uv=True),
+            box(6.0, 9.5, 6.0, 10.0, 13.5, 10.0, full_up_uv=True),
+        ]
     if kind.startswith("sudoku-"):
-        return [cube(1, 0, 1, 15, 3, 15), cube(2, 3, 2, 14, 4, 14)]
-    if kind == "dice":
-        return [cube(2, 1, 2, 14, 13, 14)]
-    return [cube(2, 0, 2, 14, 4, 14), cube(4, 4, 4, 12, 12, 12)]
+        return [box(1, 0, 1, 15, 2.4, 15, full_up_uv=True)]
+    if kind == "dice" or kind.startswith("dice-"):
+        return [box(1, 0, 1, 15, 14, 15, full_up_uv=True)]
+    return [box(2, 0, 2, 14, 4, 14, full_up_uv=True), box(4, 4, 4, 12, 12, 12, full_up_uv=True)]
 
 
 def palette(index: int) -> tuple[tuple[int, int, int], tuple[int, int, int]]:
@@ -321,11 +757,33 @@ def palette(index: int) -> tuple[tuple[int, int, int], tuple[int, int, int]]:
         ((188, 52, 53), (249, 176, 138)), ((45, 48, 57), (145, 145, 157)),
         ((205, 42, 51), (255, 166, 80)), ((247, 202, 57), (255, 247, 154)),
         ((56, 111, 196), (147, 208, 247)), ((54, 151, 88), (171, 226, 127)),
-        ((38, 157, 177), (163, 233, 217)), ((163, 74, 179), (234, 174, 226)),
-        ((249, 249, 237), (221, 60, 56)), ((62, 123, 80), (143, 203, 123)),
+        ((234, 132, 46), (255, 214, 148)), ((163, 74, 179), (234, 174, 226)),
+        ((244, 244, 236), (221, 60, 56)), ((62, 123, 80), (143, 203, 123)),
     ]
+    if 201 <= index <= 204:
+        return colors[2] if index in (201, 202) else colors[3]
+    if 301 <= index <= 304:
+        return colors[(4, 5, 6, 7)[index - 301]]
+    if 401 <= index <= 406:
+        return colors[(4, 5, 6, 7, 9, 8)[index - 401]]
+    if index == 501:
+        return ((48, 158, 76), (168, 236, 178))
+    if index == 505:
+        return ((204, 44, 48), (252, 178, 168))
     if 506 <= index <= 511:
         return colors[(4, 5, 6, 7, 9, 10)[index - 506]]
+    if 920 <= index <= 927:
+        chair_palettes = [
+            ((64, 116, 78), (218, 196, 136)),   # chess
+            ((196, 56, 54), (246, 212, 112)),   # ludo
+            ((48, 78, 122), (224, 188, 102)),   # chinese-checkers
+            ((138, 52, 44), (224, 192, 138)),   # checkers
+            ((46, 128, 76), (236, 214, 136)),   # monopoly
+            ((188, 44, 48), (248, 208, 64)),    # uno
+            ((42, 118, 68), (206, 228, 176)),   # solitaire
+            ((74, 96, 82), (232, 218, 176)),    # sudoku
+        ]
+        return chair_palettes[index - 920]
     return colors[index % len(colors)]
 
 
@@ -335,8 +793,6 @@ def models() -> dict[int, str]:
     for index, piece in enumerate(pieces):
         result[100 + index] = f"chess-white-{piece}"
         result[106 + index] = f"chess-black-{piece}"
-    result[902] = "chess-move-marker"
-    result[903] = "chess-selected-marker"
     for value, name in enumerate(("red-man", "red-king", "black-man", "black-king"), 201):
         result[value] = f"checkers-{name}"
     for value, color in enumerate(("red", "yellow", "blue", "green"), 301):
@@ -352,38 +808,77 @@ def models() -> dict[int, str]:
         result[value] = f"uno-card-{value - 602}"
     result[658] = "uno-call"
     result[659] = "uno-pass"
+    result[660] = "table-wood"
+    result[661] = "uno-wild-red"
+    result[662] = "uno-wild-yellow"
+    result[663] = "uno-wild-green"
+    result[664] = "uno-wild-blue"
+    result[665] = "table-leg"
+    result[666] = "card-edge"
+    result[700] = "solitaire-slot"
     result[701] = "solitaire-deck"
     for value in range(702, 754):
         result[value] = f"solitaire-card-{value - 702}"
     for value in range(801, 810):
         result[value] = f"sudoku-{value - 800}"
+    for value in range(811, 820):
+        result[value] = f"sudoku-clue-{value - 810}"
     result[900] = "gamecraft-control"
     result[901] = "dice"
+    result[902] = "chess-move-marker"
+    result[903] = "chess-selected-marker"
+    result[904] = "action-buy"
+    result[905] = "action-skip"
+    result[906] = "action-end"
+    result[907] = "action-cancel"
     for value, game in enumerate(("chess", "ludo", "chinese-checkers", "checkers", "monopoly", "uno", "solitaire", "sudoku"), 910):
         result[value] = f"table-{game}"
         result[920 + value - 910] = f"chair-{game}"
-    result[660] = "table-wood"
+    for face in range(1, 7):
+        result[930 + face] = f"dice-{face}"
     return result
 
 
 def game_model_ids() -> dict[str, list[int]]:
+    dice_ids = [901, *range(931, 937)]
     games = {
-        "chess": list(range(100, 112)) + [902, 903],
-        "checkers": list(range(201, 205)),
-        "ludo": list(range(301, 305)) + [901],
-        "chinese-checkers": list(range(401, 407)),
-        "monopoly": [501, 505, *range(506, 512), 901],
-        "uno": [601, *range(602, 656), 658, 659],
-        "solitaire": [701, *range(702, 754)],
-        "sudoku": list(range(801, 810)),
+        "chess": [*range(100, 112), 902, 903, 907],
+        "checkers": [*range(201, 205), 902, 903],
+        "ludo": [*range(301, 305), *dice_ids, 902, 903],
+        "chinese-checkers": [*range(401, 407), 902, 903, 907],
+        "monopoly": [501, 505, *range(506, 512), *dice_ids, 902, 904, 905, 906],
+        "uno": [601, *range(602, 656), 658, 659, *range(661, 665), 903],
+        "solitaire": [700, 701, *range(702, 754), 902, 903, 907],
+        "sudoku": [*range(801, 810), *range(811, 820), 902, 903, 907],
     }
-    game_index = {name: index for index, name in enumerate(games)}
     ids = models()
-    for name, index in game_index.items():
-        games[name].extend((900, 910 + index, 920 + index))
+    for name in games:
+        games[name].extend([900, 660, 665, 666])
         games[name].extend(model_id for model_id, asset in ids.items()
                            if asset == f"table-{name}" or asset == f"chair-{name}")
     return games
+
+
+def display_settings(name: str) -> dict:
+    gui_scale = [0.62, 0.62, 0.62]
+    gui_rot = [30, 225, 0]
+    gui_trans = [0, 0, 0]
+    if name.startswith("chess-") and name not in ("chess-move-marker", "chess-selected-marker"):
+        gui_scale = [0.42, 0.42, 0.42]
+        gui_trans = [0, -2.5, 0]
+    elif name.startswith("uno-card-") or name.startswith("solitaire-card-"):
+        gui_rot = [90, 0, 0]
+        gui_scale = [0.95, 0.95, 0.95]
+    elif name.startswith("table-") and name not in ("table-wood", "table-leg"):
+        gui_scale = [0.58, 0.58, 0.58]
+        gui_trans = [0, 1.5, 0]
+    return {
+        "gui": {"rotation": gui_rot, "translation": gui_trans, "scale": gui_scale},
+        "ground": {"rotation": [0, 0, 0], "translation": [0, 2, 0], "scale": [0.5, 0.5, 0.5]},
+        "fixed": {"rotation": [0, 0, 0], "translation": [0, 0, 0], "scale": [1, 1, 1]},
+        "thirdperson_righthand": {"rotation": [75, 45, 0], "translation": [0, 2.5, 0], "scale": [0.45, 0.45, 0.45]},
+        "firstperson_righthand": {"rotation": [0, 45, 0], "translation": [0, 0, 0], "scale": [0.4, 0.4, 0.4]},
+    }
 
 
 def item_model(name: str) -> dict:
@@ -394,57 +889,58 @@ def item_model(name: str) -> dict:
             key: value if ":" in value else f"minecraft:{value}"
             for key, value in model["textures"].items()
         }
-        model["display"] = {
-            "ground": {"rotation": [0, 0, 0], "translation": [0, 2, 0], "scale": [0.5, 0.5, 0.5]},
-            "fixed": {"rotation": [0, 0, 0], "translation": [0, 0, 0], "scale": [1, 1, 1]},
-            "thirdperson_righthand": {"rotation": [75, 45, 0], "translation": [0, 2.5, 0], "scale": [0.45, 0.45, 0.45]},
-            "firstperson_righthand": {"rotation": [0, 45, 0], "translation": [0, 0, 0], "scale": [0.4, 0.4, 0.4]},
-        }
+        model["display"] = display_settings(name)
         return model
 
     textures = {"particle": f"gamecraft:item/{name}", "piece": f"gamecraft:item/{name}"}
-    elements = geometry(name)
-    if name.startswith("table-") and name != "table-wood":
+    if name.startswith("table-") and name not in ("table-wood", "table-leg"):
         textures.update({"board": f"gamecraft:item/{name}", "side": "gamecraft:item/table-wood"})
-        for face in ("north", "south", "east", "west", "down"):
-            elements[0]["faces"][face]["texture"] = "#side"
-        elements[0]["faces"]["up"]["texture"] = "#board"
+    elif name.startswith("chair-"):
+        textures.update({"wood": "gamecraft:item/table-wood"})
+    elif name.startswith("uno-card-") or name.startswith("solitaire-card-") or name in ("uno-draw-pile", "solitaire-deck"):
+        textures.update({"edge": "gamecraft:item/card-edge"})
+    elements = geometry(name)
     return {
         "textures": textures,
         "elements": elements,
-        "display": {
-            "ground": {"rotation": [0, 0, 0], "translation": [0, 2, 0], "scale": [0.5, 0.5, 0.5]},
-            "fixed": {"rotation": [0, 0, 0], "translation": [0, 0, 0], "scale": [1, 1, 1]},
-            "thirdperson_righthand": {"rotation": [75, 45, 0], "translation": [0, 2.5, 0], "scale": [0.45, 0.45, 0.45]},
-            "firstperson_righthand": {"rotation": [0, 45, 0], "translation": [0, 0, 0], "scale": [0.4, 0.4, 0.4]},
-        },
+        "display": display_settings(name),
     }
 
 
-def write_pack(folder: Path, modern: bool) -> None:
+def write_item_definition(folder: Path, name: str) -> None:
+    item_path = folder / f"assets/gamecraft/items/{name}.json"
+    item_path.parent.mkdir(parents=True, exist_ok=True)
+    item_path.write_text(json.dumps({
+        "model": {
+            "type": "minecraft:model",
+            "model": f"gamecraft:item/{name}",
+        }
+    }, separators=(",", ":")) + "\n")
+
+
+def write_modern_pack(folder: Path) -> None:
     if folder.exists():
         shutil.rmtree(folder)
     (folder / "assets/gamecraft/lang").mkdir(parents=True, exist_ok=True)
-    (folder / "assets/gamecraft/lang/en_us.json").write_text(json.dumps({"item.gamecraft.piece": "GameCraft piece"}, indent=2) + "\n")
+    (folder / "assets/gamecraft/lang/en_us.json").write_text(
+        json.dumps({"item.gamecraft.piece": "GameCraft piece"}, indent=2) + "\n"
+    )
     pack = {
-        "pack_format": 46 if modern else 15,
-        "supported_formats": {"min_inclusive": 46 if modern else 15, "max_inclusive": 57},
-        "description": "GameCraft 3D boards and tabletop pieces",
+        "pack_format": 75,
+        "supported_formats": {"min_inclusive": 46, "max_inclusive": 99},
+        "min_format": [46, 0],
+        "max_format": [99, 0],
+        "description": "GameCraft 3D boards and tabletop pieces (Java 1.21.11–26.3)",
     }
-    if modern:
-        # 1.21.9+ requires version pairs; 1.21.4–1.21.11 still use the old range field.
-        pack["min_format"] = [46, 0]
-        pack["max_format"] = [97, 1]
-    else:
-        pack["min_format"] = 15
-        pack["max_format"] = 57
     (folder / "pack.mcmeta").write_text(json.dumps({"pack": pack}, indent=2) + "\n")
+
     ids = models()
     entries = []
     for model_id, name in sorted(ids.items()):
         model_path = folder / f"assets/gamecraft/models/item/{name}.json"
         model_path.parent.mkdir(parents=True, exist_ok=True)
         model_path.write_text(json.dumps(item_model(name), separators=(",", ":")) + "\n")
+        write_item_definition(folder, name)
         base, accent = palette(model_id)
         if not name.startswith("chess-") or name in ("chess-move-marker", "chess-selected-marker"):
             png(folder / f"assets/gamecraft/textures/item/{name}.png", base, accent, model_id, name)
@@ -455,131 +951,192 @@ def write_pack(folder: Path, modern: bool) -> None:
         notice_destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(THIRD_PARTY_NOTICE, notice_destination)
 
-    # The client renderer also uses these shared block models, which do not need item CMD ids.
-    for name in ("table-leg", "table-wood"):
-        model_path = folder / f"assets/gamecraft/models/item/{name}.json"
-        model_path.parent.mkdir(parents=True, exist_ok=True)
-        model_path.write_text(json.dumps(item_model(name), separators=(",", ":")) + "\n")
-        base, accent = (86, 48, 28), (137, 82, 42)
-        png(folder / f"assets/gamecraft/textures/item/{name}.png", base, accent, 660, name)
-
-    if modern:
-        item_definition = {
-            "model": {
-                "type": "minecraft:range_dispatch",
-                "property": "minecraft:custom_model_data",
-                "index": 0,
-                "entries": [
-                    {"threshold": model_id, "model": {"type": "minecraft:model", "model": f"gamecraft:item/{name}"}}
-                    for model_id, name in entries
-                ],
-                "fallback": {"type": "minecraft:model", "model": "minecraft:item/paper"},
-            }
+    item_definition = {
+        "model": {
+            "type": "minecraft:range_dispatch",
+            "property": "minecraft:custom_model_data",
+            "index": 0,
+            "entries": [
+                {"threshold": model_id, "model": {"type": "minecraft:model", "model": f"gamecraft:item/{name}"}}
+                for model_id, name in entries
+            ],
+            "fallback": {"type": "minecraft:model", "model": "minecraft:item/paper"},
         }
-        target = folder / "assets/minecraft/items/paper.json"
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(json.dumps(item_definition, indent=2) + "\n")
-    else:
-        overrides = [
-            {"predicate": {"custom_model_data": model_id}, "model": f"gamecraft:item/{name}"}
-            for model_id, name in entries
-        ]
-        target = folder / "assets/minecraft/models/item/paper.json"
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(json.dumps({
-            "parent": "minecraft:item/generated",
-            "textures": {"layer0": "minecraft:item/paper"},
-            "overrides": overrides,
-        }, indent=2) + "\n")
+    }
+    target = folder / "assets/minecraft/items/paper.json"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(item_definition, indent=2) + "\n")
 
-    write_game_packs(folder, modern, ids)
+    # Generate BetterChat-compatible country flag font (249 flags + Earth) and Rhea 2D board sprite fonts
+    import generate_2d_and_flags
+    generate_2d_and_flags.generate_all(folder)
+
+    sync_client_mods(folder)
+    write_bedrock_pack(ROOT / "bedrock-compiled", folder, ids)
+    write_geyser_mappings_json(ROOT / "geyser-mappings/gamecraft-mappings.json", ids)
 
 
-def write_universal_pack() -> None:
-    """Combines legacy overrides and modern item definitions for automatic server delivery."""
-    legacy = ROOT / "java-legacy"
-    modern = ROOT / "java-modern"
-    destination = ROOT / "java-universal"
-    if destination.exists():
-        shutil.rmtree(destination)
-    shutil.copytree(legacy, destination)
-    for source in modern.rglob("*"):
-        if source.is_dir() or source.name == "pack.mcmeta":
+def sync_client_mods(source: Path) -> None:
+    repo_root = ROOT.parents[3]
+    for target in CLIENT_MOD_TARGETS:
+        client_assets = repo_root / "client-mods" / target / "src/main/resources/assets/gamecraft"
+        if not client_assets.parent.parent.exists():
             continue
-        target = destination / source.relative_to(modern)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source, target)
-    (destination / "pack.mcmeta").write_text(json.dumps({"pack": {
-        "pack_format": 15,
-        "supported_formats": {"min_inclusive": 15, "max_inclusive": 57},
-        "min_format": [15, 0],
-        "max_format": [97, 1],
-        "description": "GameCraft 3D boards and tabletop pieces (Java 1.20–26.3)",
-    }}, indent=2) + "\n")
-
-    # Keep the Fabric client renderer self-contained; players do not need a second pack download.
-    client_assets = ROOT.parents[3] / "client-mods/fabric-1.21.1/src/main/resources/assets/gamecraft"
-    if client_assets.exists():
-        shutil.rmtree(client_assets)
-    shutil.copytree(destination / "assets/gamecraft", client_assets)
+        if client_assets.exists():
+            shutil.rmtree(client_assets)
+        shutil.copytree(source / "assets/gamecraft", client_assets)
+    for target in NEOFORGE_MOD_TARGETS:
+        neo_assets = repo_root / "neoforge-mods" / target / "src/main/resources/assets/gamecraft"
+        if not neo_assets.parent.parent.exists():
+            continue
+        if neo_assets.exists():
+            shutil.rmtree(neo_assets)
+        shutil.copytree(source / "assets/gamecraft", neo_assets)
 
 
-def write_game_packs(source: Path, modern: bool, ids: dict[int, str]) -> None:
-    variant = "modern" if modern else "legacy"
-    all_ids = game_model_ids()
-    for game, selected_ids in all_ids.items():
-        destination = ROOT / "game-specific" / variant / game
-        if destination.exists():
-            shutil.rmtree(destination)
-        (destination / "assets/gamecraft/lang").mkdir(parents=True, exist_ok=True)
-        (destination / "assets/minecraft").mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source / "pack.mcmeta", destination / "pack.mcmeta")
-        shutil.copy2(source / "assets/gamecraft/lang/en_us.json",
-                     destination / "assets/gamecraft/lang/en_us.json")
-        entries = []
-        for model_id in sorted(set(selected_ids)):
-            name = ids[model_id]
-            for category in ("models/item", "textures/item"):
-                extension = "json" if category.startswith("models") else "png"
-                rel = Path(f"assets/gamecraft/{category}/{name}.{extension}")
-                if (source / rel).is_file():
-                    (destination / rel).parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(source / rel, destination / rel)
-            entries.append((model_id, name))
-        if THIRD_PARTY_NOTICE.exists() and game == "chess":
-            notice_destination = destination / "LICENSES/WannaPlayChess-MIT.txt"
-            notice_destination.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(THIRD_PARTY_NOTICE, notice_destination)
-        if modern:
-            paper_definition = {
-                "model": {
-                    "type": "minecraft:range_dispatch",
-                    "property": "minecraft:custom_model_data",
-                    "index": 0,
-                    "entries": [
-                        {"threshold": model_id, "model": {"type": "minecraft:model", "model": f"gamecraft:item/{name}"}}
-                        for model_id, name in entries
-                    ],
-                    "fallback": {"type": "minecraft:model", "model": "minecraft:item/paper"},
-                }
+def draw_chess_icon(path: Path, name: str) -> None:
+    """Use crisp Chess-Vs-Gemini Staunton sprites for Bedrock/Geyser items and Cumulus Forms (with PIL fallback)."""
+    from PIL import Image, ImageDraw
+
+    ref_png = ROOT.parent / "reference-assets/chess-2d" / f"{name}.png"
+    if ref_png.is_file():
+        Image.open(ref_png).convert("RGBA").resize((64, 64), Image.Resampling.LANCZOS).save(path)
+        return
+
+    is_white = "white" in name
+    fill = (244, 238, 220, 255) if is_white else (46, 48, 56, 255)
+    outline = (58, 48, 38, 255) if is_white else (188, 192, 206, 255)
+    accent = (206, 178, 118, 255) if is_white else (112, 118, 134, 255)
+    img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    # Pedestal base
+    d.rounded_rectangle((12, 50, 52, 58), radius=3, fill=fill, outline=outline, width=2)
+    d.rectangle((16, 45, 48, 50), fill=accent, outline=outline, width=2)
+    if name.endswith("pawn"):
+        d.polygon(((22, 45), (42, 45), (37, 26), (27, 26)), fill=fill, outline=outline)
+        d.ellipse((22, 12, 42, 30), fill=fill, outline=outline, width=2)
+    elif name.endswith("rook"):
+        d.rectangle((20, 20, 44, 45), fill=fill, outline=outline, width=2)
+        for bx in (18, 28, 38):
+            d.rectangle((bx, 11, bx + 8, 21), fill=fill, outline=outline, width=2)
+    elif name.endswith("knight"):
+        d.polygon(((18, 45), (44, 45), (46, 24), (36, 11), (20, 18), (18, 28), (28, 28)),
+                  fill=fill, outline=outline)
+        d.ellipse((27, 17, 31, 21), fill=outline)
+    elif name.endswith("bishop"):
+        d.polygon(((20, 45), (44, 45), (38, 22), (26, 22)), fill=fill, outline=outline)
+        d.ellipse((22, 11, 42, 29), fill=fill, outline=outline, width=2)
+        d.ellipse((29, 6, 35, 12), fill=accent, outline=outline, width=1)
+    elif name.endswith("queen"):
+        d.polygon(((18, 45), (46, 45), (42, 22), (22, 22)), fill=fill, outline=outline)
+        d.polygon(((16, 22), (20, 10), (27, 19), (32, 8), (37, 19), (44, 10), (48, 22)),
+                  fill=accent, outline=outline)
+    else:  # king
+        d.polygon(((19, 45), (45, 45), (40, 20), (24, 20)), fill=fill, outline=outline)
+        d.rectangle((29, 6, 35, 20), fill=accent, outline=outline, width=1)
+        d.rectangle((24, 10, 40, 15), fill=accent, outline=outline, width=1)
+    img.save(path)
+
+
+def human_name(model_name: str) -> str:
+    return " ".join(part.upper() if part == "uno" else part.capitalize() for part in model_name.split("-"))
+
+
+def write_bedrock_pack(bedrock_dir: Path, java_dir: Path, ids: dict[int, str]) -> None:
+    """Compile a complete All-In-One Bedrock/Geyser .mcpack with all 200 item icons and item_texture.json."""
+    from PIL import Image, ImageDraw
+
+    if bedrock_dir.exists():
+        shutil.rmtree(bedrock_dir)
+    items_tex_dir = bedrock_dir / "textures/items"
+    texts_dir = bedrock_dir / "texts"
+    items_tex_dir.mkdir(parents=True, exist_ok=True)
+    texts_dir.mkdir(parents=True, exist_ok=True)
+
+    manifest = {
+        "format_version": 2,
+        "header": {
+            "name": "GameCraft All-In-One (Bedrock/Geyser)",
+            "description": "All 8 GameCraft board & card game textures, custom items, and UI icons for GeyserMC",
+            "uuid": "0fe9e1f9-cb0f-4a78-8e94-5a2450a4c18a",
+            "version": [1, 1, 0],
+            "min_engine_version": [1, 21, 0],
+        },
+        "modules": [
+            {
+                "type": "resources",
+                "uuid": "d7fd0dc8-8d42-49c5-b18a-d9e6c16779c4",
+                "version": [1, 1, 0],
             }
-            target = destination / "assets/minecraft/items/paper.json"
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(json.dumps(paper_definition, indent=2) + "\n")
+        ],
+        "metadata": {
+            "authors": ["TIS199"],
+            "license": "MIT",
+        },
+    }
+    (bedrock_dir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+
+    # Pack icon (128x128)
+    icon = Image.new("RGBA", (128, 128), (34, 74, 52, 255))
+    idraw = ImageDraw.Draw(icon)
+    draw_table_frame(idraw, 128, (36, 92, 58))
+    draw_glyph(idraw, "GC", 64, 64, 6, (250, 218, 92), shadow=(24, 32, 26))
+    icon.save(bedrock_dir / "pack_icon.png")
+
+    texture_data: dict[str, dict] = {}
+    lang_lines = [
+        "pack.name=GameCraft All-In-One (Bedrock/Geyser)",
+        "pack.description=All 8 GameCraft board & card game textures and custom items for GeyserMC",
+    ]
+
+    for _, name in sorted(ids.items()):
+        safe = name.replace("-", "_")
+        tex_key = f"gamecraft_{safe}"
+        src_png = java_dir / f"assets/gamecraft/textures/item/{name}.png"
+        dst_png = items_tex_dir / f"{tex_key}.png"
+        if src_png.is_file():
+            shutil.copy2(src_png, dst_png)
         else:
-            paper_definition = {
-                "parent": "minecraft:item/generated",
-                "textures": {"layer0": "minecraft:item/paper"},
-                "overrides": [
-                    {"predicate": {"custom_model_data": model_id}, "model": f"gamecraft:item/{name}"}
-                    for model_id, name in entries
-                ],
-            }
-            target = destination / "assets/minecraft/models/item/paper.json"
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(json.dumps(paper_definition, indent=2) + "\n")
+            draw_chess_icon(dst_png, name)
+        texture_data[tex_key] = {"textures": f"textures/items/{tex_key}"}
+        lang_lines.append(f"item.gamecraft:{safe}.name={human_name(name)}")
+
+    item_texture = {
+        "resource_pack_name": "gamecraft",
+        "texture_name": "atlas.items",
+        "texture_data": texture_data,
+    }
+    (bedrock_dir / "textures/item_texture.json").write_text(json.dumps(item_texture, indent=2) + "\n")
+    (texts_dir / "en_US.lang").write_text("\n".join(lang_lines) + "\n")
+    (texts_dir / "languages.json").write_text(json.dumps(["en_US"], indent=2) + "\n")
+    if THIRD_PARTY_NOTICE.exists():
+        notice_dst = bedrock_dir / "LICENSES/WannaPlayChess-MIT.txt"
+        notice_dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(THIRD_PARTY_NOTICE, notice_dst)
 
 
-write_pack(ROOT / "java-legacy", modern=False)
-write_pack(ROOT / "java-modern", modern=True)
-write_universal_pack()
+def write_geyser_mappings_json(target: Path, ids: dict[int, str]) -> None:
+    """Write Geyser v2 JSON custom item mappings for standalone custom_mappings/ installations."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    paper_items = []
+    for model_id, name in sorted(ids.items()):
+        safe = name.replace("-", "_")
+        paper_items.append({
+            "name": safe,
+            "custom_model_data": model_id,
+            "model": f"gamecraft:{name}",
+            "display_name": human_name(name),
+            "icon": f"gamecraft_{safe}",
+            "allow_offhand": True,
+        })
+    payload = {
+        "format_version": 2,
+        "items": {
+            "minecraft:paper": paper_items,
+        },
+    }
+    target.write_text(json.dumps(payload, indent=2) + "\n")
+
+
+if __name__ == "__main__":
+    write_modern_pack(ROOT / "java-modern")

@@ -2,11 +2,11 @@ plugins { id 'fabric-loom' version '1.14.10' }
 
 version = "${project.mod_version}+${project.minecraft_version}"
 group = project.maven_group
-base { archivesName = "gamecraft-client-${project.minecraft_version}" }
+base { archivesName = "gamecraft-fabric-${project.minecraft_version}" }
 
 loom {
     splitEnvironmentSourceSets()
-    mods { gamecraft_client { sourceSet sourceSets.main; sourceSet sourceSets.client } }
+    mods { gamecraft { sourceSet sourceSets.main; sourceSet sourceSets.client } }
 }
 
 dependencies {
@@ -14,6 +14,11 @@ dependencies {
     mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
     modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+
+    implementation project(":mod-common")
+    include project(":mod-common")
+    include project(":gamecraft-api")
+    include "org.yaml:snakeyaml:2.3"
 }
 
 processResources {

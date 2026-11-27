@@ -7,13 +7,28 @@ description = "Paper/Folia server-side GameCraft core."
 
 dependencies {
     implementation(project(":gamecraft-api"))
-    compileOnly("io.papermc.paper:paper-api:1.20.1-R0.1-SNAPSHOT")
+    implementation(project(":mod-common"))
+    compileOnly("io.papermc.paper:paper-api:1.21.11-R0.1-SNAPSHOT")
     compileOnly("me.clip:placeholderapi:2.11.6")
+    compileOnly("org.geysermc.geyser:api:2.11.2-SNAPSHOT")
+    compileOnly("org.geysermc.floodgate:api:2.2.4-SNAPSHOT")
 
     implementation("org.bstats:bstats-bukkit:3.2.1")
     implementation("com.google.code.gson:gson:2.13.1")
     implementation("org.xerial:sqlite-jdbc:3.50.3.0")
     implementation("org.mariadb.jdbc:mariadb-java-client:3.5.4")
+
+    testCompileOnly("io.papermc.paper:paper-api:1.21.11-R0.1-SNAPSHOT")
+    testRuntimeOnly("io.papermc.paper:paper-api:1.21.11-R0.1-SNAPSHOT")
+    testCompileOnly("org.geysermc.geyser:api:2.11.2-SNAPSHOT")
+    testCompileOnly("org.geysermc.floodgate:api:2.2.4-SNAPSHOT")
+    testImplementation(platform("org.junit:junit-bom:5.12.2"))
+    testImplementation("org.junit.jupiter:junit-jupiter")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+tasks.test {
+    useJUnitPlatform()
 }
 
 tasks.named<com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar>("shadowJar") {
@@ -22,10 +37,11 @@ tasks.named<com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar>("shadowJ
     dependencies {
         exclude { dependency -> dependency.moduleGroup != "org.bstats" }
     }
-    // The server plugin loads the platform-neutral API from its own classloader;
+    // The server plugin loads the platform-neutral API and shared common engine from its own classloader;
     // retain those project classes while filtering all non-bStats external libraries.
     from(project(":gamecraft-api").layout.buildDirectory.dir("classes/java/main"))
-    dependsOn(":gamecraft-api:classes")
+    from(project(":mod-common").layout.buildDirectory.dir("classes/java/main"))
+    dependsOn(":gamecraft-api:classes", ":mod-common:classes")
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     exclude("META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA")
     // bStats documents relocation for shaded integrations so another plugin's bStats
@@ -40,11 +56,11 @@ tasks.named<Jar>("jar") {
 }
 
 tasks.processResources {
-    dependsOn(":resource-packs:javaUniversalPack")
-    from(rootProject.file("resource-packs/build/packs/gamecraft-java-universal.zip")) {
+    dependsOn(":resource-packs:javaPack")
+    from(rootProject.file("resource-packs/build/packs/gamecraft-resource-pack.zip")) {
         into("packs")
     }
-    filesMatching("plugin.yml") {
+    filesMatching("paper-plugin.yml") {
         expand("version" to project.version)
     }
 }

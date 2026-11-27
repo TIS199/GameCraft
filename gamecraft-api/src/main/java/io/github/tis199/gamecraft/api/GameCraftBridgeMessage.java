@@ -46,7 +46,7 @@ public record GameCraftBridgeMessage(Type type, UUID playerId, String requestId,
     }
 
     public static GameCraftBridgeMessage decode(byte[] bytes) throws IOException {
-        if (bytes == null || bytes.length > MAX_TEXT_LENGTH * 2) {
+        if (bytes == null || bytes.length > MAX_TEXT_LENGTH * 3 + 256) {
             throw new IOException("Invalid GameCraft bridge message size");
         }
         try (DataInputStream input = new DataInputStream(new ByteArrayInputStream(bytes))) {

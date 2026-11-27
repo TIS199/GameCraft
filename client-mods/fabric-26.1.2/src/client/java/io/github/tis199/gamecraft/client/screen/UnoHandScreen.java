@@ -45,7 +45,7 @@ public final class UnoHandScreen extends Screen {
         int availableWidth = Math.max(1, width - 38);
         columns = Math.max(1, Math.min(8, availableWidth / 72));
         cardWidth = Math.max(28, Math.min(72, (availableWidth - (columns - 1) * 7) / columns));
-        cardHeight = (int) (cardWidth * 1.34);
+        cardHeight = (int) Math.round(cardWidth * 1.40);
         int visibleRows = Math.max(1, (height - 106) / (cardHeight + 22));
         int visibleCount = Math.min(cards.size(), columns * visibleRows);
         firstVisible = Math.min(firstVisible, Math.max(0, cards.size() - visibleCount));
@@ -62,7 +62,7 @@ public final class UnoHandScreen extends Screen {
             if (hovered) context.fill(x - 3, y - 3, x + cardWidth + 3, y + cardHeight + 3, 0xFFFFD76A);
             context.fill(x - 1, y - 1, x + cardWidth + 1, y + cardHeight + 1, 0xFF111111);
             Identifier texture = cardTexture(option.title());
-            context.blit(RenderPipelines.GUI_TEXTURED, texture, x, y, 0.0f, 0.0f, cardWidth, cardHeight, 64, 64);
+            context.blit(RenderPipelines.GUI_TEXTURED, texture, x, y, 0.0f, 0.0f, cardWidth, cardHeight, cardWidth, cardHeight);
             if (!playable) context.fill(x, y, x + cardWidth, y + cardHeight, 0x66000000);
             context.centeredText(font, shortLabel(option.title()), x + cardWidth / 2,
                     y + cardHeight + 5, playable ? 0xFFFFFFFF : 0xFF999999);
@@ -81,11 +81,13 @@ public final class UnoHandScreen extends Screen {
         int availableWidth = Math.max(1, width - 38);
         columns = Math.max(1, Math.min(8, availableWidth / 72));
         cardWidth = Math.max(28, Math.min(72, (availableWidth - (columns - 1) * 7) / columns));
-        cardHeight = (int) (cardWidth * 1.34);
+        cardHeight = (int) Math.round(cardWidth * 1.40);
         int visibleRows = Math.max(1, (height - 106) / (cardHeight + 22));
         int visibleCount = Math.min(cards.size(), columns * visibleRows);
+        firstVisible = Math.max(0, Math.min(firstVisible, Math.max(0, cards.size() - visibleCount)));
         for (int shown = 0; shown < visibleCount; shown++) {
             int index = firstVisible + shown;
+            if (index < 0 || index >= cards.size()) continue;
             int column = shown % columns;
             int row = shown / columns;
             int x = (width - (columns * cardWidth + (columns - 1) * 7)) / 2 + column * (cardWidth + 7);
@@ -112,23 +114,9 @@ public final class UnoHandScreen extends Screen {
     public boolean isPauseScreen() { return false; }
 
     private static Identifier cardTexture(String title) {
-        String label = title.replaceFirst("^(Play|Hold)\\s+", "").toUpperCase(java.util.Locale.ROOT)
-                .replaceAll("[^A-Z0-9 ]", " ").trim();
-        String[] parts = label.split("\\s+");
-        int model;
-        if (parts.length == 1 && parts[0].startsWith("WILD")) {
-            model = parts[0].contains("4") ? 53 : 52;
-        } else {
-            int color = parts.length == 0 ? 0 : switch (parts[0]) {
-                case "RED" -> 0; case "YELLOW" -> 1; case "GREEN" -> 2; case "BLUE" -> 3; default -> 0;
-            };
-            int rank = parts.length < 2 ? 0 : switch (parts[1]) {
-                case "SKIP" -> 10; case "REVERSE" -> 11; case "DRAW2" -> 12;
-                default -> { try { yield Math.max(0, Math.min(9, Integer.parseInt(parts[1]))); } catch (NumberFormatException ignored) { yield 0; } }
-            };
-            model = color * 13 + rank;
-        }
-        return Identifier.fromNamespaceAndPath("gamecraft", "textures/item/uno-card-" + model + ".png");
+        String label = title.replaceFirst("^(Play|Hold)\\s+", "");
+        String model = io.github.tis199.gamecraft.client.render.GameBoardRenderer.unoModel(label);
+        return Identifier.fromNamespaceAndPath("gamecraft", "textures/item/" + model + ".png");
     }
 
     private static String shortLabel(String title) {

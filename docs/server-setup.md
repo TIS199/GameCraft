@@ -2,96 +2,113 @@
 
 ## Install GameCraft and game modules
 
-1. Build the release with `./gradlew assembleDistribution`, or obtain the desired artifacts.
-2. Copy `GameCraft.jar` into the Paper server's `plugins/` directory and start the server once.
-3. Copy each selected game JAR into `plugins/GameCraft/modules/`.
-4. On every Java player's client, install Fabric Loader and Fabric API for their Minecraft version and place the matching `gamecraft-client-<minecraft-version>-<version>.jar` in the client's `mods/` folder. Builds are provided for 1.20.1, 1.21.1, 1.21.11, 26.1.2, 26.2, and 26.3. GameCraft checks for the mod before allowing a player into a match.
-5. Add the selected IDs to `modules.enabled-games` in `plugins/GameCraft/config.yml`:
+1. Build the release with `./gradlew assembleDistribution`, or obtain the release artifacts from `build/distributions/`.
+2. Copy `GameCraft.jar` into the Paper/Folia server's `plugins/` directory and start the server once.
+3. Copy each selected game JAR (`chess.jar`, `ludo.jar`, `chinese-checkers.jar`, `checkers.jar`, `monopoly.jar`, `uno.jar`, `solitaire.jar`, `sudoku.jar`) into `plugins/GameCraft/modules/`.
+4. **Java Edition clients (No mod required!)**:
+   - **Vanilla Java clients** automatically play all 8 games in interactive **2D Dialog mode** (accept the automatic resource pack prompt driven by `manifest.xml` or `config.yml`).
+   - **Modded Java clients (optional 3D)** install the matching **Fabric** or **NeoForge** universal JAR (`gamecraft-fabric-<mc>-0.1.0+<mc>.jar` or `gamecraft-neoforge-<mc>-0.1.0+<mc>.jar` for `1.21.11`, `26.1.2`, `26.2`, or `26.3`) to unlock animated 3D tabletops and freely switch between 2D and 3D (`/gc mode 2d|3d|auto` or Lobby toggle).
+5. **Bedrock Edition / Floodgate clients (optional)**: Place `gc-geyser-addon.jar` into Geyser's `extensions/` directory so Bedrock players automatically receive the required `gamecraft-bedrock.mcpack` and custom item icons. Floodgate/Bedrock players always use **3D tables + Cumulus Forms** (never Java-font 2D dialogs); see [Proxy and Geyser setup](proxy-and-geyser.md).
+6. Add the selected module IDs to `modules.enabled-games` in `plugins/GameCraft/config.yml` (or download modules directly from `manifest.xml` with `/gc update module all`):
 
    ```yaml
    modules:
      enabled-games:
        - chess
+       - checkers
        - ludo
+       - chinese-checkers
+       - monopoly
+       - uno
+       - solitaire
        - sudoku
    ```
 
-6. Restart. The core generates each module's defaults at `plugins/GameCraft/games/<id>.yml`.
+7. Restart the server. The core generates each module's defaults at `plugins/GameCraft/games/<id>.yml`.
 
-The client mod is required for gameplay. It provides the game-specific table surfaces, detailed pieces and cards, click targeting, legal-move markers, movement animation, and the UNO hand screen. The server places real table and chair blocks; the mod renders their game-specific tops and legs and renders pieces/cards on top. A custom registered block ID is not sent by Paper: the server blocks remain real placeable blocks while the client mod supplies their custom game appearance.
+Vanilla Java players click pieces, cards, squares, and dice inside Rhea-engine **2D interactive Dialogs** (`gamecraft:board2d` bitmap font). Modded Java players play on 3D physical tabletops and can switch to 2D at any time between (or even during) matches. Bedrock players detected via Geyser/Floodgate play seamlessly alongside 2D and 3D Java players using Cumulus Forms and custom `.mcpack` hotbar controls.
 
-When a match starts, GameCraft saves and clears the player's inventory. The first eight hotbar slots become game controls: slot 1 forfeits, slot 2 offers a draw where supported or shows status, slot 3 opens the private hand for UNO or help for other games, and slots 4–8 expose current game actions. The saved inventory returns when the match ends.
+When a match starts, GameCraft saves and clears each participant's inventory and populates hotbar controls:
+- **Slot 1**: Forfeit match (opens confirmation dialog)
+- **Slot 2**: Offer/Accept Draw (in Chess/Checkers) or Board Status
+- **Slot 3**: **🗺 Open 2D Board** (2D Java players), **🎮 Open Board & Move** (Bedrock players), **UNO Hand screen** (3D Java UNO), or Match Help
+- **Slots 4–8**: Contextual quick actions (Roll Dice, Call UNO, Pass, Buy, End Turn, Cancel, etc.)
 
-The module IDs are `chess`, `ludo`, `chinese-checkers`, `checkers`, `monopoly`, `uno`, `solitaire`, and `sudoku`. Modules may also be downloaded from the configured registry. Registry downloads are checksum-verified and take effect after a restart. See [module release format](module-release.md).
-
-GameCraft targets Paper 1.20.x, 1.21.x, and the 26.x lines using public APIs and Java 21 bytecode. The core compiles against Paper API 1.20.1, declares `api-version: '1.20'`, and avoids NMS. Build with JDK 25; run Paper 1.20/1.21 on Java 21 and 26.x on Java 25. Folia-aware work uses Paper's entity, region, global, and async schedulers. Each exact Paper/Folia version still needs a live server check before being declared production-verified.
+Saved inventories are automatically restored when the match finishes, is forfeited, or when a player disconnects.
 
 ## Commands
 
 | Command | Purpose | Permission |
 | --- | --- | --- |
 | `/gamecraft help` | Show commands and game-start syntax | none |
-| `/gamecraft status` | Show core/server version, loaded module count, and AI status | none |
+| `/gamecraft status` | Show core/server version, 2D/3D/legacy client mode, world status, and all detected plugin hooks (LuckPerms, PAPI, Via, Multiverse, DiscordSRV, WorldGuard, VentureChat, BetterChat) | none |
+| `/gamecraft worlds` | Show configured world policy (`blacklist`/`whitelist`), Multiverse alias, and whether GameCraft is allowed in your current world | `gamecraft.use` |
 | `/gamecraft modules` | List configured and loaded modules | none |
-| `/gc play` | Open the chest menu to select a game, mode, player count, difficulty, and side/color; manage invites and your room | `gamecraft.use` |
-| `/gc invite <player>` | Invite an online player to your waiting room | `gamecraft.use` |
-| `/gc accept [host]` | Accept a pending room invitation | `gamecraft.use` |
-| `/gc start` | Start your room after all selected seats join | `gamecraft.use` |
-| `/gc room` | Show your room or pending invitation | `gamecraft.use` |
-| `/gc cancel` | Close your room | `gamecraft.use` |
+| `/gc play` | Open the Paper Dialog lobby (prompts for country flag on first play if BetterChat is absent) | `gamecraft.use` |
+| `/gc mode [2d\|3d\|auto]` | Switch between 2D Dialogs and 3D Tabletops (modded Java; shows 3D mod downloads for vanilla) | `gamecraft.mode.switch` |
+| `/gc flag [country]` | Open the searchable 249-flag picker GUI or set your GameCraft country flag directly | `gamecraft.flag.change` |
+| `/gc leaderboard [game] [elo\|wins\|winrate\|streak]` | Open database-backed Leaderboards (`/gc lb`, `/gc top`) with player flags | `gamecraft.leaderboard` |
+| `/gc stats [player]` | Inspect a player's GameCraft profile, flag, ELO, and per-game W-L-D & streaks | `gamecraft.use` |
+| `/gc chat [match\|global]` | Toggle between private multiplayer Match Chat and Global Chat (`!msg` sends one global message) | `gamecraft.chat.toggle` |
+| `/gc news` | Show announcements from `manifest.xml` | none |
+| `/gc pack` | Re-send the Java GameCraft resource pack prompt (2D boards + flags + 3D models) | none |
+| `/gc clientmod` | Open download links from `manifest.xml` for optional 3D Fabric/NeoForge client mods | none |
+| `/gc invite <player>` | Invite a local or cross-server network player to your waiting room | `gamecraft.use` |
+| `/gc accept [host]` | Accept a local or cross-server room invitation | `gamecraft.use` |
+| `/gc start` / `/gc room` / `/gc cancel` | Start, inspect, or cancel your multiplayer waiting room | `gamecraft.use` |
 | `/gamecraft forfeit` | End your active match | `gamecraft.use` |
-| `/gamecraft sit` / `/gamecraft stand` | Sit in a nearby GameCraft chair or stand | none |
-| `/gc furniture chair [game]` | Place a chair above the targeted block | `gamecraft.admin` |
-| `/gc furniture table <game>` | Place that game's custom-sized textured 3D table | `gamecraft.admin` |
-| `/gc furniture give <game> [player]` | Give a placeable table item (no crafting recipe) | `gamecraft.admin` |
-| `/gamecraft enable <module-id>` / `disable <module-id>` | Enable/download or disable a module | `gamecraft.admin` |
-| `/gamecraft reload` | Reload core config and check the registry | `gamecraft.admin` |
+| `/gamecraft sit` / `/gamecraft stand` | Sit in a nearby GameCraft chair or stand up | none |
+| `/gc update [check\|core [ver]\|module <id\|all> [ver]]` | Check `manifest.xml` and download core (`plugins/update/`) or game modules (latest or selected version) | `gamecraft.admin` |
+| `/gc furniture table\|chair\|give\|remove` | Place, give, or remove persistent 3×3 game tables and auto-facing chairs | `gamecraft.admin` |
+| `/gamecraft enable <module-id>` / `disable <module-id>` | Enable or disable a module | `gamecraft.admin` |
+| `/gamecraft reload` | Reload core config and refresh `manifest.xml` | `gamecraft.admin` |
+| `/gcnetwork [status\|join <host>]` | *(Proxy command on Velocity/BungeeCord)* Show network match totals or switch servers into an invited room | none |
 
-Difficulty values are `easy`, `medium`, `hard`, and `expert`. Each module decides how those settings affect its opponent or puzzle. Use the chest menu to pick the mode, player count, difficulty, and a side/color. The `/gc play` menu also includes invitation and room/lobby entries, where hosts can invite online players, see seats, start, or cancel; invitees can accept or leave from the menus. Commands such as `/gc invite <player>` remain available. A host can start once the selected room seats are full. The direct command form remains available for single player or computer matches, for example:
+Difficulty values are `easy`, `medium`, `hard`, and `expert`. Direct single-command launch is also supported for solo or computer matches:
 
 ```text
 /gamecraft play chess computer hard
 /gamecraft play monopoly computer medium 4
+/gamecraft play solitaire solo
 ```
 
-The computer seat count includes you: `monopoly computer medium 4` is one human and three bots. The multiplayer flow is room-based so invited players can choose whether to join before the match begins. Ludo offers a four-player 2v2 team option.
+## Furniture, 3D boards, and unified resource packs
 
-`gamecraft.admin` defaults to operators. Furniture uses real table and stair blocks, with an invisible seat anchor for sitting. Tables are at most 3×3 blocks (UNO and Solitaire use 3×2). Right-click a table to open `/gc play`. Chairs can be right-clicked to sit on them; `/gc sit` is also available. `/gc play` uses a nearby table for the selected game within 16 blocks; if none is nearby, it places a temporary table five blocks in front of the host and restores the original blocks when the match ends. Explicitly placed tables remain until removed by an administrator. The client mod textures furniture between matches and draws active boards and pieces; only session members can make moves.
+Furniture uses standard server-side blocks (`SPRUCE_SLAB` across a uniform `3×3` footprint for tables, and invisible `BARRIER` blocks with a marker seat entity for chairs) so collision and seating work cleanly without NMS, while the Fabric client mod renders custom wooden frames, felt/board surfaces, legs, and upholstered chairs oriented toward the table. Every game's pieces, cards, dice, and status trays are mathematically bounded inside the table's inner border (`±1.3125m` inside the `3.0m × 3.0m` tabletop).
 
-## In-world boards and client mod
+`/gc play` automatically binds to the nearest matching table within 16 blocks, or spawns a temporary 3×3 table five blocks ahead of the host and restores the original blocks when the match ends. Permanent tables placed via `/gc furniture table <game>` or `/gc furniture give table <game>` persist across restarts and are protected against breaking, pistons, and explosions until removed by an admin (`/gc furniture remove` or sneak + break with `gamecraft.admin`).
 
-Game scenes use textured 3D models, boards, pieces, clickable board cells, and animated piece movement. The Fabric mod is required for active game views. Right-click a board square, card, or space to choose the move or option you want. Chest menus are only used to browse games and configure a room; they do not replace the in-world board during play.
+### Unified Java resource pack (`gamecraft-resource-pack.zip`) & `manifest.xml`
 
-Place a matching table with `/gc furniture table uno`, `/gc furniture table chess`, and so on. To receive a placeable table item instead, use `/gc furniture give <game> [player]`, then right-click a block face with it. These table items are admin-issued and have no crafting recipes. Every game has a different footprint, top texture, and chair art. Players can sit around the table and start with `/gc play`; if they are near more than one table for that game, the nearest matching one is used.
+All 8 games' 200 Java item models, square textures, 249 Twemoji country flags (`font/flags.json`), and 15 Rhea 2D interactive board sheets (`font/board2d.json`) are compiled into a single unified `gamecraft-resource-pack.zip` embedded inside `GameCraft.jar` (and copied to `build/distributions/gamecraft-resource-pack.zip`).
 
-The client mod bundles the game models and textures, so gameplay does not depend on the optional server resource pack. To serve that pack for vanilla item appearances, set a public URL in `plugins/GameCraft/config.yml`; for example:
+By default, `resource-pack.source: manifest` prompts unmodded Java players using the URL & SHA-1 configured in [`manifest.xml`](../manifest.xml) (`https://github.com/TIS199/GameCraft/manifest.xml`), which also powers `/gc news`, admin update reminders, `/gc update core|module`, and `/gc clientmod`. You can override the resource pack source in `config.yml`:
 
 ```yaml
 resource-pack:
   enabled: true
+  source: manifest # manifest | custom | self-hosted | disabled
+  prompt-on-join: true
+  skip-if-modded: true
   required: false
   public-url: "http://games.example.net:8765/gamecraft.zip"
+  sha1: ""
   host:
-    enabled: true
+    enabled: false
     bind-address: 0.0.0.0
     port: 8765
 ```
 
-Forward the configured port so clients can reach the game server. Use HTTPS through a reverse proxy where possible. The `required` setting controls only the optional server resource pack; it does not replace the required client mod.
+GameCraft automatically skips sending `gamecraft-resource-pack.zip` to Bedrock/Geyser players so it never conflicts with Geyser's required `gamecraft-bedrock.mcpack`.
 
-The standalone ZIPs remain available for servers with external pack hosting:
+### VentureChat, BetterChat, Flags & Match Chat
 
-- `gamecraft-java-legacy.zip` for Java 1.20 through 1.21.3 clients.
-- `gamecraft-java-modern.zip` for Java 1.21.4 and later clients, including 26.x.
-- `gamecraft-<game>-java-legacy.zip` and `gamecraft-<game>-java-modern.zip` for individual game packs.
-
-`gamecraft-java-universal.zip` contains both legacy overrides and modern item definitions for versions from 1.20 through 26.3. It only provides optional vanilla item appearances; active gameplay still requires the matching Fabric client mod. Bedrock custom item mappings are still separate work; do not force the Java pack for a Geyser audience until its Bedrock pack is configured and verified.
+- **Match Chat Channels (`chat.auto-match-channel: true`)**: When a multiplayer match (2+ human players) starts, GameCraft automatically places participants into a private match chat channel (`[✦ Game] [flag] Name: message`). Prefixing a message with `!` sends it to global chat, and `/gc chat [match|global]` toggles anytime. When **VentureChat** is installed, GameCraft hooks it reflectively (zero GPL code bundled) and restores each player's previous VentureChat channel when the match finishes; when absent, GameCraft manages match chat standalone without touching non-match players.
+- **BetterChat & Standalone National Flags (`flags.enabled: true`)**: When **BetterChat** is installed, GameCraft reads player flags from BetterChat without double-prompting. When BetterChat is NOT installed, GameCraft prompts players once on their first `/gc play` (changeable anytime via `/gc flag` GUI/command) and renders `[flag] PLAYER_NAME` **strictly inside GameCraft** (match messages, match chat, dialogs, match TabList HUD, and leaderboards) — never modifying global server chat, nametags, or other plugins, and never translating messages.
 
 ## Chess engine setup
 
-Chess is configured in `plugins/GameCraft/games/chess.yml`. By default it looks for a Stockfish 16 UCI executable at `plugins/GameCraft/games/chess/engines/stockfish-16`. An owner can put a compatible executable at that path or set `engine.path` to another local path. A direct HTTPS binary download can be set with `engine.download-url`; set the exact binary's `engine.download-sha256` too. The module rejects downloads without a matching SHA-256. It does not download anything unless a URL is configured.
-
-Tune UCI `Threads`, `Hash`, timeout, and move time by difficulty in the same file. For example:
+Chess is configured in `plugins/GameCraft/games/chess.yml`. By default it looks for a Stockfish UCI binary at `plugins/GameCraft/games/chess/engines/stockfish-16`. Place an executable Stockfish binary at that path (with `chmod +x` on Linux/macOS), point `engine.path` to a system path such as `/usr/games/stockfish`, or configure a SHA-256 verified HTTPS binary download:
 
 ```yaml
 engine:
@@ -112,21 +129,95 @@ engine:
     expert: { move-time-ms: 5000 }
 ```
 
-The effective `Threads` and `Hash` options cannot exceed the configured caps. Restart after editing `chess.yml` for changes to apply.
+Stockfish is mandatory for the Chess module: if no valid Stockfish executable is installed, Chess logs a warning and stays unloaded without using random fallback moves. Every UCI move is validated against Chesslib's legal move generator.
 
-Install Stockfish (16 is the default target) for the server OS and CPU architecture. Chess is not loaded when the executable is missing and there is no random or substitute-move fallback. Every Stockfish result is checked against the legal moves generated by Chesslib; if Stockfish cannot start or returns an invalid move, that match ends safely without applying it. The server owner is responsible for complying with Stockfish's license when redistributing the engine.
+## Core configuration & PlaceholderAPI
 
-## Core configuration
+`plugins/GameCraft/config.yml` configures enabled modules, SQLite/MariaDB storage, optional AI text provider settings, Java resource-pack hosting, Bedrock support (`bedrock.enabled`, `bedrock.auto-open-forms`), in-game HUD & notifications (`ui.toasts`, `ui.tablist`, `ui.bossbar`), and proxy integration (`proxy.type: none | velocity | bungeecord`).
 
-The generated `plugins/GameCraft/config.yml` contains module registry, storage, AI, resource pack, and proxy settings. SQLite is the default for one server. MariaDB can be configured for shared network storage. The generic AI text service is disabled by default; enabling it requires a supported provider key. It is not used by game bots in the current release.
+### Personalized names, In-Game Toasts, TabList & BossBar HUD
 
-The Paper core packages bStats 3.2.1 from Maven Central and reports metrics to GameCraft's registered bStats project (ID `34497`). Metrics start when the plugin enables and shut down with it. Do not substitute the Bukkit plugin name (`GameCraft`) for the numeric bStats ID.
+- **Personalized seat & bot naming**: All chat messages, dialogs, actionbars, BossBars, TabLists, and Toasts address the viewing player as **`You`** (with their exact piece/token color, e.g. `You (● Red)`), show real Minecraft usernames for other human seats (`Alex (● Blue)`), and assign distinct memorable personas to computer seats (`Stockfish [Hard]` in Chess; `Bot Atlas`, `Bot Nova`, `Bot Orion`, `Bot Vega`, `Bot Lyra`, etc. in multi-bot games).
+- **Top-right Toasts (`ui.toasts: true`)**: Modded Java clients render a headerless `GameCraftToast` with custom 20×20 GameCraft item icons; unmodded lobby clients and Geyser/Bedrock clients receive ephemeral advancement toast packets (inspired by `open-toast`). Toasts fire on room invites, match start, your turn, captures/checks/UNO calls, rent/jail/bankruptcy, and match results.
+- **Live Match TabList & BossBar (`ui.tablist: true`, `ui.bossbar: true`)**: Pressing **TAB** during any match displays every human and computer seat, their piece/token color, and live standings (cash, properties, cards remaining, tokens home, or cells solved), and automatically restores the player's previous TabList header/footer/name when the match ends.
 
-PlaceholderAPI is optional. If installed, the core provides `%gamecraft_modules_loaded%`, `%gamecraft_player_sitting%`, `%gamecraft_ai_enabled%`, and `%gamecraft_active_games%`.
+## Modern Plugin Integrations, World Policies & Behavior Config
 
-## Current platform limits
+GameCraft uses **pure-reflection hooks** (zero GPL plugin code bundled) so it works seamlessly alongside modern server ecosystems:
 
-- Java gameplay requires the Fabric client mod. Build targets are Minecraft 1.20.1, 1.21.1, 1.21.11, 26.1.2, 26.2, and 26.3. Client support is tied to the listed targets; a Paper server line accepting a patch version does not by itself guarantee the client mod works on that patch. The Geyser extension is a scaffold; Bedrock custom-item mapping, Forms, and PE-specific menus are not ready.
-- Velocity and BungeeCord artifacts are scaffolds and do not provide usable proxy routing yet.
-- Optional Java packs include textured 3D game models. The Bedrock pack is still a starter output.
-- The exact Paper/Folia version range has not been live-server verified as part of this build.
+### 1. World Policies & Multiverse-Core (v4 & v5)
+Control exactly which worlds or games are playable under `worlds:` in `config.yml` (supports exact names, trailing `*` wildcards, Nether/End toggles, per-game overrides, and **Multiverse-Core v4 & v5** world aliases):
+
+```yaml
+worlds:
+  mode: blacklist          # blacklist | whitelist
+  allowed-worlds:
+    - world
+    - lobby*
+  blocked-worlds:
+    - pvp_arena
+  per-game-worlds:
+    # Restrict specific games to specific worlds (optional)
+    # monopoly: [arcade_world]
+  allow-nether: true
+  allow-end: true
+  end-match-on-world-change: true
+  sync-furniture-on-world-load: true
+  use-multiverse-aliases: true
+```
+
+Run `/gc worlds` in-game to inspect your current world, its Multiverse alias, and whether matches are allowed. Players with `gamecraft.bypass.world` bypass world restrictions.
+
+### 2. Plugin Behavior & WorldGuard Protection (`behavior:`)
+Fine-tune match rules and anti-abuse controls in `config.yml`:
+- `behavior.block-commands-in-match` & `behavior.allowed-commands-in-match` — prevents `/spawn`, `/home`, `/tpa`, etc. during active matches (bypassable via `gamecraft.bypass.commands`)
+- `behavior.prevent-portal-in-match`, `behavior.prevent-teleport-in-match`, `behavior.prevent-combat-in-match`, `behavior.combat-tag-block-seconds`
+- `behavior.match-cooldown-seconds` (bypassable via `gamecraft.bypass.cooldown`)
+- `behavior.max-concurrent-matches` & `behavior.max-matches-per-world`
+- `behavior.max-distance-from-table` — optional tether ending a match if a player walks away
+- `behavior.allowed-gamemodes` & `behavior.require-on-ground`
+- `behavior.respect-worldguard-protection: true` — checks WorldGuard `BUILD` permission before spawning temporary 3×3 tables; in protected spawns/hubs, GameCraft automatically uses a virtual anchor without modifying spawn blocks!
+
+### 3. LuckPerms Optimization & Dynamic Contexts
+When **LuckPerms 5.x** is installed (`integrations.luckperms.enabled: true`):
+- **Cached permission optimization**: Reads LuckPerms' in-memory `User.getCachedData().getPermissionData()` with zero blocking I/O.
+- **Fine-grained permission nodes**: `gamecraft.use`, `gamecraft.play.*`, `gamecraft.play.<game>`, `gamecraft.mode.switch`, `gamecraft.flag.change`, `gamecraft.chat.toggle`, `gamecraft.leaderboard`, `gamecraft.bypass.world`, `gamecraft.bypass.cooldown`, `gamecraft.bypass.commands`, `gamecraft.admin`.
+- **Live ContextCalculator**: Exposes `gamecraft:in-game` (`true`/`false`), `gamecraft:game` (`chess`, `uno`, ...), `gamecraft:mode` (`2d`/`3d`/`bedrock`), and `gamecraft:in-match-chat` (`true`/`false`) so you can attach conditional LuckPerms permissions or chat prefixes while players are in a match (e.g., `/lp group default permission set some.perm false gamecraft:in-game=true`).
+
+### 4. ViaVersion, ViaBackwards & ViaRewind Support
+When **ViaVersion / ViaBackwards / ViaRewind** is installed (`integrations.viaversion.enabled: true`):
+- **Minecraft `1.21.6+` (protocol `>= 771`)**: Full native 2D Dialogs (vanilla) or 3D Tables (modded).
+- **Minecraft `1.8`–`1.21.5` (protocol `< 771`)**: Automatically switches to interactive **clickable chat Lobby, Setup, and Board menus** (`legacy-mode: chat-fallback`, or configure `allow-dialog` / `block`).
+- **Minecraft `< 1.21.4` (`< 769`)**: Automatically omits `minecraft:item_model` DataComponents on hotbar controls for clean vanilla items.
+- **Minecraft `< 1.16` (`< 735`)**: Automatically falls back from custom bitmap flag fonts (`gamecraft:flags`) to safe emoji/country badges.
+- **Minecraft `< 1.12` (`< 335`, ViaRewind)**: Automatically sends ActionBar notifications instead of Advancement Toast packets (`safe-legacy-toasts: true`).
+
+### 5. DiscordSRV Hook
+When **DiscordSRV** is installed (`integrations.discordsrv.enabled: true`):
+- Posts styled Discord embeds (or plain text) on match completions, win-streak milestones (`announce-streak-milestone: 5`), and optional multiplayer room openings (`announce-rooms: false`) to any configured DiscordSRV channel name (`global`) or numeric Discord channel ID.
+- Optionally mentions linked Discord accounts (`mention-linked-accounts: false`).
+- **Zero match-chat leaks**: Private GameCraft Match Chat cancels Paper's `AsyncChatEvent` at `EventPriority.HIGH` (before VentureChat and DiscordSRV's `MONITOR` listener), ensuring private match conversations never leak to Discord.
+
+### 6. PlaceholderAPI (`%gamecraft_*%`)
+When **PlaceholderAPI** is installed, GameCraft registers a non-blocking, 15-second cached expansion supporting both **online and offline players**:
+
+| Placeholder | Output |
+| --- | --- |
+| `%gamecraft_modules_loaded%` / `%gamecraft_active_games%` / `%gamecraft_network_games%` | Loaded modules, local active matches, proxy network active matches |
+| `%gamecraft_in_game%` / `%gamecraft_current_game%` / `%gamecraft_in_match_chat%` | `true`/`false`, active game ID (`chess` or `none`), match chat state |
+| `%gamecraft_mode%` / `%gamecraft_bedrock_player%` / `%gamecraft_player_sitting%` | `2D` / `3D` / `Bedrock 3D` / `Legacy Chat`, Bedrock flag, chair state |
+| `%gamecraft_client_version%` / `%gamecraft_client_protocol%` | ViaVersion client release label (e.g. `1.21.11`, `1.20.4`, `1.8.x`) & protocol |
+| `%gamecraft_world_allowed%` / `%gamecraft_world_alias%` | Whether current world permits games & Multiverse alias |
+| `%gamecraft_luckperms_group%` | Player's cached LuckPerms primary group |
+| `%gamecraft_flag%` / `%gamecraft_flag_glyph%` / `%gamecraft_flag_emoji%` / `%gamecraft_country%` | ISO code (`BD`), PUA glyph, Unicode emoji, English country name |
+| `%gamecraft_elo%`, `%gamecraft_wins%`, `%gamecraft_losses%`, `%gamecraft_draws%`, `%gamecraft_games%`, `%gamecraft_winrate%`, `%gamecraft_streak%`, `%gamecraft_best_streak%` | Overall player stats (append `_<game>` for per-game stats, e.g. `%gamecraft_elo_chess%`, `%gamecraft_winrate_uno%`) |
+| `%gamecraft_top_<game>_<1..10>_<name\|elo\|wins\|losses\|draws\|winrate\|streak\|flag\|flag_emoji\|country>%` | Cached top-10 leaderboard entries for holograms/scoreboards (e.g. `%gamecraft_top_chess_1_name%`, `%gamecraft_top_overall_3_elo%`) |
+| `%gamecraft_ai_enabled%` | `true` / `false` whether optional AI text service is configured |
+
+Anonymous usage metrics are reported via bStats 3.2.1 under project ID `35705` (with 9 custom pie charts: loaded modules, matches by game, player client modes, match types, hooked plugins, storage backend, gameplay mode config, proxy type, and resource pack source).
+
+## Platform notes
+
+- **Vanilla Java clients** automatically play all 8 games in **2D interactive Dialogs** (accepting the GameCraft resource pack from `manifest.xml` or `config.yml`).
+- **Modded Java clients** (Fabric or NeoForge universal mod for `1.21.11`, `26.1.2`, `26.2`, or `26.3`) default to animated **3D tabletops** and can switch freely between 2D and 3D via `/gc mode 2d|3d|auto` or the Lobby toggle.
+- **Bedrock / Floodgate clients** connect through Geyser (`2.11.2+`) with `gc-geyser-addon.jar` enforcing `gamecraft-bedrock.mcpack` and strictly play via **3D tables + Cumulus `SimpleForm` UI** (never Java-font 2D dialogs).

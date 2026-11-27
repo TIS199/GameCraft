@@ -1,6 +1,7 @@
 package io.github.tis199.gamecraft.paper.ai;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import io.github.tis199.gamecraft.api.AiRequest;
@@ -16,6 +17,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -38,7 +40,6 @@ public final class AiServiceImpl implements AiService {
         this.executor = executor;
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(10))
-                .executor(executor)
                 .followRedirects(HttpClient.Redirect.NEVER)
                 .build();
     }
@@ -54,7 +55,7 @@ public final class AiServiceImpl implements AiService {
             if (!plugin.getConfig().getBoolean("ai.enabled", false)) {
                 throw new IllegalStateException("AI is disabled in GameCraft config.yml");
             }
-            String provider = plugin.getConfig().getString("ai.provider", "gemini").toLowerCase();
+            String provider = plugin.getConfig().getString("ai.provider", "gemini").toLowerCase(Locale.ROOT);
             String key = apiKey(provider);
             if (key == null) {
                 throw new IllegalStateException("No API key configured for AI provider " + provider);
@@ -168,7 +169,7 @@ public final class AiServiceImpl implements AiService {
     }
 
     private String apiKey() {
-        String provider = plugin.getConfig().getString("ai.provider", "gemini").toLowerCase();
+        String provider = plugin.getConfig().getString("ai.provider", "gemini").toLowerCase(Locale.ROOT);
         return apiKey(provider);
     }
 
@@ -187,16 +188,70 @@ public final class AiServiceImpl implements AiService {
     }
 
     private static String parseText(String provider, String json) {
-        JsonObject root = JsonParser.parseString(json).getAsJsonObject();
-        return switch (provider) {
-            case "gemini" -> root.getAsJsonArray("candidates").get(0).getAsJsonObject()
-                    .getAsJsonObject("content").getAsJsonArray("parts").get(0).getAsJsonObject()
-                    .get("text").getAsString();
-            case "anthropic" -> root.getAsJsonArray("content").get(0).getAsJsonObject()
-                    .get("text").getAsString();
-            default -> root.getAsJsonArray("choices").get(0).getAsJsonObject()
-                    .getAsJsonObject("message").get("content").getAsString();
+        JsonElement parsed = JsonParser.parseString(json);
+        if (!parsed.isJsonObject()) {
+            throw new IllegalStateException("AI provider " + provider + " returned a non-object JSON payload");
+        }
+        JsonObject root = parsed.getAsJsonObject();
+        String text = switch (provider) {
+            case "gemini" -> extractGeminiText(root);
+            case "anthropic" -> extractAnthropicText(root);
+            default -> extractOpenAiText(root);
         };
+        if (text == null || text.isBlank()) {
+            throw new IllegalStateException("AI provider " + provider + " returned an empty or filtered response");
+        }
+        return text;
+    }
+
+    private static String extractGeminiText(JsonObject root) {
+        JsonArray candidates = root.has("candidates") && root.get("candidates").isJsonArray()
+                ? root.getAsJsonArray("candidates") : null;
+        if (candidates == null || candidates.isEmpty()) return null;
+        JsonObject first = candidates.get(0).isJsonObject() ? candidates.get(0).getAsJsonObject() : null;
+        JsonObject content = first != null && first.has("content") && first.get("content").isJsonObject()
+                ? first.getAsJsonObject("content") : null;
+        JsonArray parts = content != null && content.has("parts") && content.get("parts").isJsonArray()
+                ? content.getAsJsonArray("parts") : null;
+        if (parts == null) return null;
+        StringBuilder sb = new StringBuilder();
+        for (JsonElement elem : parts) {
+            if (elem.isJsonObject()) {
+                JsonElement t = elem.getAsJsonObject().get("text");
+                if (t != null && t.isJsonPrimitive()) sb.append(t.getAsString());
+            }
+        }
+        return sb.toString();
+    }
+
+    private static String extractAnthropicText(JsonObject root) {
+        JsonArray content = root.has("content") && root.get("content").isJsonArray()
+                ? root.getAsJsonArray("content") : null;
+        if (content == null) return null;
+        String fallback = null;
+        for (JsonElement elem : content) {
+            if (!elem.isJsonObject()) continue;
+            JsonObject block = elem.getAsJsonObject();
+            JsonElement textElem = block.get("text");
+            if (textElem == null || !textElem.isJsonPrimitive()) continue;
+            JsonElement typeElem = block.get("type");
+            if (typeElem != null && typeElem.isJsonPrimitive() && "text".equals(typeElem.getAsString())) {
+                return textElem.getAsString();
+            }
+            if (fallback == null) fallback = textElem.getAsString();
+        }
+        return fallback;
+    }
+
+    private static String extractOpenAiText(JsonObject root) {
+        JsonArray choices = root.has("choices") && root.get("choices").isJsonArray()
+                ? root.getAsJsonArray("choices") : null;
+        if (choices == null || choices.isEmpty()) return null;
+        JsonObject first = choices.get(0).isJsonObject() ? choices.get(0).getAsJsonObject() : null;
+        JsonObject message = first != null && first.has("message") && first.get("message").isJsonObject()
+                ? first.getAsJsonObject("message") : null;
+        JsonElement content = message != null ? message.get("content") : null;
+        return content != null && content.isJsonPrimitive() ? content.getAsString() : null;
     }
 
     private static String trim(String text, int maxLength) {

@@ -1,18 +1,18 @@
 {
   "pack": {
-    "pack_format": 46,
+    "pack_format": 75,
     "supported_formats": {
       "min_inclusive": 46,
-      "max_inclusive": 57
+      "max_inclusive": 99
     },
-    "description": "GameCraft 3D boards and tabletop pieces",
     "min_format": [
       46,
       0
     ],
     "max_format": [
-      97,
-      1
-    ]
+      99,
+      0
+    ],
+    "description": "GameCraft 3D boards and tabletop pieces (Java 1.21.11\u201326.3)"
   }
 }

@@ -1,18 +1,26 @@
 # GameCraft documentation
 
-GameCraft is a Paper/Folia lobby-games platform. The core is installed separately from optional game modules.
+GameCraft is a modular **Paper/Folia**, **Fabric**, and **NeoForge** lobby-games platform with Velocity, BungeeCord, and Geyser/Bedrock cross-play support.
 
-- [Server setup, commands, game installation, and configuration](server-setup.md)
+- [Paper/Folia server setup, commands, game installation, and configuration](server-setup.md)
+- [Fabric & NeoForge server, client, and Singleplayer/LAN setup](fabric-and-neoforge.md)
+- [Proxy (Velocity / BungeeCord) and Geyser / Bedrock setup](proxy-and-geyser.md)
+- [QA & Tester Guide](tester-guide.md)
 - [Build and artifact guide](build.md)
 - [Game-module developer guide](game-development/README.md)
 - [Module release registry and checksums](module-release.md)
 - [Third-party libraries and engine licenses](third-party.md)
-- [Third-party asset and license notice](../resource-packs/src/main/licenses/WannaPlayChess-MIT.txt)
+- [Third-party asset notices: WannaPlayChess (MIT)](../resource-packs/src/main/licenses/WannaPlayChess-MIT.txt) & [BetterChat / Twemoji Flags (CC BY 4.0)](../resource-packs/src/main/licenses/BetterChat-Twemoji-NOTICE.md)
+- [Central `manifest.xml` template](../manifest.xml)
+- [GameCraft License — GNU LGPL v3.0](../LICENSE) ([GNU GPL v3.0 base text](../COPYING))
+
+> Proudly made in **Bangladesh 🇧🇩** by [TIS199](https://github.com/TIS199) and released under the **GNU LGPL-3.0** license.
 
 ## Current scope
 
-The repository includes separate source/build modules for Chess, Ludo, Chinese Checkers, Checkers, Monopoly, UNO, Solitaire, and Sudoku. `assembleDistribution` emits a separate JAR for each. The core does not embed these games; install each selected module JAR under `plugins/GameCraft/modules/` and enable its ID in `config.yml`.
+The repository includes separate pure-Java source/build modules for Chess, Ludo, Chinese Checkers, Checkers, Monopoly, UNO, Solitaire, and Sudoku. `assembleDistribution` emits a separate JAR for each. None of the server cores embed these games; install each selected module JAR under `plugins/GameCraft/modules/` (Paper) or `config/gamecraft/modules/` (Fabric & NeoForge) — or download them from `manifest.xml` via `/gc update module all`.
 
-The Paper core loads modules, routes game actions, manages storage and optional PlaceholderAPI integration, and places real table and chair blocks. In-world 3D gameplay is rendered by a required version-specific Fabric client mod. Builds target Minecraft Java 1.20.1, 1.21.1, 1.21.11, 26.1.2, 26.2, and 26.3; each bundles custom models and textures, handles board clicks, animates pieces, and provides the UNO hand screen. Setup uses an inventory menu; gameplay stays on the physical table. Player inventories are saved, cleared and restored around each match. Chess uses Chesslib for legal moves and requires a configured Stockfish executable. The other computer opponents use lightweight module strategies.
-
-The optional Java resource packs target vanilla item models across legacy and modern versions. Install the Fabric build matching the player's exact client version; server and client version support are separate. Bedrock custom-item mapping, Geyser Forms, and proxy routing remain scaffolds. See the build and server guides for installation and platform limits.
+- **Paper / Folia core** (`GameCraft.jar`): Loads modules, manages hardened SQLite WAL / MariaDB storage (profiles, flags, ELO, leaderboards, match history), Rhea 2D Dialog gameplay + 3D mod protocol with live 2D/3D switching, PlaceholderAPI (online/offline + top-10), LuckPerms (cached checks + live contexts), ViaVersion/ViaBackwards/ViaRewind (`1.8`–`1.21.5` chat fallback), Multiverse-Core v4/v5 + per-world/per-game policies, WorldGuard build awareness, DiscordSRV rich embeds, VentureChat & BetterChat reflection hooks, bStats (`#35705`), native PaperMC Dialogs, Brigadier commands, 3×3 tables & chairs, live TabList + BossBar + Toast HUDs, `manifest.xml` updater/announcements/resource pack prompting, Velocity/BungeeCord cross-server rooms, and Bedrock Forms.
+- **Fabric & NeoForge universal server + client mods** (`gamecraft-fabric-<mc>-0.1.0+<mc>.jar` and `gamecraft-neoforge-<mc>-0.1.0+<mc>.jar` for `1.21.11`, `26.1.2`, `26.2`, `26.3`): Powered by shared pure-Java `mod-common`, running full GameCraft server hosting (2D Rhea Dialogs for unmodded Java + 3D mod protocol + 2D/3D switching, standalone country flags, standalone Match Chat channels, database-backed ELO/Win leaderboards, `manifest.xml` updates/resource packs, native Minecraft Dialogs, Brigadier `/gc`, furniture, TabList/BossBar/Toast HUDs, external `config/gamecraft/modules/*.jar`) AND full 3D client rendering across Paper, Fabric, and NeoForge servers.
+- **Bedrock Edition / Geyser gameplay**: Strictly 3D tabletop + Cumulus Forms with `gamecraft-bedrock.mcpack` required via `gc-geyser-addon.jar` (which embeds `gamecraft-bedrock.mcpack` with crisp Staunton chess sprites and registers all 200 Geyser v2 custom item mappings automatically) plus Paper's `BedrockBridge`.
+- **Velocity & BungeeCord multi-server support**: `gc-velocity.jar` and `gc-bungeecord.jar` synchronize active match counts and player presence across backend Paper lobbies over `gamecraft:proxy` and handle cross-server `/gc invite` and automatic server switching into the host's waiting room.

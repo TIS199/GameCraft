@@ -1,6 +1,7 @@
 plugins {
     base
     id("com.gradleup.shadow") version "9.3.1" apply false
+    id("net.neoforged.moddev") version "2.0.148" apply false
 }
 
 group = "io.github.tis199.gamecraft"
@@ -30,13 +31,21 @@ allprojects {
     repositories {
         mavenCentral()
         maven("https://repo.papermc.io/repository/maven-public/")
+        maven("https://central.sonatype.com/repository/maven-snapshots/")
         maven("https://repo.md-5.net/content/repositories/snapshots/")
         maven("https://repo.opencollab.dev/main/")
         maven("https://repo.extendedclip.com/content/repositories/placeholderapi/")
         maven("https://jitpack.io")
         maven("https://maven.fabricmc.net/")
+        maven("https://maven.neoforged.net/releases")
     }
 }
+
+val modTargets = listOf("1.21.11", "26.1.2", "26.2", "26.3")
+val fabricModTasks = modTargets.map { mc ->
+    if (mc.startsWith("26.")) ":client-mods:fabric-$mc:jar" else ":client-mods:fabric-$mc:remapJar"
+}
+val neoforgeModTasks = modTargets.map { mc -> ":neoforge-mods:neoforge-$mc:jar" }
 
 val installableArtifacts = listOf(
     ":paper-core:jar",
@@ -44,7 +53,6 @@ val installableArtifacts = listOf(
     ":proxy-bungeecord:jar",
     ":geyser-addon:jar",
     ":resource-packs:buildPacks",
-    ":client-mods:fabric-1.21.1:remapJar",
     ":games:gc-chess:jar",
     ":games:gc-ludo:jar",
     ":games:gc-chinese-checkers:jar",
@@ -53,29 +61,18 @@ val installableArtifacts = listOf(
     ":games:gc-uno:jar",
     ":games:gc-solitaire:jar",
     ":games:gc-sudoku:jar",
-    ":client-mods:fabric-1.20.1:remapJar",
-    ":client-mods:fabric-1.21.1:remapJar",
-    ":client-mods:fabric-1.21.11:remapJar",
-    ":client-mods:fabric-26.1.2:jar",
-    ":client-mods:fabric-26.2:jar",
-    ":client-mods:fabric-26.3:jar",
-)
-
-val clientModTargets = listOf("1.20.1", "1.21.1", "1.21.11", "26.1.2", "26.2", "26.3")
-val clientModTasks = clientModTargets.map { mc ->
-    if (mc.startsWith("26.")) ":client-mods:fabric-$mc:jar" else ":client-mods:fabric-$mc:remapJar"
-}
+) + fabricModTasks + neoforgeModTasks
 
 tasks.register<Sync>("assembleClientMods") {
     group = "build"
-    description = "Builds all version-specific GameCraft Fabric client mods into build/client-mods."
-    dependsOn(clientModTasks)
+    description = "Builds all version-specific GameCraft Fabric and NeoForge universal mods into build/client-mods."
+    dependsOn(fabricModTasks + neoforgeModTasks)
     into(layout.buildDirectory.dir("client-mods"))
 }
 
 tasks.register<Sync>("assembleDistribution") {
     group = "distribution"
-    description = "Builds the GameCraft core, proxy companions, Geyser extension, developer API, and resource packs."
+    description = "Builds the GameCraft Paper core, Fabric & NeoForge universal mods, 8 game modules, proxy companions, Geyser extension, developer API, and resource packs."
     dependsOn(installableArtifacts)
     dependsOn(":gamecraft-api:jar")
     into(layout.buildDirectory.dir("distributions"))
@@ -94,8 +91,7 @@ tasks.register<Sync>("assembleDistribution") {
     from(project(":games:gc-solitaire").layout.buildDirectory.file("libs/solitaire.jar"))
     from(project(":games:gc-sudoku").layout.buildDirectory.file("libs/sudoku.jar"))
     from(project(":resource-packs").layout.buildDirectory.dir("packs")) {
-        include("gamecraft-java-legacy.zip", "gamecraft-java-modern.zip", "gamecraft-bedrock-core.mcpack",
-            "gamecraft-java-universal.zip", "gamecraft-*-java-legacy.zip", "gamecraft-*-java-modern.zip")
+        include("gamecraft-resource-pack.zip", "gamecraft-bedrock.mcpack", "gamecraft-mappings.json")
     }
 }
 
@@ -103,21 +99,29 @@ tasks.named("build") {
     dependsOn("assembleDistribution")
 }
 
-// Resolve the version-specific archive tasks only after Loom has created them. Using the
-// task outputs instead of the whole libs directory prevents sources JARs and avoids Gradle
+// Resolve the version-specific archive tasks only after Loom and ModDevGradle have created them.
+// Using the task outputs instead of the whole libs directory prevents sources JARs and avoids Gradle
 // treating unrelated directory-producing tasks as implicit inputs to the distribution copy.
 gradle.projectsEvaluated {
-    val clientArtifactTasks = clientModTargets.map { mc ->
+    val fabricArtifactTasks = modTargets.map { mc ->
         val clientProject = project(":client-mods:fabric-$mc")
         clientProject.tasks.getByName(if (mc.startsWith("26.")) "jar" else "remapJar")
     }
+    val neoforgeArtifactTasks = modTargets.map { mc ->
+        val neoProject = project(":neoforge-mods:neoforge-$mc")
+        neoProject.tasks.named("processResources").configure {
+            dependsOn(":resource-packs:generateJavaPacks")
+        }
+        neoProject.tasks.getByName("jar")
+    }
+    val allModArtifactTasks = fabricArtifactTasks + neoforgeArtifactTasks
 
     tasks.named<Sync>("assembleClientMods") {
-        dependsOn(clientArtifactTasks)
-        clientArtifactTasks.forEach { from(it.outputs.files) }
+        dependsOn(allModArtifactTasks)
+        allModArtifactTasks.forEach { from(it.outputs.files) }
     }
     tasks.named<Sync>("assembleDistribution") {
-        dependsOn(clientArtifactTasks)
-        clientArtifactTasks.forEach { from(it.outputs.files) }
+        dependsOn(allModArtifactTasks)
+        allModArtifactTasks.forEach { from(it.outputs.files) }
     }
 }

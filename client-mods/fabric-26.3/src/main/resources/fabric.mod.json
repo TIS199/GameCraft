@@ -1,16 +1,20 @@
 {
   "schemaVersion": 1,
-  "id": "gamecraft_client",
+  "id": "gamecraft",
+  "provides": ["gamecraft_client"],
   "version": "${version}",
-  "name": "GameCraft Client",
-  "description": "Client renderer and controls for GameCraft's in-world board games.",
-  "authors": ["TIS199", "FieldB0y (3D chess-piece models)"],
+  "name": "GameCraft",
+  "description": "Universal Fabric server & client mod for GameCraft (2D Rhea Dialogs, 3D tabletop boards, country flags, leaderboards, and match chat).",
+  "authors": ["TIS199"],
   "contact": {
     "sources": "https://github.com/TIS199/GameCraft"
   },
-  "license": "MIT",
-  "environment": "client",
+  "license": "LGPL-3.0-only",
+  "environment": "*",
   "entrypoints": {
+    "main": [
+      "io.github.tis199.gamecraft.fabric.GameCraftFabricMod"
+    ],
     "client": [
       "io.github.tis199.gamecraft.client.GameCraftClient"
     ]

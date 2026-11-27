@@ -1,13 +1,138 @@
-config-version: 1
+config-version: 3
+
+# Central manifest.xml for announcements, update reminders, version/module downloads, client mod links, and default resource pack URL/SHA-1.
+manifest:
+  enabled: true
+  url: https://github.com/TIS199/GameCraft/manifest.xml
+  allow-custom-hosts: false
+  show-announcements: true
+
+updates:
+  # Admin reminders on join when manifest.xml advertises a newer version.
+  remind-admins-on-join: true
+  # Keep false for admin-controlled updates via /gc update core [version] & /gc update module <id> [version].
+  auto-download-modules: false
+  # Require a non-empty SHA-256 or SHA-1 checksum in manifest.xml before installing downloaded JARs.
+  require-checksum: false
 
 modules:
-  # The release registry lists published downloadable game modules. No modules ship with this core release.
+  # Legacy JSON manifest fallback (manifest.xml above is used first).
   manifest-url: https://raw.githubusercontent.com/TIS199/GameCraft/main/modules/manifest.json
   enabled-games: []
   check-for-updates: true
 
+gameplay:
+  # Players WITHOUT the GameCraft Fabric/NeoForge client mod automatically play in 2D Rhea Dialogs.
+  # Players WITH the client mod default to 3D and can switch between 2D and 3D anytime (/gc mode 2d|3d|auto).
+  enable-2d-mode: true
+  default-modded-mode: 3d
+  auto-open-2d-board: true
+
+# Per-world access control & Multiverse-Core integration.
+worlds:
+  # mode: blacklist (allow all worlds EXCEPT blocked-worlds) OR whitelist (ONLY allow allowed-worlds)
+  mode: blacklist
+  allowed-worlds: []
+  blocked-worlds: []
+  # Quick environment toggles (ignored if world is explicitly listed in allowed-worlds in whitelist mode)
+  allow-nether: true
+  allow-end: true
+  # Optional per-game world restrictions: map a game id to a list of allowed world names or Multiverse aliases.
+  # Example:
+  #   chess:
+  #     - lobby
+  #     - games
+  per-game-worlds: {}
+  # Cleanly forfeit/end active matches and restore inventories when a player changes worlds (/mv tp, portal, etc.).
+  end-match-on-world-change: true
+  # Automatically resync GameCraft furniture when Multiverse-Core or another plugin loads a world late.
+  sync-furniture-on-world-load: true
+  # Use Multiverse-Core world aliases (v4 & v5 supported) in messages, /gc status, and PlaceholderAPI.
+  use-multiverse-aliases: true
+
+# Gameplay safety, anti-abuse & modern server behavior settings.
+behavior:
+  # Restrict non-whitelisted commands while a player is inside an active match (bypass: gamecraft.bypass.commands).
+  block-commands-in-match: true
+  allowed-commands-in-match:
+    - gc
+    - gamecraft
+    - msg
+    - tell
+    - w
+    - r
+    - reply
+    - helpop
+    - ping
+  # Prevent players from using portals or teleporting away mid-match (unless changing world triggers end-match-on-world-change).
+  prevent-portal-in-match: true
+  prevent-teleport-in-match: false
+  # Prevent PvP / mob damage and attacks for players currently in a GameCraft match.
+  prevent-combat-in-match: true
+  # Prevent starting a match while taking combat damage within this many seconds (0 = disabled).
+  combat-tag-block-seconds: 0
+  # Cooldown in seconds between starting matches per player (0 = disabled; bypass: gamecraft.bypass.cooldown).
+  match-cooldown-seconds: 0
+  # Global & per-world active match limits (0 = unlimited).
+  max-concurrent-matches: 0
+  max-matches-per-world: 0
+  # Optional max distance in blocks from the game table before auto-forfeit (0 = disabled).
+  max-distance-from-table: 0
+  # GameModes allowed to start/join GameCraft matches (SPECTATOR blocked by default).
+  allowed-gamemodes:
+    - SURVIVAL
+    - ADVENTURE
+    - CREATIVE
+  # Require players to be standing on solid ground before spawning a temporary table.
+  require-on-ground: false
+  # When WorldGuard is installed, skip modifying blocks in protected regions where the player cannot build
+  # (runs the match cleanly using virtual table coordinates without placing temporary slabs).
+  respect-worldguard-protection: true
+
+# Optional hooks for modern Paper ecosystem plugins (all gracefully disabled when the plugin is absent).
+integrations:
+  luckperms:
+    enabled: true
+    # Register live LuckPerms ContextCalculator contexts:
+    # gamecraft:in-game, gamecraft:game, gamecraft:mode, gamecraft:in-match-chat
+    register-contexts: true
+    # Use LuckPerms cached permission & meta lookups for fast main-thread checks.
+    optimize-permission-checks: true
+  viaversion:
+    enabled: true
+    # How to handle legacy Java clients (< 1.21.6, protocol < 771) connecting via ViaBackwards / ViaRewind
+    # whose client does not support Minecraft 1.21.6+ Dialog screens:
+    #   chat-fallback (recommended): interactive clickable chat lobby & board menus (playable down to 1.8!)
+    #   allow-dialog: send modern Dialog packets anyway (let ViaBackwards attempt translation)
+    #   block: politely block starting matches on < 1.21.6 clients
+    legacy-mode: chat-fallback
+    # Skip sending modern advancement toast packets to 1.8-1.11 ViaRewind clients (use ActionBar instead).
+    safe-legacy-toasts: true
+  multiverse:
+    enabled: true
+  discordsrv:
+    enabled: true
+    # DiscordSRV channel name (from DiscordSRV config.yml, e.g. 'gamecraft' or 'global') OR raw Discord channel ID.
+    channel: global
+    # Send rich Discord embeds instead of plain text messages.
+    use-embeds: true
+    # Post match completion results to Discord.
+    announce-matches: true
+    # Only announce human vs human PvP matches (skip vs-Computer and Solo matches).
+    announce-pvp-only: false
+    # Minimum match duration in seconds before announcing to Discord (filters instant forfeits).
+    min-duration-seconds: 15
+    # Post a celebratory Discord embed when a player hits a win-streak milestone (0 = disabled).
+    announce-streak-milestone: 5
+    # Announce new multiplayer rooms waiting for players in Discord.
+    announce-rooms: false
+    # Mention linked DiscordSRV accounts (<@discordId>) when announcing winners/milestones.
+    mention-linked-accounts: false
+    # Embed accent color (hex RGB).
+    embed-color: "#FFB703"
+
 storage:
-  # Use mariadb for shared network data behind a proxy.
+  # SQLite (WAL mode) for standalone servers; MariaDB for multi-server networks & shared leaderboards.
   type: sqlite
   sqlite-file: gamecraft.db
   mariadb:
@@ -17,6 +142,50 @@ storage:
     username: gamecraft
     password: ""
     use-ssl: false
+
+flags:
+  # If BetterChat is installed, GameCraft automatically reads each player's country flag from BetterChat.
+  # If BetterChat is NOT installed, GameCraft manages flags strictly inside GameCraft UIs, match chat & leaderboards
+  # (never touching outside server chat, nametags, or other plugins, and never translating messages).
+  enabled: true
+  use-glyphs: true
+  prompt-on-first-play: true
+
+chat:
+  # Automatically switches multiplayer match participants into a private Match Chat Channel.
+  # Integrates with VentureChat via reflection when installed; works standalone when VentureChat is absent.
+  auto-match-channel: true
+  global-prefix: "!"
+  # Optional: name of a dedicated VentureChat channel to switch players into during matches (leave empty to isolate cleanly).
+  venturechat-channel: ""
+
+resource-pack:
+  # source: manifest (default — uses URL & SHA-1 from manifest.xml), custom (uses public-url/sha1), self-hosted, or disabled.
+  enabled: true
+  source: manifest
+  prompt-on-join: true
+  skip-if-modded: true
+  required: false
+  public-url: ""
+  sha1: ""
+  prompt: "Download the GameCraft 2D Boards, Flags & 3D Pieces pack?"
+  host:
+    enabled: false
+    bind-address: 0.0.0.0
+    port: 8765
+
+bedrock:
+  # Floodgate / Bedrock players ALWAYS use 3D tabletops + Cumulus Forms UI (never Java-font 2D dialogs)
+  # and require the Bedrock resource pack (automatically bundled in gc-geyser-addon.jar).
+  enabled: true
+  auto-open-forms: true
+  require-resource-pack: true
+
+ui:
+  # Live in-game HUD notifications: top-right Toasts, TabList match seat rosters, and active-turn BossBars.
+  toasts: true
+  tablist: true
+  bossbar: true
 
 ai:
   enabled: false
@@ -48,20 +217,8 @@ ai:
       api-key-env: GAMECRAFT_OPENROUTER_API_KEY
       model: openai/gpt-4o-mini
 
-resource-pack:
-  # The core embeds one Java pack and can serve it itself. Set public-url to the server's
-  # externally reachable URL; players will be prompted automatically when they join.
-  enabled: true
-  required: false
-  public-url: ""
-  prompt: "Download the GameCraft boards and game pieces?"
-  host:
-    enabled: true
-    bind-address: 0.0.0.0
-    port: 8765
-
 proxy:
-  # Set to velocity or bungeecord on backend servers that use a companion.
+  # Set to velocity or bungeecord on backend servers that use gc-velocity.jar or gc-bungeecord.jar.
   type: none
 
 messages:

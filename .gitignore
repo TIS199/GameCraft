@@ -1,14 +1,62 @@
-.gradle/
+# Local / private scratch & platform descriptions
+others/
+
+# Build outputs, compiled artifacts & distributions
 build/
 **/build/
+distributions/
+**/distributions/
+out/
+target/
 **/bin/
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+*.mcpack
+docs/docs.zip
+
+# Gradle & mod-loader caches
+.gradle/
+**/.gradle/
+.loom-cache/
+**/.loom-cache/
+.kotlin/
+**/.kotlin/
+
+# IDE & editor files
 .idea/
 *.iml
+*.ipr
+*.iws
+.classpath
+.project
+.settings/
+*.swp
+*.swo
+*~
+
+# Local server / runtime / test data
 run/
+**/run/
 server/
 plugins/
+logs/
 *.log
 *.db
 *.db-shm
 *.db-wal
+*.tmp
+*.bak
 local.properties
+
+# Python caches & virtual environments
+__pycache__/
+**/__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Secrets & OS junk
+.env
+.env.*
+.DS_Store
+Thumbs.db

@@ -3,76 +3,53 @@ plugins {
 }
 
 val packOutput = layout.buildDirectory.dir("packs")
-val generateJavaPacks by tasks.registering(Exec::class) {
+
+val generatePacks = tasks.register<Exec>("generatePacks") {
     group = "distribution"
-    description = "Regenerates the Java game furniture and card textures from the checked-in pixel-art source."
+    description = "Compiles all 8 GameCraft games into unified Java and Bedrock/Geyser resource packs at once."
     workingDir = projectDir
     executable = providers.gradleProperty("pythonExecutable").orElse("python3").get()
     args("scripts/generate_java_packs.py")
 }
 
-val javaLegacyPack by tasks.registering(Zip::class) {
+// Alias kept for backwards script compatibility
+tasks.register("generateJavaPacks") {
     group = "distribution"
-    description = "Packages 3D game models for Java 1.20 through 1.21.3 clients."
-    from(layout.projectDirectory.dir("src/main/packs/java-legacy"))
-    archiveFileName.set("gamecraft-java-legacy.zip")
-    destinationDirectory.set(packOutput)
-    dependsOn(generateJavaPacks)
+    dependsOn(generatePacks)
 }
 
-val javaModernPack by tasks.registering(Zip::class) {
+val javaPack = tasks.register<Zip>("javaPack") {
     group = "distribution"
-    description = "Packages 3D game models for Java 1.21.4 and later clients."
+    description = "Packages all GameCraft 3D models, textures, and item definitions into one unified Java pack."
     from(layout.projectDirectory.dir("src/main/packs/java-modern"))
-    archiveFileName.set("gamecraft-java-modern.zip")
+    archiveFileName.set("gamecraft-resource-pack.zip")
     destinationDirectory.set(packOutput)
-    dependsOn(generateJavaPacks)
+    dependsOn(generatePacks)
 }
 
-val javaUniversalPack by tasks.registering(Zip::class) {
+val bedrockPack = tasks.register<Zip>("bedrockPack") {
     group = "distribution"
-    description = "Packages both legacy and modern item definitions for automatic Java client delivery."
-    from(layout.projectDirectory.dir("src/main/packs/java-universal"))
-    archiveFileName.set("gamecraft-java-universal.zip")
+    description = "Packages all 200 GameCraft item/card/piece textures and item_texture.json into one Geyser/Bedrock .mcpack."
+    from(layout.projectDirectory.dir("src/main/packs/bedrock-compiled"))
+    archiveFileName.set("gamecraft-bedrock.mcpack")
     destinationDirectory.set(packOutput)
-    dependsOn(generateJavaPacks)
+    dependsOn(generatePacks)
 }
 
-val bedrockCorePack by tasks.registering(Zip::class) {
+val copyGeyserMappings = tasks.register<Copy>("copyGeyserMappings") {
     group = "distribution"
-    description = "Packages the GameCraft Bedrock core resource pack for Geyser."
-    from(layout.projectDirectory.dir("src/main/packs/bedrock"))
-    archiveFileName.set("gamecraft-bedrock-core.mcpack")
-    destinationDirectory.set(packOutput)
+    description = "Copies standalone Geyser custom_mappings JSON into build/packs."
+    from(layout.projectDirectory.file("src/main/packs/geyser-mappings/gamecraft-mappings.json"))
+    into(packOutput)
+    dependsOn(generatePacks)
 }
 
-val buildPacks by tasks.registering {
+val buildPacks = tasks.register("buildPacks") {
     group = "distribution"
-    description = "Packages legacy and modern Java 3D assets plus the Bedrock base pack."
-    dependsOn(javaLegacyPack, javaModernPack, javaUniversalPack, bedrockCorePack)
-}
-
-val gamePackNames = listOf("chess", "ludo", "chinese-checkers", "checkers", "monopoly", "uno", "solitaire", "sudoku")
-for (variant in listOf("legacy", "modern")) {
-    for (game in gamePackNames) {
-        val gamePack = tasks.register<Zip>("${game.replace('-', '_')}Java${variant.replaceFirstChar { it.uppercase() }}Pack") {
-            group = "distribution"
-            description = "Packages the standalone ${game} ${variant} resource pack."
-            from(layout.projectDirectory.dir("src/main/packs/game-specific/$variant/$game"))
-            archiveFileName.set("gamecraft-$game-java-$variant.zip")
-            destinationDirectory.set(packOutput)
-            dependsOn(generateJavaPacks)
-        }
-        buildPacks.configure { dependsOn(gamePack) }
-    }
+    description = "Compiles the unified Java resource pack, Geyser/Bedrock .mcpack, and Geyser mappings."
+    dependsOn(javaPack, bedrockPack, copyGeyserMappings)
 }
 
 tasks.assemble {
     dependsOn(buildPacks)
-}
-
-buildPacks.configure {
-    doLast {
-        project.delete(packOutput.get().file("gamecraft-java-core.zip"))
-    }
 }

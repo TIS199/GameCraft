@@ -3,7 +3,12 @@ pluginManagement {
         gradlePluginPortal()
         mavenCentral()
         maven("https://maven.fabricmc.net/")
+        maven("https://maven.neoforged.net/releases")
     }
+}
+
+plugins {
+    id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
 }
 
 dependencyResolutionManagement {
@@ -13,6 +18,7 @@ dependencyResolutionManagement {
     repositories {
         mavenCentral()
         maven("https://repo.papermc.io/repository/maven-public/")
+        maven("https://central.sonatype.com/repository/maven-snapshots/")
         maven("https://repo.md-5.net/content/repositories/snapshots/")
         maven("https://repo.opencollab.dev/main/")
         maven("https://repo.extendedclip.com/content/repositories/placeholderapi/")
@@ -23,6 +29,7 @@ dependencyResolutionManagement {
 rootProject.name = "GameCraft"
 
 include("gamecraft-api")
+include("mod-common")
 include("paper-core")
 include("proxy-velocity")
 include("proxy-bungeecord")
@@ -41,9 +48,13 @@ include("games:gc-sudoku")
 
 // Client builds are split by Minecraft's rendering/networking ABI. 26.x uses
 // unobfuscated Mojang names and a separate Loom plugin, so it cannot reuse the
-// legacy 1.21.x binary.
-listOf("1.20.1", "1.21.1", "1.21.11", "26.1.2", "26.2", "26.3").forEach { mc ->
-    val name = "fabric-$mc"
-    include("client-mods:$name")
-    project(":client-mods:$name").projectDir = file("client-mods/$name")
+// 1.21.11 binary.
+listOf("1.21.11", "26.1.2", "26.2", "26.3").forEach { mc ->
+    val fabricName = "fabric-$mc"
+    include("client-mods:$fabricName")
+    project(":client-mods:$fabricName").projectDir = file("client-mods/$fabricName")
+
+    val neoName = "neoforge-$mc"
+    include("neoforge-mods:$neoName")
+    project(":neoforge-mods:$neoName").projectDir = file("neoforge-mods/$neoName")
 }
