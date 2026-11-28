@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GameCraft — Modular 2D &amp; 3D Tabletop Games for Minecraft</title>
+  <meta name="description" content="Turn any Minecraft server or world into a living tabletop arcade. 8 modular board, card &amp; puzzle games in zero-mod 2D Dialogs or animated 3D tabletops across Paper, Folia, Fabric, NeoForge, Velocity, BungeeCord, and Geyser/Bedrock.">
+  <meta property="og:title" content="GameCraft — Modular 2D &amp; 3D Tabletop Games for Minecraft">
+  <meta property="og:description" content="Play Chess, Checkers, Ludo, Chinese Checkers, Monopoly, UNO, Solitaire &amp; Sudoku in vanilla 2D Dialogs or animated 3D tabletops across Paper/Folia, Fabric, NeoForge &amp; Bedrock.">
+  <meta property="og:image" content="https://raw.githubusercontent.com/TIS199/GameCraft/main/docs/assets/banner.png">
+  <meta name="theme-color" content="#ffb703">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&amp;family=Outfit:wght@700;800;900&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="bg-ambient" aria-hidden="true"></div>
+  <div class="bg-grid" aria-hidden="true"></div>
+
+  <!-- Navbar -->
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a href="#" class="brand">
+        <span class="brand-mark">GC</span>
+        <span>GameCraft</span>
+        <span class="version-pill">v3.2467</span>
+      </a>
+
+      <nav class="nav-links" id="navLinks" aria-label="Main navigation">
+        <a href="#compare">2D vs 3D</a>
+        <a href="#games">8 Games</a>
+        <a href="#ecosystem">Ecosystem</a>
+        <a href="#features">Features</a>
+        <a href="#downloads">Downloads</a>
+        <a href="https://github.com/TIS199/GameCraft/blob/main/docs/README.md" target="_blank" rel="noopener">Docs</a>
+      </nav>
+
+      <div class="nav-actions">
+        <a class="btn btn-secondary btn-sm" href="https://github.com/TIS199/GameCraft" target="_blank" rel="noopener">GitHub</a>
+        <a class="btn btn-primary btn-sm" href="#downloads">Download</a>
+        <button class="nav-toggle" id="navToggle" aria-label="Toggle navigation">☰</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container">
+        <div class="hero-grid">
+          <div>
+            <div class="eyebrow">
+              <span class="dot"></span>
+              Minecraft 1.21.11 – 26.3 • Zero Chest GUIs • LGPL-3.0
+            </div>
+            <h1>Turn Any Minecraft World Into a <span class="gradient-text">Living Tabletop Arcade</span></h1>
+            <p class="hero-lead">
+              Play <strong>8 modular board, card &amp; puzzle games</strong> in <strong>zero-mod 2D interactive Dialogs</strong> or <strong>animated 3D tabletops</strong> — seamlessly across Paper / Folia, Fabric, NeoForge, Velocity / BungeeCord, and Geyser / Bedrock.
+            </p>
+            <div class="hero-cta">
+              <a class="btn btn-primary" href="#downloads">Download v3.2467</a>
+              <a class="btn btn-secondary" href="#compare">Try 2D vs 3D Slider</a>
+              <a class="btn btn-secondary" href="https://github.com/TIS199/GameCraft" target="_blank" rel="noopener">View Source</a>
+            </div>
+            <div class="platform-pills">
+              <span class="pill"><strong>Paper / Folia</strong> Zero NMS</span>
+              <span class="pill"><strong>Fabric &amp; NeoForge</strong> Universal Mod</span>
+              <span class="pill"><strong>Geyser / Floodgate</strong> Bedrock Forms</span>
+              <span class="pill"><strong>ViaVersion</strong> Down to 1.8.x</span>
+            </div>
+          </div>
+
+          <div class="hero-visual">
+            <div class="banner-frame">
+              <img src="assets/banner.png" alt="GameCraft pixel-art tabletop banner with chess, checkers, UNO cards, dice and Ludo pawns">
+              <div class="hero-preview-row">
+                <div class="mini-shot" data-lightbox="assets/lobby-menu.png" data-caption="Native Minecraft Dialog Lobby (/gc play) — Country flags, 2D/3D switcher, invites, leaderboards & all 8 games.">
+                  <img src="assets/lobby-menu.png" alt="GameCraft Lobby Dialog">
+                  <span>Native Dialog Lobby</span>
+                </div>
+                <div class="mini-shot" data-lightbox="assets/uno-victory-hud.png" data-caption="Live Victory HUD, custom 20x20 top-right GameCraft Toasts, and color-coded match logs.">
+                  <img src="assets/uno-victory-hud.png" alt="GameCraft Victory HUD and Custom Toasts">
+                  <span>Custom Toasts &amp; HUD</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="stats-strip">
+          <div class="stat-card">
+            <div class="num">8</div>
+            <div class="lbl">Pure-Java Game Modules</div>
+          </div>
+          <div class="stat-card">
+            <div class="num">2D + 3D</div>
+            <div class="lbl">Live Mid-Match Switching</div>
+          </div>
+          <div class="stat-card">
+            <div class="num">249</div>
+            <div class="lbl">Twemoji Country Flags</div>
+          </div>
+          <div class="stat-card">
+            <div class="num">200</div>
+            <div class="lbl">Java &amp; Bedrock Item Models</div>
+          </div>
+          <div class="stat-card">
+            <div class="num">0</div>
+            <div class="lbl">Chest GUIs or Mixins</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive 2D vs 3D Showcase -->
+    <section class="section" id="compare">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-tag">Interactive Showcase</span>
+          <h2>Vanilla 2D Dialogs <span class="gradient-text">vs.</span> Modded 3D Tabletops</h2>
+          <p>Unmodded Java players play in crisp bitmap-font 2D Dialogs; Fabric &amp; NeoForge players see sculpted 3D tables right beside them. Drag the slider to compare the exact same match!</p>
+        </div>
+
+        <div class="compare-shell">
+          <div class="compare-toolbar">
+            <div class="tab-group" role="tablist" aria-label="Choose game comparison">
+              <button class="tab-btn active" data-compare="chess" role="tab">Chess</button>
+              <button class="tab-btn" data-compare="uno" role="tab">UNO</button>
+              <button class="tab-btn" data-compare="sudoku" role="tab">Sudoku</button>
+              <button class="tab-btn" data-compare="solitaire" role="tab">Solitaire</button>
+            </div>
+            <button class="btn btn-secondary btn-sm" id="toggleCompareView">Switch to Side-by-Side</button>
+          </div>
+
+          <div class="compare-stage" id="compareStage">
+            <img class="compare-img" id="compareImg3d" src="assets/chess-3d-table.png" alt="3D Modded Tabletop view">
+            <div class="compare-overlay" id="compareOverlay">
+              <img class="compare-img" id="compareImg2d" src="assets/chess-2d-toasts.png" alt="2D Vanilla Dialog view">
+            </div>
+            <span class="compare-badge left">Vanilla 2D Dialog (No Mod!)</span>
+            <span class="compare-badge right">Modded 3D Tabletop</span>
+            <div class="compare-divider" id="compareDivider">
+              <div class="compare-handle">⇄</div>
+            </div>
+            <input class="compare-range" id="compareRange" type="range" min="0" max="100" value="50" aria-label="Drag to compare 2D and 3D gameplay">
+          </div>
+
+          <div class="compare-side-grid" id="compareSideGrid">
+            <div class="compare-side-card" onclick="document.getElementById('lightboxImg').src=this.querySelector('img').src;document.getElementById('lightboxCaption').textContent=this.querySelector('.cap').textContent;document.getElementById('lightbox').classList.add('open')">
+              <img id="sideImg2d" src="assets/chess-2d-toasts.png" alt="2D View">
+              <div class="cap" id="sideCap2d"></div>
+            </div>
+            <div class="compare-side-card" onclick="document.getElementById('lightboxImg').src=this.querySelector('img').src;document.getElementById('lightboxCaption').textContent=this.querySelector('.cap').textContent;document.getElementById('lightbox').classList.add('open')">
+              <img id="sideImg3d" src="assets/chess-3d-table.png" alt="3D View">
+              <div class="cap" id="sideCap3d"></div>
+            </div>
+          </div>
+
+          <div class="compare-caption" id="compareCaption"></div>
+        </div>
+
+        <div class="gallery-strip">
+          <div class="gallery-card" data-lightbox="assets/lobby-menu.png" data-caption="Native Minecraft Dialog Lobby (/gc play) with country flag badge, live 2D/3D switcher, invites, leaderboards & all 8 games.">
+            <img src="assets/lobby-menu.png" alt="GameCraft Lobby Menu">
+            <div class="g-body">
+              <div class="g-title">Native Dialog Lobby</div>
+              <div class="g-sub">/gc play • Zero chest GUIs</div>
+            </div>
+          </div>
+          <div class="gallery-card" data-lightbox="assets/uno-setup-dialog.png" data-caption="Rich Match Setup Dialog — Choose Solo / vs Computer / Multiplayer rooms, total seats slider, AI difficulty, turn clocks & timeout rules.">
+            <img src="assets/uno-setup-dialog.png" alt="UNO Setup Dialog">
+            <div class="g-body">
+              <div class="g-title">Match Setup &amp; Clocks</div>
+              <div class="g-sub">Seats, AI difficulty &amp; timers</div>
+            </div>
+          </div>
+          <div class="gallery-card" data-lightbox="assets/uno-victory-hud.png" data-caption="Victory Screen, custom top-right GameCraft Toasts with 20x20 icons, and color-coded match event logs.">
+            <img src="assets/uno-victory-hud.png" alt="Victory HUD and Toasts">
+            <div class="g-body">
+              <div class="g-title">Victory HUD &amp; Toasts</div>
+              <div class="g-sub">BossBar, TabList &amp; Toasts</div>
+            </div>
+          </div>
+          <div class="gallery-card" data-lightbox="assets/profile-stats-flags.png" data-caption="Player Profile Dialog showing country flag badge, render mode preference, per-game ELO, W-L-D, winrate & best streaks.">
+            <img src="assets/profile-stats-flags.png" alt="Player Profile and Flags">
+            <div class="g-body">
+              <div class="g-title">Flags &amp; ELO Profiles</div>
+              <div class="g-sub">249 country flags &amp; stats</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 8 Modular Games -->
+    <section class="section" id="games">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-tag">100% Modular Pure-Java</span>
+          <h2>8 Classic Games — <span class="gradient-text">Drop In Only What You Want</span></h2>
+          <p>Not a single game is hardcoded into the core. Paper, Folia, Fabric, and NeoForge all load the exact same 8 standalone module JARs via Java <code>ServiceLoader</code>.</p>
+        </div>
+
+        <div class="filter-bar">
+          <button class="filter-btn active" data-filter="all">All 8 Games</button>
+          <button class="filter-btn" data-filter="board">Board Games</button>
+          <button class="filter-btn" data-filter="card">Card Games</button>
+          <button class="filter-btn" data-filter="puzzle">Puzzle</button>
+          <button class="filter-btn" data-filter="multi">Multiplayer</button>
+          <button class="filter-btn" data-filter="solo">Solo / AI</button>
+        </div>
+
+        <div class="games-grid">
+          <article class="game-card" data-tags="board multi solo">
+            <div class="game-top">
+              <div class="game-icon">K</div>
+              <span class="game-players">1–2 Players</span>
+            </div>
+            <h3>Chess</h3>
+            <p>Full legal move validation via Chesslib with promotions, castling, en passant, draw offers &amp; external Stockfish UCI AI (4 levels).</p>
+            <div class="game-meta">
+              <span class="jar-tag">chess.jar</span>
+              <button class="copy-mini" data-copy="/gc play chess computer hard">Copy cmd</button>
+            </div>
+          </article>
+
+          <article class="game-card" data-tags="board multi solo">
+            <div class="game-top">
+              <div class="game-icon">◎</div>
+              <span class="game-players">1–2 Players</span>
+            </div>
+            <h3>Checkers</h3>
+            <p>Classic 8×8 American Checkers with compulsory captures, multi-jump chains, automatic kinging, and 4 built-in AI levels.</p>
+            <div class="game-meta">
+              <span class="jar-tag">checkers.jar</span>
+              <button class="copy-mini" data-copy="/gc play checkers computer medium">Copy cmd</button>
+            </div>
+          </article>
+
+          <article class="game-card" data-tags="board multi solo">
+            <div class="game-top">
+              <div class="game-icon">⚅</div>
+              <span class="game-players">2–4 Players</span>
+            </div>
+            <h3>Ludo</h3>
+            <p>15×15 cross board with animated 3D dice, captures, safe star tiles, home lanes, exact finish rolls &amp; optional 2v2 teams.</p>
+            <div class="game-meta">
+              <span class="jar-tag">ludo.jar</span>
+              <button class="copy-mini" data-copy="/gc play ludo computer medium 4">Copy cmd</button>
+            </div>
+          </article>
+
+          <article class="game-card" data-tags="board multi solo">
+            <div class="game-top">
+              <div class="game-icon">★</div>
+              <span class="game-players">2–6 Players</span>
+            </div>
+            <h3>Chinese Checkers</h3>
+            <p>121-hole six-pointed star hexagram marble strategy supporting single steps, long chained hops &amp; built-in bots.</p>
+            <div class="game-meta">
+              <span class="jar-tag">chinese-checkers.jar</span>
+              <button class="copy-mini" data-copy="/gc play chinese-checkers computer medium">Copy cmd</button>
+            </div>
+          </article>
+
+          <article class="game-card" data-tags="board multi solo">
+            <div class="game-top">
+              <div class="game-icon">$</div>
+              <span class="game-players">2–6 Players</span>
+            </div>
+            <h3>Monopoly</h3>
+            <p>Properties, rent, houses, hotels, Chance/Chest cards, jail, auctions, bankruptcy &amp; live TabList net-worth standings.</p>
+            <div class="game-meta">
+              <span class="jar-tag">monopoly.jar</span>
+              <button class="copy-mini" data-copy="/gc play monopoly computer medium 4">Copy cmd</button>
+            </div>
+          </article>
+
+          <article class="game-card" data-tags="card multi solo">
+            <div class="game-top">
+              <div class="game-icon">+4</div>
+              <span class="game-players">2–10 Players</span>
+            </div>
+            <h3>UNO</h3>
+            <p>Color/number cards, Skip, Reverse, +2, Wild +4, UNO call penalties, 2D playable highlights &amp; private 3D fanned hands.</p>
+            <div class="game-meta">
+              <span class="jar-tag">uno.jar</span>
+              <button class="copy-mini" data-copy="/gc play uno computer medium 4">Copy cmd</button>
+            </div>
+          </article>
+
+          <article class="game-card" data-tags="card solo">
+            <div class="game-top">
+              <div class="game-icon">A♠</div>
+              <span class="game-players">Solo</span>
+            </div>
+            <h3>Solitaire</h3>
+            <p>Classic Klondike Solitaire with Draw-1 &amp; Draw-3 modes, stock recycling, partial/full cascade moves &amp; hover previews.</p>
+            <div class="game-meta">
+              <span class="jar-tag">solitaire.jar</span>
+              <button class="copy-mini" data-copy="/gc play solitaire solo">Copy cmd</button>
+            </div>
+          </article>
+
+          <article class="game-card" data-tags="puzzle multi solo">
+            <div class="game-top">
+              <div class="game-icon">9×9</div>
+              <span class="game-players">1–9 Players</span>
+            </div>
+            <h3>Sudoku</h3>
+            <p>Valid 9×9 puzzle generator with locked clues, digit eraser &amp; solo puzzle solving or live multiplayer speed races.</p>
+            <div class="game-meta">
+              <span class="jar-tag">sudoku.jar</span>
+              <button class="copy-mini" data-copy="/gc play sudoku solo medium">Copy cmd</button>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Ecosystem & Platforms -->
+    <section class="section" id="ecosystem">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-tag">Cross-Platform Ecosystem</span>
+          <h2>One Protocol. <span class="gradient-text">Every Server &amp; Loader.</span></h2>
+          <p>Switch tabs to explore how PaperMC, Fabric, NeoForge, Velocity/BungeeCord, and Geyser/Bedrock link together seamlessly.</p>
+        </div>
+
+        <div class="eco-panel">
+          <div class="tab-group" role="tablist" aria-label="Choose GameCraft platform">
+            <button class="tab-btn active" data-eco="paper" role="tab">Paper / Folia</button>
+            <button class="tab-btn" data-eco="fabric" role="tab">Fabric Universal</button>
+            <button class="tab-btn" data-eco="neoforge" role="tab">NeoForge Universal</button>
+            <button class="tab-btn" data-eco="proxy" role="tab">Velocity / BungeeCord</button>
+            <button class="tab-btn" data-eco="bedrock" role="tab">Geyser / Bedrock</button>
+          </div>
+
+          <div class="eco-grid">
+            <div class="eco-info">
+              <h3 id="ecoTitle"></h3>
+              <p id="ecoDesc"></p>
+              <ul class="check-list" id="ecoBullets"></ul>
+              <div style="display:flex;flex-wrap:wrap;gap:0.65rem">
+                <a class="btn btn-primary btn-sm" id="ecoModrinthBtn" href="https://modrinth.com/plugin/gamecraft-papermc" target="_blank" rel="noopener">View on Modrinth</a>
+                <a class="btn btn-secondary btn-sm" href="https://github.com/TIS199/GameCraft/releases" target="_blank" rel="noopener">GitHub Releases</a>
+              </div>
+            </div>
+
+            <div>
+              <div class="code-card">
+                <div class="code-head">
+                  <span id="ecoCodeTitle">config.yml</span>
+                  <button class="copy-mini" id="copyEcoCode">Copy</button>
+                </div>
+                <pre><code id="ecoCode"></code></pre>
+              </div>
+              <div class="eco-callout" id="ecoCallout"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Features & Searchable Reference -->
+    <section class="section" id="features">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-tag">Built for Real Servers</span>
+          <h2>Production-Grade <span class="gradient-text">Polish &amp; Safety</span></h2>
+          <p>Zero global chat pollution, zero DiscordSRV leaks, zero broken spawn regions, and zero inventory loss.</p>
+        </div>
+
+        <div class="bento-grid">
+          <div class="bento-card">
+            <span class="bento-badge">STRICTLY SCOPED</span>
+            <h3>249 Country Flags</h3>
+            <p>Reads flags from BetterChat when installed, or ships all 249 Twemoji flags + Earth via <code>/gc flag</code> — displaying <code>[flag] Name</code> strictly inside GameCraft UIs, match chat &amp; leaderboards.</p>
+          </div>
+          <div class="bento-card">
+            <span class="bento-badge">ZERO LEAKS</span>
+            <h3>Private Match Chat</h3>
+            <p>Multiplayer matches auto-switch participants into a private Match Chat channel (<code>!msg</code> escapes globally). Reflectively hooks VentureChat and blocks private match leaks to DiscordSRV.</p>
+          </div>
+          <div class="bento-card">
+            <span class="bento-badge">SQLITE WAL + MARIADB</span>
+            <h3>ELO &amp; Win Leaderboards</h3>
+            <p>Tracks per-game &amp; overall PvP ELO, wins, losses, draws, winrate &amp; streaks (<code>/gc lb</code>, <code>/gc stats</code>), backed by SQLite WAL or shared network-wide MariaDB.</p>
+          </div>
+          <div class="bento-card">
+            <span class="bento-badge">WORLDGUARD AWARE</span>
+            <h3>3×3 Tables &amp; Chairs</h3>
+            <p>Auto-spawns temporary tables that cleanly restore blocks when done — or runs on a virtual anchor inside WorldGuard-protected spawns! Place persistent tables via <code>/gc furniture</code>.</p>
+          </div>
+          <div class="bento-card">
+            <span class="bento-badge">CENTRAL MANIFEST.XML</span>
+            <h3>In-Game Auto-Updater</h3>
+            <p>Drives live <code>/gc news</code> announcements, SHA-256 verified <code>/gc update core|module</code> downloads, <code>/gc clientmod</code> links, and automatic Java resource pack prompting.</p>
+          </div>
+          <div class="bento-card">
+            <span class="bento-badge">LIVE MATCH HUDS</span>
+            <h3>Toasts, TabList &amp; BossBar</h3>
+            <p>Custom 20×20 icon Toasts (or advancement Toasts for vanilla/Bedrock), turn BossBars, dynamic TabList seat rosters, and safe automatic inventory save/restore on forfeit or disconnect.</p>
+          </div>
+        </div>
+
+        <!-- Searchable Commands & PlaceholderAPI Explorer -->
+        <div class="explorer-box">
+          <div class="explorer-top">
+            <div class="tab-group" role="tablist" aria-label="Reference mode">
+              <button class="tab-btn active" data-ref="commands" role="tab">Commands (15)</button>
+              <button class="tab-btn" data-ref="papi" role="tab">PlaceholderAPI (14)</button>
+            </div>
+            <input class="search-input" id="refSearch" type="search" placeholder="Search commands or placeholders (e.g. elo, flag, top, update)...">
+          </div>
+          <div class="ref-list" id="refList"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Download Center -->
+    <section class="section" id="downloads">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-tag">Release v3.2467</span>
+          <h2>Download <span class="gradient-text">GameCraft</span></h2>
+          <p>All 24 compiled artifacts — server core, all 8 game module JARs, unified Java &amp; Bedrock resource packs, proxy companions, and Fabric/NeoForge mods — are hosted on <a href="https://github.com/TIS199/GameCraft/releases" target="_blank" rel="noopener">GitHub Releases</a> and across our 4 Modrinth projects.</p>
+        </div>
+
+        <div class="dl-grid">
+          <div class="dl-card featured">
+            <h3>Paper / Folia Core &amp; Resource Pack</h3>
+            <p>Drop <code>GameCraft.jar</code> into <code>plugins/</code>. The <strong>Java Resource Pack</strong> is essential for vanilla 2D Dialog boards &amp; country flags (auto-prompted via <code>manifest.xml</code>, or download below for manual hosting).</p>
+            <div class="dl-links">
+              <a class="dl-chip" href="https://github.com/TIS199/GameCraft/releases/download/v3.2467/GameCraft.jar">GameCraft.jar</a>
+              <a class="dl-chip important" href="https://github.com/TIS199/GameCraft/releases/download/v3.2467/gamecraft-resource-pack.zip">gamecraft-resource-pack.zip (Essential 2D)</a>
+              <a class="dl-chip" href="https://modrinth.com/plugin/gamecraft-papermc" target="_blank" rel="noopener">Modrinth Page ↗</a>
+            </div>
+          </div>
+
+          <div class="dl-card">
+            <h3>8 Shared Game Module JARs</h3>
+            <p>Drop into <code>plugins/GameCraft/modules/</code> (Paper) or <code>config/gamecraft/modules/</code> (Fabric/NeoForge) — or run <button class="copy-mini" data-copy="/gc update module all">/gc update module all</button> in-game!</p>
+            <div class="dl-links">
+              <a class="dl-chip" href="https://github.com/TIS199/GameCraft/releases/download/v3.2467/chess.jar">chess.jar</a>
+              <a class="dl-chip" href="https://github.com/TIS199/GameCraft/releases/download/v3.2467/checkers.jar">checkers.jar</a>
+              <a class="dl-chip" href="https://github.com/TIS199/GameCraft/releases/download/v3.2467/ludo.jar">ludo.jar</a>
+              <a class="dl-chip" href="https://github.com/TIS199/GameCraft/releases/download/v3.2467/chinese-checkers.jar">chinese-checkers.jar</a>
+              <a class="dl-chip" href="https://github.com/TIS199/GameCraft/releases/download/v3.2467/monopoly.jar">monopoly.jar</a>
+              <a class="dl-chip" href="https://github.com/TIS199/GameCraft/releases/download/v3.2467/uno.jar">uno.jar</a>
+              <a class="dl-chip" href="https://github.com/TIS199/GameCraft/releases/download/v3.2467/solitaire.jar">solitaire.jar</a>
+              <a class="dl-chip" href="https://github.com/TIS199/GameCraft/releases/download/v3.2467/sudoku.jar">sudoku.jar</a>
+            </div>
+          </div>
+
+          <div class="dl-card">
+            <h3>Fabric &amp; NeoForge Universal Mods</h3>
+            <p>Pick your Minecraft version — each JAR works as a 3D Client, Dedicated Server, or Singleplayer/LAN mod (<span id="javaVerNote">Requires Java 21+</span>).</p>
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.65rem">
+              <label for="mcVerSelect" style="font-size:0.84rem;color:var(--text-muted);font-weight:700">Minecraft:</label>
+              <select id="mcVerSelect" class="search-input" style="min-width:140px;max-width:160px;padding:0.45rem 0.7rem">
+                <option value="1.21.11">1.21.11</option>
+                <option value="26.1.2">26.1.2</option>
+                <option value="26.2">26.2</option>
+                <option value="26.3">26.3</option>
+              </select>
+            </div>
+            <div class="dl-links">
+              <a class="dl-chip" id="fabricDlLink" href="https://github.com/TIS199/GameCraft/releases/download/v3.2467/gamecraft-fabric-1.21.11-3.2467.1.21.11.jar">Fabric 1.21.11 (.jar)</a>
+              <a class="dl-chip" id="neoforgeDlLink" href="https://github.com/TIS199/GameCraft/releases/download/v3.2467/gamecraft-neoforge-1.21.11-3.2467.1.21.11.jar">NeoForge 1.21.11 (.jar)</a>
+              <a class="dl-chip" href="https://modrinth.com/mod/gamecraft-fabric" target="_blank" rel="noopener">Modrinth Fabric ↗</a>
+              <a class="dl-chip" href="https://modrinth.com/mod/gamecraft-neoforge" target="_blank" rel="noopener">Modrinth NeoForge ↗</a>
+            </div>
+          </div>
+
+          <div class="dl-card">
+            <h3>Proxies, Bedrock &amp; Developer SPI</h3>
+            <p>Velocity (<code>3.4+</code>/<code>4.x</code>), BungeeCord/Waterfall (<code>1.21+</code>), Geyser Bedrock extension (<code>gc-geyser-addon.jar</code> embeds <code>.mcpack</code> automatically), and compile-time SPI.</p>
+            <div class="dl-links">
+              <a class="dl-chip" href="https://github.com/TIS199/GameCraft/releases/download/v3.2467/gc-velocity.jar">gc-velocity.jar</a>
+              <a class="dl-chip" href="https://github.com/TIS199/GameCraft/releases/download/v3.2467/gc-bungeecord.jar">gc-bungeecord.jar</a>
+              <a class="dl-chip important" href="https://github.com/TIS199/GameCraft/releases/download/v3.2467/gc-geyser-addon.jar">gc-geyser-addon.jar</a>
+              <a class="dl-chip" href="https://github.com/TIS199/GameCraft/releases/download/v3.2467/gamecraft-bedrock.mcpack">gamecraft-bedrock.mcpack</a>
+              <a class="dl-chip" href="https://github.com/TIS199/GameCraft/releases/download/v3.2467/gamecraft-api-3.2467.jar">gamecraft-api-3.2467.jar</a>
+              <a class="dl-chip" href="https://modrinth.com/plugin/gamecraft-proxy" target="_blank" rel="noopener">Modrinth Proxy ↗</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer>
+    <div class="container">
+      <div class="footer-grid">
+        <div style="display:flex;align-items:center;gap:0.85rem;flex-wrap:wrap">
+          <a href="#" class="brand">
+            <span class="brand-mark">GC</span>
+            <span>GameCraft</span>
+          </a>
+          <span class="bd-badge" title="Proudly made in Bangladesh">
+            <span class="bd-left">Made in</span>
+            <span class="bd-right">Bangladesh 🇧🇩</span>
+          </span>
+        </div>
+
+        <div class="footer-links">
+          <a href="https://github.com/TIS199/GameCraft" target="_blank" rel="noopener">GitHub</a>
+          <a href="https://github.com/TIS199/GameCraft/releases" target="_blank" rel="noopener">Releases</a>
+          <a href="https://modrinth.com/plugin/gamecraft-papermc" target="_blank" rel="noopener">Modrinth</a>
+          <a href="https://bstats.org/plugin/bukkit/GameCraft/35705" target="_blank" rel="noopener">bStats #35705</a>
+          <a href="https://github.com/TIS199/GameCraft/blob/main/LICENSE" target="_blank" rel="noopener">LGPL-3.0 License</a>
+          <a href="https://github.com/TIS199/GameCraft/issues" target="_blank" rel="noopener">Issues</a>
+        </div>
+      </div>
+
+      <div class="footer-note">
+        <span>Built by <strong>TIS199</strong> • Licensed under GNU LGPL-3.0 (third-party <code>gamecraft-api</code> modules welcome under any license).</span>
+        <span>Credits: Rhea, open-toast, BetterChat / Twemoji (CC BY 4.0), WannaPlayChess? (MIT), Chess-Vs-Gemini, Chesslib (Apache-2.0) &amp; Stockfish (external).</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Lightbox Modal -->
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Screenshot preview">
+    <button class="lightbox-close" id="lightboxClose" aria-label="Close preview">✕</button>
+    <div class="lightbox-inner">
+      <img id="lightboxImg" src="" alt="Full screenshot preview">
+      <div class="lightbox-caption" id="lightboxCaption"></div>
+    </div>
+  </div>
+
+  <!-- Copy Toast -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
