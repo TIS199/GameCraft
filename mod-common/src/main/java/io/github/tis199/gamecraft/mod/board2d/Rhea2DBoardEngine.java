@@ -1,5 +1,6 @@
 package io.github.tis199.gamecraft.mod.board2d;
 
+import io.github.tis199.gamecraft.mod.BlackjackBoard;
 import io.github.tis199.gamecraft.api.MenuOption;
 import io.github.tis199.gamecraft.mod.ModDialogSpec;
 import io.github.tis199.gamecraft.mod.text.MiniMessageParser;
@@ -58,6 +59,7 @@ public final class Rhea2DBoardEngine {
             case "monopoly" -> buildMonopoly(sessionId, title, status, options, actionType, yourTurn, clientModInstalled, extraHeaderMini);
             case "uno" -> buildUno(sessionId, title, status, options, actionType, yourTurn, clientModInstalled, extraHeaderMini);
             case "solitaire" -> buildSolitaire(sessionId, title, status, options, actionType, yourTurn, clientModInstalled, extraHeaderMini);
+            case "blackjack" -> buildBlackjack(sessionId, title, status, options, actionType, yourTurn, clientModInstalled, extraHeaderMini);
             case "sudoku" -> buildSudoku(sessionId, title, options, actionType, yourTurn, clientModInstalled, extraHeaderMini);
             default -> buildGenericFallback(sessionId, game, title, status, options, actionType, yourTurn, clientModInstalled, extraHeaderMini);
         };
@@ -887,6 +889,41 @@ public final class Rhea2DBoardEngine {
                 buildHeader(title, boardOpt, yourTurn, extraHeader), 200, rows,
                 hasKeypad ? "<#51CF66>Click a digit 1–9 on the bottom keypad to fill the golden square.</#51CF66>"
                         : "<#63E6BE>Click any unlocked square on the 9×9 board to enter a digit.</#63E6BE>", buttons);
+    }
+
+    private static Board2DPage buildBlackjack(UUID sid, String title, MenuOption status, List<MenuOption> options,
+                                              String actionType, boolean yourTurn, boolean modded, String extraHeader) {
+        List<List<Board2DPage.Span>> rows = new ArrayList<>();
+        if (status != null) {
+            for (BlackjackBoard.Hand hand : BlackjackBoard.hands(status.description())) {
+                rows.add(List.of(new Board2DPage.Span(hand.label(), null, 0xFFD43B, false, null, null)));
+                for (int strip = 0; strip < 3; strip++) {
+                    List<Board2DPage.Span> row = new ArrayList<>();
+                    for (String card : hand.cards()) {
+                        int index = BlackjackBoard.HIDDEN_CARD.equals(card) ? 52 : solitaireCardIndex(card);
+                        char glyph = Board2DGlyphs.strip3(Board2DGlyphs.SOLITAIRE_BASE, index, strip);
+                        row.add(Board2DPage.Span.sprite(Board2DGlyphs.tile(glyph), null, card));
+                        row.add(Board2DPage.Span.spacer(3));
+                    }
+                    rows.add(row);
+                }
+            }
+        }
+        List<ModDialogSpec.ButtonSpec> buttons = new ArrayList<>();
+        var byId = indexOptions(options);
+        if (yourTurn) {
+            for (BlackjackBoard.Control control : BlackjackBoard.CONTROLS) {
+                MenuOption option = byId.get(control.choice());
+                if (option == null) continue;
+                buttons.add(new ModDialogSpec.ButtonSpec("<#FFD43B>" + MiniMessageParser.escape(option.title()) + "</#FFD43B>",
+                        option.description().isEmpty() ? "" : option.description().getFirst(),
+                        110, choiceCmd(sid, actionType, option.id()), false));
+            }
+        }
+        addStandardButtons(buttons, sid, actionType, byId, modded, false);
+        return new Board2DPage("<gradient:#63E6BE:#FFD43B><bold>♠ Blackjack</bold></gradient>",
+                buildHeader(title, null, yourTurn, extraHeader), 260, rows,
+                byId.containsKey("finish") ? "" : "<#ADB5BD>The dealer stands on all 17s.</#ADB5BD>", buttons);
     }
 
     private static Board2DPage buildGenericFallback(UUID sid, String game, String title, MenuOption status,

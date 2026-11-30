@@ -7,6 +7,7 @@ import io.github.tis199.gamecraft.api.GameSessionState;
 import io.github.tis199.gamecraft.api.MatchTimerConfig;
 import io.github.tis199.gamecraft.api.MenuOption;
 import io.github.tis199.gamecraft.mod.board2d.Board2DPage;
+import io.github.tis199.gamecraft.mod.board2d.Board2DGlyphs;
 import io.github.tis199.gamecraft.mod.board2d.Rhea2DBoardEngine;
 import io.github.tis199.gamecraft.mod.compat.ModLuckPermsBridge;
 import io.github.tis199.gamecraft.mod.compat.ViaProtocolSupport;
@@ -317,6 +318,34 @@ class ModCommonTest {
         assertEquals("/gc _choice " + sid + " move cell:0:2", sud.boardRows().get(0).get(3).clickCommand());
         Board2DPage sudWait = Rhea2DBoardEngine.render(sid, "sudoku", "Sudoku", sudOptions, "move", false, false, "");
         assertTrue(sudWait.boardRows().stream().flatMap(List::stream).allMatch(s -> s.clickCommand() == null));
+    }
+
+    @Test
+    void blackjackBoardRendersTheHoleCardAndOnlyOffersCurrentActions() {
+        UUID sid = UUID.randomUUID();
+        String actionType = "blackjack-move";
+        var active = Rhea2DBoardEngine.render(sid, "blackjack", "Hit or stand", List.of(
+                new MenuOption("status", "Blackjack", List.of("Dealer (6): 6♦ Hidden", "You (15): 5♣ K♥")),
+                new MenuOption("hit", "Hit", List.of()),
+                new MenuOption("stand", "Stand", List.of())
+        ), actionType, true, false, "");
+
+        assertEquals("Dealer (6)", active.boardRows().getFirst().getFirst().text());
+        assertEquals("You (15)", active.boardRows().get(4).getFirst().text());
+        assertEquals(Board2DGlyphs.tile(Board2DGlyphs.strip3(Board2DGlyphs.SOLITAIRE_BASE, 52, 0)),
+                active.boardRows().get(1).get(2).text());
+        String commandPrefix = "/gc _choice " + sid + " " + actionType + " ";
+        assertTrue(active.actionButtons().stream().anyMatch(b -> (commandPrefix + "hit").equals(b.command())));
+        assertTrue(active.actionButtons().stream().anyMatch(b -> (commandPrefix + "stand").equals(b.command())));
+
+        var settled = Rhea2DBoardEngine.render(sid, "blackjack", "Dealer wins.", List.of(
+                new MenuOption("status", "Blackjack", List.of("Dealer (17): 6♦ A♣", "You (15): 5♣ K♥")),
+                new MenuOption("finish", "Finish Round", List.of())
+        ), actionType, true, false, "");
+
+        assertEquals("A♣", settled.boardRows().get(1).get(2).hoverMini());
+        assertTrue(settled.actionButtons().stream().anyMatch(b -> (commandPrefix + "finish").equals(b.command())));
+        assertFalse(settled.actionButtons().stream().anyMatch(b -> (commandPrefix + "hit").equals(b.command())));
     }
 
     @Test

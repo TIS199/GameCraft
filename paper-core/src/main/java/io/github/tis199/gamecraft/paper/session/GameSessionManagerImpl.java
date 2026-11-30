@@ -8,6 +8,7 @@ import io.github.tis199.gamecraft.api.GameSession;
 import io.github.tis199.gamecraft.api.GameSessionManager;
 import io.github.tis199.gamecraft.api.GameSessionState;
 import io.github.tis199.gamecraft.api.MenuOption;
+import io.github.tis199.gamecraft.mod.furniture.ModFurnitureManager;
 import io.github.tis199.gamecraft.paper.GameCraftPlugin;
 import io.github.tis199.gamecraft.paper.menu.DialogMenuService;
 import io.papermc.paper.datacomponent.DataComponentTypes;
@@ -538,7 +539,8 @@ public final class GameSessionManagerImpl implements GameSessionManager, Listene
     private static Material controlMaterial(String choice) {
         if (choice.startsWith("promote:") || choice.startsWith("wild:")
                 || choice.equals("roll") || choice.equals("uno") || choice.equals("pass")
-                || choice.equals("draw") || choice.equals("buy") || choice.equals("skip")
+                || choice.equals("draw") || choice.equals("hit") || choice.equals("stand") || choice.equals("finish")
+                || choice.equals("buy") || choice.equals("skip")
                 || choice.equals("end") || choice.equals("cancel") || choice.equals("cancel-promotion")
                 || choice.equals("vback") || choice.equals("rback") || choice.equals("back")) {
             return Material.PAPER;
@@ -549,8 +551,8 @@ public final class GameSessionManagerImpl implements GameSessionManager, Listene
     private static Key tableModelKey(String gameId) {
         if (gameId == null) return Key.key("gamecraft", "table-wood");
         return switch (gameId.toLowerCase(java.util.Locale.ROOT)) {
-            case "chess", "checkers", "ludo", "chinese-checkers", "monopoly", "sudoku", "uno", "solitaire" ->
-                    Key.key("gamecraft", "table-" + gameId.toLowerCase(java.util.Locale.ROOT));
+            case "chess", "checkers", "ludo", "chinese-checkers", "monopoly", "sudoku", "uno", "solitaire", "blackjack" ->
+                    Key.key("gamecraft", ModFurnitureManager.modelId("table", gameId.toLowerCase(java.util.Locale.ROOT)));
             default -> Key.key("gamecraft", "table-wood");
         };
     }
@@ -564,9 +566,10 @@ public final class GameSessionManagerImpl implements GameSessionManager, Listene
             case "draw" -> "uno".equals(gameId)
                     ? Key.key("gamecraft", "uno-draw-pile")
                     : Key.key("gamecraft", "solitaire-deck");
+            case "hit" -> Key.key("gamecraft", "solitaire-deck");
             case "buy" -> Key.key("gamecraft", "action-buy");
-            case "skip" -> Key.key("gamecraft", "action-skip");
-            case "end" -> Key.key("gamecraft", "action-end");
+            case "skip", "stand" -> Key.key("gamecraft", "action-skip");
+            case "end", "finish" -> Key.key("gamecraft", "action-end");
             case "cancel", "cancel-promotion", "vback", "rback", "back" -> Key.key("gamecraft", "action-cancel");
             case "wild:red" -> Key.key("gamecraft", "uno-wild-red");
             case "wild:yellow" -> Key.key("gamecraft", "uno-wild-yellow");

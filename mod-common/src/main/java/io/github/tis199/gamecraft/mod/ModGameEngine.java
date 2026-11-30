@@ -56,7 +56,7 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
     private static final String PREFIX =
             "<dark_gray>[</dark_gray><gradient:#FFB703:#FB8500><bold>✦ GameCraft</bold></gradient><dark_gray>]</dark_gray> ";
     private static final List<String> LEADERBOARD_GAMES = List.of(
-            "overall", "chess", "checkers", "ludo", "chinese-checkers", "monopoly", "uno", "solitaire", "sudoku");
+            "overall", "chess", "checkers", "ludo", "chinese-checkers", "monopoly", "uno", "solitaire", "sudoku", "blackjack");
 
     private final ModPlatform platform;
     private final ExecutorService asyncPool;
@@ -1481,7 +1481,7 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
         try {
             String game = ModFurnitureManager.requireSupportedGame(gameId);
             String label = pretty(game) + ("table".equals(kind) ? " Table" : " Chair");
-            String model = ("table".equals(kind) ? "table-" : "chair-") + game;
+            String model = ModFurnitureManager.modelId("table".equals(kind) ? "table" : "chair", game);
             platform.giveFurnitureItem(target, kind, game, label, model);
             tell(senderId, "<#51CF66>✦ Gave " + esc(label) + " to <#4DABF7>" + esc(platform.playerName(target)) + "</#4DABF7>.</#51CF66>");
         } catch (IllegalArgumentException ex) {

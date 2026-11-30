@@ -1,6 +1,6 @@
 # Game module development
 
-This guide covers the module format used by the GameCraft core and the eight built-in modules in `games/`. Game code ships as a separate JAR and can be enabled or omitted by each server owner.
+This guide covers the module format used by the GameCraft core and the modules in `games/`. Each game ships as a separate JAR that server owners can enable individually.
 
 ## Existing games
 
@@ -14,6 +14,7 @@ This guide covers the module format used by the GameCraft core and the eight bui
 | `uno` | 2–10 | Yes | Number/action cards, wild colors, skip/reverse/draw effects, UNO calls/penalties, and private UNO hand screen. |
 | `solitaire` | 1 | No | Klondike draw-one or draw-three with stock recycling, partial/full tableau run moves, and foundation stacks. |
 | `sudoku` | 1–9 | No | Valid 9×9 generator, distinct immutable clue tiles vs player-placed tiles, digit eraser/cancel, and multiplayer co-op/race. |
+| `blackjack` | 1 | Automatic dealer | One hand per match. Hit or stand, then select Finish Round to close the table. The dealer stands on soft 17. |
 
 Each built-in module calls `openMenu(...)` to publish the current board state and legal actions. `GameBoardServiceImpl` simultaneously:
 1. Broadcasts the compact 3D board state to nearby modded **Java** clients (`gamecraft:client`) so they render and click pieces directly in the world.
@@ -34,6 +35,7 @@ games/gc-monopoly/             monopoly.jar
 games/gc-uno/                  uno.jar
 games/gc-solitaire/            solitaire.jar
 games/gc-sudoku/               sudoku.jar
+games/gc-blackjack/            blackjack.jar
 ```
 
 Every module project contains a Gradle file, Java source, and:

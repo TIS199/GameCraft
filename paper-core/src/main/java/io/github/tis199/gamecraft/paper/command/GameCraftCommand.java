@@ -12,6 +12,7 @@ import io.github.tis199.gamecraft.api.GameSession;
 import io.github.tis199.gamecraft.api.GameSessionState;
 import io.github.tis199.gamecraft.api.MatchTimerConfig;
 import io.github.tis199.gamecraft.mod.flag.CountryCatalog;
+import io.github.tis199.gamecraft.mod.furniture.ModFurnitureManager;
 import io.github.tis199.gamecraft.mod.manifest.ManifestData;
 import io.github.tis199.gamecraft.mod.stats.ProfileStatsStore;
 import io.github.tis199.gamecraft.paper.GameCraftPlugin;
@@ -484,7 +485,7 @@ public final class GameCraftCommand {
                 })
                 .then(Commands.argument("game", StringArgumentType.word())
                         .suggests((ctx, b) -> suggestWords(b, List.of("overall", "chess", "checkers", "ludo",
-                                "chinese-checkers", "monopoly", "uno", "solitaire", "sudoku")))
+                                "chinese-checkers", "monopoly", "uno", "solitaire", "sudoku", "blackjack")))
                         .executes(ctx -> {
                             String g = StringArgumentType.getString(ctx, "game");
                             requirePlayer(ctx.getSource().getSender(), p -> openLeaderboardCmd(p, g, "elo"));
@@ -1921,8 +1922,8 @@ public final class GameCraftCommand {
     private static Key tableModelKey(String gameId) {
         if (gameId == null) return Key.key("gamecraft", "table-wood");
         return switch (gameId.toLowerCase(Locale.ROOT)) {
-            case "chess", "checkers", "ludo", "chinese-checkers", "monopoly", "sudoku", "uno", "solitaire" ->
-                    Key.key("gamecraft", "table-" + gameId.toLowerCase(Locale.ROOT));
+            case "chess", "checkers", "ludo", "chinese-checkers", "monopoly", "sudoku", "uno", "solitaire", "blackjack" ->
+                    Key.key("gamecraft", ModFurnitureManager.modelId("table", gameId.toLowerCase(Locale.ROOT)));
             default -> Key.key("gamecraft", "table-wood");
         };
     }

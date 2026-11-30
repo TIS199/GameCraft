@@ -4,12 +4,12 @@
 
 1. Build the release with `./gradlew assembleDistribution`, or obtain the release artifacts from `build/distributions/`.
 2. Copy `GameCraft.jar` into the Paper/Folia server's `plugins/` directory and start the server once.
-3. Copy each selected game JAR (`chess.jar`, `ludo.jar`, `chinese-checkers.jar`, `checkers.jar`, `monopoly.jar`, `uno.jar`, `solitaire.jar`, `sudoku.jar`) into `plugins/GameCraft/modules/`.
+3. Copy each selected game JAR (`chess.jar`, `ludo.jar`, `chinese-checkers.jar`, `checkers.jar`, `monopoly.jar`, `uno.jar`, `solitaire.jar`, `sudoku.jar`, `blackjack.jar`) into `plugins/GameCraft/modules/`.
 4. **Java Edition clients (No mod required!)**:
-   - **Vanilla Java clients** automatically play all 8 games in interactive **2D Dialog mode** (accept the automatic resource pack prompt driven by `manifest.xml` or `config.yml`).
+   - **Vanilla Java clients** automatically play in interactive **2D Dialog mode** (accept the automatic resource pack prompt driven by `manifest.xml` or `config.yml`).
    - **Modded Java clients (optional 3D)** install the matching **Fabric** or **NeoForge** universal JAR (`gamecraft-fabric-<mc>-3.2467+<mc>.jar` or `gamecraft-neoforge-<mc>-3.2467+<mc>.jar` for `1.21.11`, `26.1.2`, `26.2`, or `26.3`) to unlock animated 3D tabletops and freely switch between 2D and 3D (`/gc mode 2d|3d|auto` or Lobby toggle).
 5. **Bedrock Edition / Floodgate clients (optional)**: Place `gc-geyser-addon.jar` into Geyser's `extensions/` directory so Bedrock players automatically receive the required `gamecraft-bedrock.mcpack` and custom item icons. Floodgate/Bedrock players always use **3D tables + Cumulus Forms** (never Java-font 2D dialogs); see [Proxy and Geyser setup](proxy-and-geyser.md).
-6. Add the selected module IDs to `modules.enabled-games` in `plugins/GameCraft/config.yml` (or download modules directly from `manifest.xml` with `/gc update module all`):
+6. Add the selected module IDs to `modules.enabled-games` in `plugins/GameCraft/config.yml`. Published modules can also be downloaded with `/gc update module all`. For Blackjack, use the locally built `blackjack.jar`.
 
    ```yaml
    modules:
@@ -22,6 +22,7 @@
        - uno
        - solitaire
        - sudoku
+       - blackjack
    ```
 
 7. Restart the server. The core generates each module's defaults at `plugins/GameCraft/games/<id>.yml`.
@@ -218,6 +219,6 @@ Anonymous usage metrics are reported via bStats 3.2.1 under project ID `35705` (
 
 ## Platform notes
 
-- **Vanilla Java clients** automatically play all 8 games in **2D interactive Dialogs** (accepting the GameCraft resource pack from `manifest.xml` or `config.yml`).
+- **Vanilla Java clients** automatically play in **2D interactive Dialogs** (accepting the GameCraft resource pack from `manifest.xml` or `config.yml`).
 - **Modded Java clients** (Fabric or NeoForge universal mod for `1.21.11`, `26.1.2`, `26.2`, or `26.3`) default to animated **3D tabletops** and can switch freely between 2D and 3D via `/gc mode 2d|3d|auto` or the Lobby toggle.
 - **Bedrock / Floodgate clients** connect through Geyser (`2.11.2+`) with `gc-geyser-addon.jar` enforcing `gamecraft-bedrock.mcpack` and strictly play via **3D tables + Cumulus `SimpleForm` UI** (never Java-font 2D dialogs).

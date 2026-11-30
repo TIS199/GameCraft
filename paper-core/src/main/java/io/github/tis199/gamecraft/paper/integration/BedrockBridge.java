@@ -266,9 +266,10 @@ public final class BedrockBridge {
             case "uno" -> "uno_call";
             case "pass" -> "uno_pass";
             case "draw" -> gameId.equals("uno") ? "uno_draw_pile" : "solitaire_deck";
+            case "hit" -> "solitaire_deck";
             case "buy" -> "action_buy";
-            case "skip" -> "action_skip";
-            case "end" -> "action_end";
+            case "skip", "stand" -> "action_skip";
+            case "end", "finish" -> "action_end";
             case "cancel", "cancel-promotion", "vback", "rback", "back" -> "action_cancel";
             case "wild:red" -> "uno_wild_red";
             case "wild:yellow" -> "uno_wild_yellow";

@@ -201,6 +201,7 @@ public record MatchTimerConfig(
             case "monopoly" -> List.of(TimeoutBehavior.AUTO_MOVE, TimeoutBehavior.SKIP_TURN, TimeoutBehavior.ELIMINATE);
             case "sudoku" -> List.of(TimeoutBehavior.SKIP_TURN, TimeoutBehavior.ELIMINATE);
             case "solitaire" -> List.of(TimeoutBehavior.ELIMINATE, TimeoutBehavior.DRAW_CARD);
+            case "blackjack" -> List.of(TimeoutBehavior.ELIMINATE);
             default -> List.of(TimeoutBehavior.ELIMINATE, TimeoutBehavior.SKIP_TURN, TimeoutBehavior.AUTO_MOVE);
         };
     }
@@ -217,7 +218,7 @@ public record MatchTimerConfig(
         return switch (resolved) {
             case ELIMINATE -> switch (id) {
                 case "chess" -> "Flag / Lose on Time";
-                case "checkers" -> "Lose on Time";
+                case "checkers", "blackjack" -> "Lose on Time";
                 case "monopoly" -> "Bankrupt / Out";
                 case "solitaire" -> "Time's Up (End)";
                 default -> "Player is Out";

@@ -319,7 +319,8 @@ public final class ModSessionManager implements GameSessionManager, AutoCloseabl
                 boolean supportsItemModel = boards == null || boards.supportsItemModelComponent(playerId);
                 boolean is2D = boards != null && boards.uses2DMode(playerId);
                 if (bedrock) {
-                    platform.setHotbarControl(playerId, 2, "minecraft:paper", supportsItemModel ? "table-" + session.moduleId() : null,
+                    platform.setHotbarControl(playerId, 2, "minecraft:paper",
+                            supportsItemModel ? ModFurnitureManager.modelId("table", session.moduleId()) : null,
                             "<#63E6BE><bold>🎮 Open Board & Move</bold></#63E6BE>",
                             "<#ADB5BD>Open interactive Bedrock board dialog</#ADB5BD>",
                             "bedrock-board", actionType, "", true);
@@ -329,7 +330,8 @@ public final class ModSessionManager implements GameSessionManager, AutoCloseabl
                             "<#ADB5BD>Display clickable moves in chat</#ADB5BD>",
                             "open-2d-board", actionType, "", true);
                 } else if (is2D) {
-                    platform.setHotbarControl(playerId, 2, "minecraft:paper", supportsItemModel ? "table-" + session.moduleId() : null,
+                    platform.setHotbarControl(playerId, 2, "minecraft:paper",
+                            supportsItemModel ? ModFurnitureManager.modelId("table", session.moduleId()) : null,
                             "<#63E6BE><bold>🗺 Open 2D Board</bold></#63E6BE>",
                             "<#ADB5BD>Open interactive 2D board dialog</#ADB5BD>",
                             "open-2d-board", actionType, "", true);
@@ -471,9 +473,10 @@ public final class ModSessionManager implements GameSessionManager, AutoCloseabl
             case "uno" -> "uno-call";
             case "pass" -> "uno-pass";
             case "draw" -> "uno".equals(moduleId) ? "uno-draw-pile" : "solitaire-deck";
+            case "hit" -> "solitaire-deck";
             case "buy", "bail" -> "action-buy";
-            case "skip" -> "action-skip";
-            case "end" -> "action-end";
+            case "skip", "stand" -> "action-skip";
+            case "end", "finish" -> "action-end";
             case "cancel", "cancel-promotion", "vback", "rback", "back" -> "action-cancel";
             case "wild:red" -> "uno-wild-red";
             case "wild:yellow" -> "uno-wild-yellow";

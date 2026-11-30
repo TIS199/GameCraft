@@ -61,6 +61,7 @@ val installableArtifacts = listOf(
     ":games:gc-uno:jar",
     ":games:gc-solitaire:jar",
     ":games:gc-sudoku:jar",
+    ":games:gc-blackjack:jar",
 ) + fabricModTasks + neoforgeModTasks
 
 tasks.register<Sync>("assembleClientMods") {
@@ -72,7 +73,7 @@ tasks.register<Sync>("assembleClientMods") {
 
 tasks.register<Sync>("assembleDistribution") {
     group = "distribution"
-    description = "Builds the GameCraft Paper core, Fabric & NeoForge universal mods, 8 game modules, proxy companions, Geyser extension, developer API, and resource packs."
+    description = "Builds the GameCraft Paper core, Fabric & NeoForge universal mods, game modules, proxy companions, Geyser extension, developer API, and resource packs."
     dependsOn(installableArtifacts)
     dependsOn(":gamecraft-api:jar")
     into(layout.buildDirectory.dir("distributions"))
@@ -90,6 +91,7 @@ tasks.register<Sync>("assembleDistribution") {
     from(project(":games:gc-uno").layout.buildDirectory.file("libs/uno.jar"))
     from(project(":games:gc-solitaire").layout.buildDirectory.file("libs/solitaire.jar"))
     from(project(":games:gc-sudoku").layout.buildDirectory.file("libs/sudoku.jar"))
+    from(project(":games:gc-blackjack").layout.buildDirectory.file("libs/blackjack.jar"))
     from(project(":resource-packs").layout.buildDirectory.dir("packs")) {
         include("gamecraft-resource-pack.zip", "gamecraft-bedrock.mcpack", "gamecraft-mappings.json")
     }

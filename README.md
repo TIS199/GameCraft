@@ -6,7 +6,7 @@
 
 ### **Turn Any Minecraft Server or World Into a Living Tabletop Arcade**
 
-*Play **8 modular board, card & puzzle games** in **zero-mod 2D interactive Dialogs** or **animated 3D tabletops** — seamlessly across **Paper / Folia**, **Fabric**, **NeoForge**, **Velocity / BungeeCord**, and **Geyser / Bedrock**.*
+*Play **9 modular board, card & puzzle games** in **zero-mod 2D interactive Dialogs** or **animated 3D tabletops** — seamlessly across **Paper / Folia**, **Fabric**, **NeoForge**, **Velocity / BungeeCord**, and **Geyser / Bedrock**.*
 
 <p>
   <a href="https://github.com/TIS199/GameCraft/releases"><img src="https://img.shields.io/badge/Minecraft-1.21.11%20%E2%80%93%2026.3-2ecc71?style=for-the-badge&logo=minecraft&logoColor=white" alt="Minecraft 1.21.11 - 26.3"></a>
@@ -19,7 +19,7 @@
   <img src="https://img.shields.io/badge/Made%20in-Bangladesh-006a4e?style=for-the-badge&labelColor=f42a41" alt="Made in Bangladesh">
 </p>
 
-**[Visual Showcase](#-visual-showcase)** · **[The 8 Games](#-8-modular-games--pick-only-what-you-want)** · **[Why GameCraft](#-what-makes-gamecraft-different)** · **[Quick Start](#-quick-start)** · **[Commands & Perms](#-commands--permissions)** · **[Integrations](#-modern-ecosystem-integrations)** · **[Build](#-building-from-source)**
+**[Visual Showcase](#-visual-showcase)** · **[The 9 Games](#-9-modular-games--pick-only-what-you-want)** · **[Why GameCraft](#-what-makes-gamecraft-different)** · **[Quick Start](#-quick-start)** · **[Commands & Perms](#-commands--permissions)** · **[Integrations](#-modern-ecosystem-integrations)** · **[Build](#-building-from-source)**
 
 </div>
 
@@ -32,7 +32,7 @@ Most Minecraft minigame plugins force an awkward compromise: clunky chest GUIs, 
 - **🎮 Zero-Mod 2D Interactive Dialogs (Vanilla Java)** — Unmodded players join, accept the unified resource pack, run `/gc play`, and click crisp bitmap-font boards, cards, and pieces directly inside **native Minecraft Dialogs** (*zero chest GUIs!*).
 - **🧊 Animated 3D Tabletops (Optional Fabric & NeoForge Mod)** — Players with the optional universal mod see sculpted wooden 3×3 tables, auto-facing chairs, animated 3D pieces, fanned UNO hands, and custom headerless Toasts — and can **hot-swap between 2D and 3D mid-match** (`/gc mode 2d|3d|auto`)!
 - **📱 True Bedrock Cross-Play (Geyser + Floodgate)** — Bedrock players sit right beside 2D and 3D Java players via custom `.mcpack` icons, 3D tables, and native **Cumulus Forms** served automatically by `gc-geyser-addon.jar`.
-- **🧩 100% Modular Pure-Java Game JARs** — Not a single game is hardcoded into the core. Paper, Folia, Fabric, and NeoForge all load the **exact same 8 game module JARs** via `ServiceLoader`. Install all 8, or drop in just Chess and UNO.
+- **🧩 100% Modular Pure-Java Game JARs** — Paper, Folia, Fabric, and NeoForge load the same standalone game module JARs via `ServiceLoader`.
 
 ---
 
@@ -125,7 +125,7 @@ Play seamlessly side-by-side, or switch views anytime with one click!
 
 ---
 
-## 🎲 8 Modular Games — Pick Only What You Want
+## 🎲 9 Modular Games — Pick Only What You Want
 
 Every game ships as an independent, pure-Java module JAR (`build/distributions/<game>.jar`) that works identically on **Paper/Folia**, **Fabric**, and **NeoForge**.
 
@@ -139,6 +139,7 @@ Every game ships as an independent, pure-Java module JAR (`build/distributions/<
 | **🃏 UNO** | `uno.jar` | 2–10 | Built-in AI + bots | Wilds, +2/+4, Skip, Reverse, UNO calls, 2D playable-card highlights & 3D fanned hands |
 | **♠️ Solitaire** | `solitaire.jar` | Solo | Built-in rules | Classic Klondike Solitaire with **Draw-1** and **Draw-3** modes & cascade hover previews |
 | **🔢 Sudoku** | `sudoku.jar` | 1–9 | Puzzle generator | Solo puzzle solver or **multiplayer 9×9 speed race** with live solved counters |
+| **♣️ Blackjack** | `blackjack.jar` | Solo | Automatic dealer | Hit or stand, then reveal the dealer's hand and settle the round |
 
 > **Stockfish Note:** Chess requires an external [Stockfish](https://github.com/official-stockfish/Stockfish) binary (Stockfish 16 by default, never bundled) configured via path or SHA-256 verified HTTPS download in `games/chess.yml`. All other 7 games are 100% self-contained!
 
@@ -207,7 +208,7 @@ Every game ships as an independent, pure-Java module JAR (`build/distributions/<
 
 ## 🌐 Cross-Platform Matrix
 
-All server platforms and client mods speak the exact same **Protocol v1** (`gamecraft:client`, `gamecraft:scene`, `gamecraft:furniture`) and load the **exact same 8 game module JARs**.
+All server platforms and client mods speak **Protocol v1** (`gamecraft:client`, `gamecraft:scene`, `gamecraft:furniture`) and load the same game module JARs.
 
 | Platform | Artifact | Versions | Role & Capabilities |
 | :--- | :--- | :--- | :--- |
@@ -240,6 +241,7 @@ All server platforms and client mods speak the exact same **Protocol v1** (`game
        - uno
        - solitaire
        - sudoku
+       - blackjack
    ```
 4. Restart the server and run **`/gc play`**!
    - **Vanilla Java players** immediately play in **2D Dialogs** once they accept the automatic resource pack prompt.
@@ -255,7 +257,7 @@ All server platforms and client mods speak the exact same **Protocol v1** (`game
 1. Drop the matching universal JAR (`gamecraft-fabric-<mc>-*.jar` or `gamecraft-neoforge-<mc>-*.jar`) into `mods/`.
    - *Fabric requires Fabric Loader + Fabric API for your MC version.*
 2. Start once to generate `config/gamecraft/`.
-3. Copy any of the **8 game module JARs** into `config/gamecraft/modules/` and enable them in `config/gamecraft/config.yml` (or via `/gc enable <module>`).
+3. Copy the game module JARs you want into `config/gamecraft/modules/` and enable them in `config/gamecraft/config.yml` (or via `/gc enable <module>`).
 4. Run **`/gc play`** in Singleplayer, LAN, or Multiplayer!
 
 👉 Full guide: **[docs/fabric-and-neoforge.md](docs/fabric-and-neoforge.md)**
@@ -353,7 +355,7 @@ All **24** installable release artifacts are collected in `build/distributions/`
 | `client-mods/fabric-*/` | Universal Fabric server + client mods (`1.21.11`, `26.1.2`, `26.2`, `26.3`) |
 | `neoforge-mods/neoforge-*/` | Universal NeoForge server + client mods (`1.21.11`, `26.1.2`, `26.2`, `26.3`) |
 | `gamecraft-api/` | Pure-Java stable SPI for third-party game module developers |
-| `games/` | The 8 standalone game modules (`gc-chess`, `gc-checkers`, `gc-ludo`, `gc-chinese-checkers`, `gc-monopoly`, `gc-uno`, `gc-solitaire`, `gc-sudoku`) |
+| `games/` | The standalone game modules (`gc-chess`, `gc-checkers`, `gc-ludo`, `gc-chinese-checkers`, `gc-monopoly`, `gc-uno`, `gc-solitaire`, `gc-sudoku`, `gc-blackjack`) |
 | `proxy-velocity/` & `proxy-bungeecord/` | Multi-server cross-lobby proxy companions (`gc-velocity.jar`, `gc-bungeecord.jar`) |
 | `geyser-addon/` | Geyser 2.11+ extension (`gc-geyser-addon.jar`) with embedded `gamecraft-bedrock.mcpack` |
 | `resource-packs/` | Single-step asset generator & unified Java + Bedrock pack compiler |

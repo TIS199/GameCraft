@@ -6,6 +6,8 @@ import io.github.tis199.gamecraft.client.GameCraftClient;
 import io.github.tis199.gamecraft.client.model.FurnitureState;
 import io.github.tis199.gamecraft.client.model.GameOption;
 import io.github.tis199.gamecraft.client.model.GameSceneState;
+import io.github.tis199.gamecraft.mod.BlackjackBoard;
+import io.github.tis199.gamecraft.mod.furniture.ModFurnitureManager;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.item.ItemStackRenderState;
@@ -32,7 +34,7 @@ import java.util.regex.Pattern;
 
 /**
  * Renders GameCraft 3D furniture and game pieces in direct 1:1 world meters over physical server blocks.
- * All 8 games sit on a 3.0m x 3.0m tabletop (playable felt [-1.3125m, +1.3125m]) with uniform XYZ scaling.
+ * Games sit on a 3.0m x 3.0m tabletop (playable felt [-1.3125m, +1.3125m]) with uniform XYZ scaling.
  */
 public final class GameBoardRenderer {
     private static final Pattern BOARD_ROW = Pattern.compile("\\|([^|]+)\\|");
@@ -181,7 +183,7 @@ public final class GameBoardRenderer {
         double y = table.y() - camera.y;
         double z = table.z() - camera.z;
         // Encases the server's [y-0.50 .. y] SPRUCE_SLAB across [y-0.508 .. y+0.004] with zero z-fighting.
-        renderModel(client, context, matrices, "table-" + table.game(),
+        renderModel(client, context, matrices, ModFurnitureManager.modelId("table", table.game()),
                 x, y - 0.508, z, width + 0.016f, 1.024f, depth + 0.016f, 0);
         for (int dx : new int[]{-1, 1}) {
             for (int dz : new int[]{-1, 1}) {
@@ -196,7 +198,7 @@ public final class GameBoardRenderer {
         Minecraft client = Minecraft.getInstance();
         float modelYaw = (float) Math.toRadians(180.0 - chair.yaw());
         renderModel(client, context, context.poseStack(),
-                "chair-" + chairGame(chair), chair.x() + 0.5 - camera.x,
+                ModFurnitureManager.modelId("chair", chairGame(chair)), chair.x() + 0.5 - camera.x,
                 chair.y() + 0.002 - camera.y, chair.z() + 0.5 - camera.z,
                 0.92f, 0.96f, 0.92f, modelYaw);
     }
@@ -215,7 +217,7 @@ public final class GameBoardRenderer {
         float depth = (float) TABLE_SIZE;
         double topY = scene.y() + 0.008;
         float tableYaw = ("chess".equals(scene.game()) && scene.flipped()) ? (float) Math.PI : 0.0f;
-        out.add(new Visual("table", "table-" + scene.game(), scene.x(),
+        out.add(new Visual("table", ModFurnitureManager.modelId("table", scene.game()), scene.x(),
                 scene.y() - 0.508, scene.z(),
                 width + 0.016f, 1.024f, depth + 0.016f, tableYaw));
         for (int dx : new int[]{-1, 1}) {
@@ -237,6 +239,7 @@ public final class GameBoardRenderer {
             case "monopoly" -> addMonopoly(scene, status, out, topY);
             case "uno" -> addUno(scene, status, out, topY);
             case "solitaire" -> addSolitaire(scene, status, out, topY);
+            case "blackjack" -> addBlackjack(scene, status, out, topY);
             case "sudoku" -> addSudoku(scene, out, topY);
             default -> { }
         }
@@ -680,6 +683,26 @@ public final class GameBoardRenderer {
         return "uno-card-" + (color * 13 + rank);
     }
 
+    private static void addBlackjack(GameSceneState scene, GameOption status, List<Visual> out, double y) {
+        if (status == null) return;
+        for (BlackjackBoard.Hand hand : BlackjackBoard.hands(status.description())) {
+            String handId = hand.dealer() ? "dealer" : "player";
+            for (int index = 0; index < hand.cards().size(); index++) {
+                String card = hand.cards().get(index);
+                String model = BlackjackBoard.HIDDEN_CARD.equals(card) ? "solitaire-deck" : solitaireModel(card);
+                out.add(new Visual("blackjack-" + handId + "-card-" + index, model,
+                        scene.x() + hand.cardX(index), y + index * 0.002, scene.z() + hand.z(),
+                        0.36f, 0.36f, 0.36f, 0));
+            }
+        }
+        for (BlackjackBoard.Control control : BlackjackBoard.CONTROLS) {
+            if (scene.option(control.choice()) != null) {
+                out.add(new Visual("blackjack-" + control.choice(), control.model(), scene.x() + control.x(), y,
+                        scene.z() + BlackjackBoard.CONTROL_Z, 0.36f, 0.36f, 0.36f, 0));
+            }
+        }
+    }
+
     private static void addSolitaire(GameSceneState scene, GameOption status, List<Visual> out, double y) {
         boolean hasStock = true;
         String wasteLabel = "empty";
@@ -964,6 +987,16 @@ public final class GameBoardRenderer {
         }
         if (game.equals("solitaire")) {
             return clickSolitaire(scene, x, z);
+        }
+        if (game.equals("blackjack")) {
+            for (BlackjackBoard.Control control : BlackjackBoard.CONTROLS) {
+                if (scene.option(control.choice()) != null
+                        && Math.hypot(x - (scene.x() + control.x()), z - (scene.z() + BlackjackBoard.CONTROL_Z)) < 0.20) {
+                    GameCraftClient.sendAction(scene, control.choice());
+                    return true;
+                }
+            }
+            return false;
         }
         if (game.equals("sudoku")) {
             double startX = scene.x() + SUDOKU_START_X;

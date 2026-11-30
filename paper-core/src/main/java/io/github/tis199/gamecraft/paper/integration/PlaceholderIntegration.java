@@ -25,7 +25,7 @@ public final class PlaceholderIntegration extends PlaceholderExpansion {
     private static final long CACHE_TTL_MS = 15_000L;
     private static final int MAX_STATS_CACHE_ENTRIES = 1000;
     private static final Set<String> BUILTIN_GAME_KEYS = Set.of(
-            "overall", "chess", "checkers", "ludo", "chinese-checkers", "monopoly", "sudoku", "uno", "solitaire");
+            "overall", "chess", "checkers", "ludo", "chinese-checkers", "monopoly", "sudoku", "uno", "solitaire", "blackjack");
 
     private record CachedStats(ProfileStatsStore.PlayerGameStats stats, long fetchedAt) { }
     private record CachedBoard(List<ProfileStatsStore.PlayerGameStats> rows, long fetchedAt) { }

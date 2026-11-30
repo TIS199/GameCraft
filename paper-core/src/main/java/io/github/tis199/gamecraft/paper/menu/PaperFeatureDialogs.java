@@ -31,7 +31,7 @@ import java.util.UUID;
 public final class PaperFeatureDialogs {
     private static final MiniMessage MINI = MiniMessage.miniMessage();
     private static final List<String> LEADERBOARD_GAMES = List.of(
-            "overall", "chess", "checkers", "ludo", "chinese-checkers", "monopoly", "uno", "solitaire", "sudoku");
+            "overall", "chess", "checkers", "ludo", "chinese-checkers", "monopoly", "uno", "solitaire", "sudoku", "blackjack");
 
     private final GameCraftPlugin plugin;
     private final DialogMenuService dialogs;

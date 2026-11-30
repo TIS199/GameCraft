@@ -29,7 +29,7 @@ import java.util.UUID;
  */
 public final class LuckPermsService implements AutoCloseable {
     private static final List<String> KNOWN_GAMES = List.of(
-            "chess", "checkers", "ludo", "chinese-checkers", "monopoly", "uno", "solitaire", "sudoku");
+            "chess", "checkers", "ludo", "chinese-checkers", "monopoly", "uno", "solitaire", "sudoku", "blackjack");
 
     private final GameCraftPlugin plugin;
     private Object luckPermsApi;

@@ -5,6 +5,7 @@ import io.github.tis199.gamecraft.api.GameLocation;
 import io.github.tis199.gamecraft.api.GameModule;
 import io.github.tis199.gamecraft.api.GameSession;
 import io.github.tis199.gamecraft.api.GameSessionState;
+import io.github.tis199.gamecraft.mod.furniture.ModFurnitureManager;
 import io.github.tis199.gamecraft.mod.ModPlatform;
 import io.github.tis199.gamecraft.mod.stats.ProfileStatsStore;
 import io.github.tis199.gamecraft.mod.text.MiniMessageParser;
@@ -190,7 +191,7 @@ public final class ModSession implements GameSession {
         String gameName = module.descriptor().displayName();
         String resolvedWinner = winner != null ? playerName(winner)
                 : (winnerDisplayName != null && !winnerDisplayName.isBlank() ? winnerDisplayName : null);
-        String icon = "table-" + moduleId().toLowerCase(Locale.ROOT);
+        String icon = ModFurnitureManager.modelId("table", moduleId().toLowerCase(Locale.ROOT));
 
         if (resolvedWinner != null) {
             broadcastPersonalized(viewerId -> {

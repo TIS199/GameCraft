@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import io.github.tis199.gamecraft.api.FurnitureService;
 import io.github.tis199.gamecraft.api.GameLocation;
 import io.github.tis199.gamecraft.api.GameSession;
+import io.github.tis199.gamecraft.mod.furniture.ModFurnitureManager;
 import io.github.tis199.gamecraft.paper.GameCraftPlugin;
 import io.github.tis199.gamecraft.paper.platform.PaperScheduler;
 import io.github.tis199.gamecraft.paper.session.GameSessionManagerImpl;
@@ -128,7 +129,7 @@ public final class FurnitureManager implements FurnitureService, Listener, AutoC
         TableStyle style = TableStyle.forGame(gameId);
         ItemStack item = ItemStack.of(Material.PAPER);
         if (plugin.viaVersion() == null || plugin.viaVersion().supportsItemModelComponent(recipient.getUniqueId())) {
-            item.setData(DataComponentTypes.ITEM_MODEL, Key.key("gamecraft", "table-" + style.id()));
+            item.setData(DataComponentTypes.ITEM_MODEL, Key.key("gamecraft", ModFurnitureManager.modelId("table", style.id())));
         }
         item.setData(DataComponentTypes.CUSTOM_NAME, Component.text(title(style.id()) + " Table", NamedTextColor.GOLD)
                 .decoration(TextDecoration.ITALIC, false));
@@ -146,7 +147,7 @@ public final class FurnitureManager implements FurnitureService, Listener, AutoC
         TableStyle style = TableStyle.forGame(gameId);
         ItemStack item = ItemStack.of(Material.PAPER);
         if (plugin.viaVersion() == null || plugin.viaVersion().supportsItemModelComponent(recipient.getUniqueId())) {
-            item.setData(DataComponentTypes.ITEM_MODEL, Key.key("gamecraft", "chair-" + style.id()));
+            item.setData(DataComponentTypes.ITEM_MODEL, Key.key("gamecraft", ModFurnitureManager.modelId("chair", style.id())));
         }
         item.setData(DataComponentTypes.CUSTOM_NAME, Component.text(title(style.id()) + " Chair", NamedTextColor.AQUA)
                 .decoration(TextDecoration.ITALIC, false));
@@ -850,7 +851,7 @@ public final class FurnitureManager implements FurnitureService, Listener, AutoC
         private static TableStyle forGame(String gameId) {
             String id = gameId == null ? "" : gameId.toLowerCase(Locale.ROOT);
             return switch (id) {
-                case "chess", "checkers", "ludo", "chinese-checkers", "monopoly", "sudoku", "uno", "solitaire" ->
+                case "chess", "checkers", "ludo", "chinese-checkers", "monopoly", "sudoku", "uno", "solitaire", "blackjack" ->
                         new TableStyle(id, 3, 3);
                 default -> throw new IllegalArgumentException("No GameCraft table style is defined for '" + gameId + "'");
             };

@@ -3,7 +3,7 @@
 GameCraft ships **universal server + client mods** for both **Fabric** and **NeoForge** across Minecraft `1.21.11`, `26.1.2`, `26.2`, and `26.3`.
 
 Each mod JAR works in three roles out of the box:
-1. **Dedicated Fabric / NeoForge Server** — Hosts matches with **both 2D Rhea Dialog gameplay (for vanilla unmodded Java players) and 3D mod tabletops (with `/gc mode 2d|3d|auto` switching)**, standalone country flags (`[flag] PLAYER_NAME` strictly inside GameCraft), standalone multiplayer Match Chat channels, database-backed ELO/Wins Leaderboards, central `manifest.xml` updates/announcements/resource pack prompting, native Minecraft Dialog menus, 3×3 furniture & chairs, live TabList + BossBar + Toast HUDs, inventory save/restore, and loads the **exact same 8 external game module JARs** as Paper.
+1. **Dedicated Fabric / NeoForge Server** — Hosts matches with **both 2D Rhea Dialog gameplay (for vanilla unmodded Java players) and 3D mod tabletops (with `/gc mode 2d|3d|auto` switching)**, standalone country flags (`[flag] PLAYER_NAME` strictly inside GameCraft), standalone multiplayer Match Chat channels, database-backed ELO/Wins Leaderboards, central `manifest.xml` updates/announcements/resource pack prompting, native Minecraft Dialog menus, 3×3 furniture & chairs, live TabList + BossBar + Toast HUDs, inventory save/restore, and loads the same game module JARs as Paper.
 2. **Fabric / NeoForge Client** — Connects to **Paper**, **Fabric**, or **NeoForge** GameCraft servers interchangeably using protocol v1 (`gamecraft:client`, `gamecraft:scene`, `gamecraft:furniture`), rendering 3D animated tabletops, pieces, cards, chairs, UNO hand overlay, custom top-right Toasts, AND bundling all 200 3D models + 249 flag glyphs + 15 Rhea 2D board sprite sheets inside the JAR.
 3. **Singleplayer / Open to LAN** — Drop the mod into `.minecraft/mods/` and place game module JARs in `.minecraft/config/gamecraft/modules/` to play solo or vs. Computer/LAN friends without running a separate server.
 
@@ -38,7 +38,7 @@ From `build/distributions/`, pick the universal JAR that matches your Minecraft 
    ├── games/             <-- per-game YAML configs (including chess.yml)
    └── storage/           <-- persistent JSON key-value store for modules
    ```
-3. Copy any or all of the **8 identical game module JARs** (`chess.jar`, `checkers.jar`, `ludo.jar`, `chinese-checkers.jar`, `monopoly.jar`, `uno.jar`, `solitaire.jar`, `sudoku.jar`) from `build/distributions/` into `config/gamecraft/modules/`.
+3. Copy your chosen game module JARs (`chess.jar`, `checkers.jar`, `ludo.jar`, `chinese-checkers.jar`, `monopoly.jar`, `uno.jar`, `solitaire.jar`, `sudoku.jar`, `blackjack.jar`) from `build/distributions/` into `config/gamecraft/modules/`.
 4. Enable the installed module IDs in `config/gamecraft/config.yml`:
    ```yaml
    modules:

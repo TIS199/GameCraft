@@ -6,6 +6,7 @@ import io.github.tis199.gamecraft.api.GameModule;
 import io.github.tis199.gamecraft.api.GameScheduler;
 import io.github.tis199.gamecraft.api.GameSession;
 import io.github.tis199.gamecraft.api.GameSessionState;
+import io.github.tis199.gamecraft.mod.furniture.ModFurnitureManager;
 import io.github.tis199.gamecraft.mod.stats.ProfileStatsStore;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.sound.Sound;
@@ -242,7 +243,7 @@ public final class GameSessionImpl implements GameSession {
         String gameName = module.descriptor().displayName();
         String resolvedWinner = winner != null ? playerName(winner)
                 : (winnerDisplayName != null && !winnerDisplayName.isBlank() ? winnerDisplayName : null);
-        String gameIcon = "table-" + moduleId().toLowerCase(Locale.ROOT);
+        String gameIcon = ModFurnitureManager.modelId("table", moduleId().toLowerCase(Locale.ROOT));
 
         if (resolvedWinner != null) {
             broadcastPersonalized(viewerId -> {

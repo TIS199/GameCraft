@@ -19,7 +19,7 @@ This compiles, tests, and collects all **24** release artifacts into `build/dist
 - `gamecraft-fabric-<minecraft-version>-3.2467+<minecraft-version>.jar` — Universal **Fabric server + client** mod (4 builds: `1.21.11`, `26.1.2`, `26.2`, `26.3`), bundling `mod-common`, `gamecraft-api`, `snakeyaml`, and all 200 assets via JiJ.
 - `gamecraft-neoforge-<minecraft-version>-3.2467+<minecraft-version>.jar` — Universal **NeoForge server + client** mod (4 builds: `1.21.11`, `26.1.2`, `26.2`, `26.3`), bundling `mod-common`, `gamecraft-api`, `snakeyaml`, and all 200 assets via Jar-in-Jar.
 - `gamecraft-api-<version>.jar` — compile-time pure-Java SPI JAR for third-party game module developers (do not place in `plugins/` or `mods/`).
-- `chess.jar`, `ludo.jar`, `chinese-checkers.jar`, `checkers.jar`, `monopoly.jar`, `uno.jar`, `solitaire.jar`, `sudoku.jar` — standalone pure-Java game modules placed in `plugins/GameCraft/modules/` (Paper) or `config/gamecraft/modules/` (Fabric & NeoForge).
+- `chess.jar`, `ludo.jar`, `chinese-checkers.jar`, `checkers.jar`, `monopoly.jar`, `uno.jar`, `solitaire.jar`, `sudoku.jar`, `blackjack.jar` — standalone pure-Java game modules placed in `plugins/GameCraft/modules/` (Paper) or `config/gamecraft/modules/` (Fabric & NeoForge).
 - `gc-velocity.jar` — Velocity 3.4+ / 4.x proxy plugin for cross-server invites, automatic server switching, and `/gcnetwork`.
 - `gc-bungeecord.jar` — BungeeCord / Waterfall proxy plugin for cross-server invites, automatic server switching, and `/gcnetwork`.
 - `gc-geyser-addon.jar` — Geyser 2.11+ extension (placed in Geyser's `extensions/` folder) with `packs/gamecraft-bedrock.mcpack` embedded and automatic v2 registration for all 200 custom items.
@@ -78,6 +78,7 @@ To regenerate and compile both unified Java and Bedrock resource packs at once:
 ./gradlew :games:gc-uno:jar
 ./gradlew :games:gc-solitaire:jar
 ./gradlew :games:gc-sudoku:jar
+./gradlew :games:gc-blackjack:jar
 ./gradlew :proxy-velocity:jar
 ./gradlew :proxy-bungeecord:jar
 ./gradlew :geyser-addon:jar
@@ -96,6 +97,6 @@ To regenerate and compile both unified Java and Bedrock resource packs at once:
 ## Compatibility notes
 
 - **Paper / Folia**: `GameCraft.jar` declares `api-version: '1.21.11'` in `paper-plugin.yml` and compiles to Java 21 bytecode using public Paper & Adventure APIs (Paper Dialogs, Brigadier `LifecycleEvents.COMMANDS`, `DataComponentTypes.ITEM_MODEL`, Adventure `ResourcePackRequest`, Folia region/entity schedulers). Run Paper 1.21.11 on Java 21+ and Paper 26.x on Java 25.
-- **Fabric & NeoForge**: All 4 Fabric universal JARs and 4 NeoForge universal JARs share `mod-common`, use zero mixins, and load the exact same 8 pure-Java game module JARs from `config/gamecraft/modules/`. NeoForge builds use ModDevGradle's binary patching (`isDisableRecompilation = true`) with sequential Gradle execution (`org.gradle.parallel=false`) so builds stay fast and memory-friendly on 6–8 GB RAM machines. See [Fabric & NeoForge guide](fabric-and-neoforge.md).
+- **Fabric & NeoForge**: The universal JARs share `mod-common`, use zero mixins, and load the same pure-Java game module JARs from `config/gamecraft/modules/`. NeoForge builds use ModDevGradle's binary patching (`isDisableRecompilation = true`) with sequential Gradle execution (`org.gradle.parallel=false`) so builds stay fast and memory-friendly on 6–8 GB RAM machines. See [Fabric & NeoForge guide](fabric-and-neoforge.md).
 - **Velocity & BungeeCord**: `gc-velocity.jar` compiles against Velocity API 3.4.0 (Java 21 bytecode) and runs on Velocity 3.4+ and 4.x. `gc-bungeecord.jar` compiles against BungeeCord API `26.1-R0.1-SNAPSHOT` with shaded Gson and runs on modern BungeeCord/Waterfall builds.
 - **Geyser & Floodgate**: `gc-geyser-addon.jar` targets Geyser API `2.11.2+` (format v2 `CustomItemDefinition` + `GeyserDefineResourcePacksEvent`). Paper's `BedrockBridge` optionally hooks Floodgate `2.2.4+` and Geyser API `2.11.2+` for Cumulus `SimpleForm` UIs, and falls back to Geyser-translated Paper Dialogs when Geyser runs exclusively on a proxy without Floodgate on Paper.
