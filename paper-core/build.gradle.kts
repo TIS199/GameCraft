@@ -16,7 +16,7 @@ dependencies {
     implementation("org.bstats:bstats-bukkit:3.2.1")
     implementation("com.google.code.gson:gson:2.13.1")
     implementation("org.xerial:sqlite-jdbc:3.50.3.0")
-    implementation("org.mariadb.jdbc:mariadb-java-client:3.5.4")
+    implementation("org.mariadb.jdbc:mariadb-java-client:3.5.11")
 
     testCompileOnly("io.papermc.paper:paper-api:1.21.11-R0.1-SNAPSHOT")
     testRuntimeOnly("io.papermc.paper:paper-api:1.21.11-R0.1-SNAPSHOT")
