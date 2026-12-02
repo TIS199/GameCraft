@@ -46,6 +46,9 @@ allprojects {
                 includeModule("net.neoforged", "neoforge")
                 includeModule("net.neoforged", "neoform")
                 includeModule("net.neoforged", "neoform-runtime")
+                // Keep NeoForm's Forge tools on the NeoForge Maven repository.
+                includeModule("net.minecraftforge", "mergetool")
+                includeModule("net.minecraftforge", "srgutils")
             }
         }
     }
