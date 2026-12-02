@@ -1049,8 +1049,15 @@ public final class GameCraftCommand {
             GameSession session = startSessionWithTable(player, module.descriptor().id(),
                     difficulty, computer, seats, properties);
             session.broadcastMessage("<#63E6BE>✦ Press <bold><#FFD43B>TAB</#FFD43B></bold> anytime to see every player, computer bot, and live standings!</#63E6BE>");
-        } catch (IllegalArgumentException | IllegalStateException exception) {
-            tell(player, "<red>" + safe(exception.getMessage()) + "</red>");
+        } catch (RuntimeException exception) {
+            if (!(exception instanceof IllegalArgumentException || exception instanceof IllegalStateException)
+                    || exception.getMessage() == null || exception.getMessage().isBlank() || exception.getCause() != null) {
+                plugin.getLogger().log(java.util.logging.Level.WARNING, "Failed to launch game " + module.descriptor().id(), exception);
+            }
+            String reason = (exception.getMessage() != null && !exception.getMessage().isBlank())
+                    ? exception.getMessage()
+                    : "Unexpected error (" + exception.getClass().getSimpleName() + "). Check server logs.";
+            tell(player, "<red>" + safe(reason) + "</red>");
         }
     }
 
@@ -1527,8 +1534,15 @@ public final class GameCraftCommand {
             GameSession session = startSessionWithTable(player, module.descriptor().id(),
                     difficulty, isComputer, count, properties);
             session.broadcastMessage("<#63E6BE>✦ Press <bold><#FFD43B>TAB</#FFD43B></bold> anytime to see every player, computer bot, and live standings!</#63E6BE>");
-        } catch (IllegalArgumentException | IllegalStateException exception) {
-            tell(player, "<red>" + safe(exception.getMessage()) + "</red>");
+        } catch (RuntimeException exception) {
+            if (!(exception instanceof IllegalArgumentException || exception instanceof IllegalStateException)
+                    || exception.getMessage() == null || exception.getMessage().isBlank() || exception.getCause() != null) {
+                plugin.getLogger().log(java.util.logging.Level.WARNING, "Failed to launch game " + module.descriptor().id(), exception);
+            }
+            String reason = (exception.getMessage() != null && !exception.getMessage().isBlank())
+                    ? exception.getMessage()
+                    : "Unexpected error (" + exception.getClass().getSimpleName() + "). Check server logs.";
+            tell(player, "<red>" + safe(reason) + "</red>");
         }
     }
 

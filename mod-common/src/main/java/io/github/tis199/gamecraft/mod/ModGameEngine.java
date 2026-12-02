@@ -177,7 +177,12 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
     // ---- Player Lifecycle & Standalone Match Chat ----
 
     public void onPlayerJoin(UUID playerId) {
-        database.loadOrCreateProfile(playerId, platform.playerName(playerId));
+        onPlayerJoin(playerId, null);
+    }
+
+    public void onPlayerJoin(UUID playerId, String playerName) {
+        String resolvedName = (playerName != null && !playerName.isBlank()) ? playerName : platform.playerName(playerId);
+        database.loadOrCreateProfile(playerId, resolvedName);
         platform.runDelayedTicks(20L, () -> {
             if (platform.isOnline(playerId)) furniture.sync(playerId);
         });
@@ -421,7 +426,7 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
                 tell(playerId, "<#51CF66>✦ Placed " + esc(pretty(gameId)) + " chair! Right-click to sit.</#51CF66>");
             }
         } catch (IllegalArgumentException ex) {
-            tell(playerId, "<#FF6B6B>" + esc(ex.getMessage()) + "</#FF6B6B>");
+            tell(playerId, "<#FF6B6B>" + esc(safeErrorMessage(ex)) + "</#FF6B6B>");
         }
         return true;
     }
@@ -1195,6 +1200,9 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
         if (module.minPlayers() <= 1) modeEntries.add(new ModDialogSpec.OptionEntry("solo", "<#51CF66>Solo</#51CF66>", modeEntries.isEmpty()));
         if (module.supportsComputer()) modeEntries.add(new ModDialogSpec.OptionEntry("computer", "<#E599F7>vs Computer</#E599F7>", modeEntries.isEmpty()));
         if (module.maxPlayers() >= 2) modeEntries.add(new ModDialogSpec.OptionEntry("room", "<#63E6BE>Multiplayer Room</#63E6BE>", modeEntries.isEmpty()));
+        if (modeEntries.isEmpty()) {
+            modeEntries.add(new ModDialogSpec.OptionEntry("solo", "<#51CF66>Solo</#51CF66>", true));
+        }
         String defaultMode = modeEntries.get(0).id();
         boolean hasModeInput = modeEntries.size() > 1;
         if (hasModeInput) {
@@ -1417,7 +1425,7 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
                 rooms.create(playerId, module, seats, difficulty, teams, hostSeat, timerConfig, customProps);
                 openRoomDialog(playerId);
             } catch (IllegalArgumentException | IllegalStateException ex) {
-                tell(playerId, ex.getMessage());
+                tell(playerId, safeRawOrError(ex));
             }
             return;
         }
@@ -1428,9 +1436,12 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
 
         ModFurnitureManager.GameTablePlacement table;
         try {
-            table = furniture.findOrPlaceGameTableForMatch(module.descriptor().id(), playerId);
+            List<GameLocation> activeOrigins = sessions.getActiveSessions().stream()
+                    .map(GameSession::origin).toList();
+            table = furniture.findOrPlaceGameTableForMatch(module.descriptor().id(), playerId, activeOrigins);
         } catch (RuntimeException ex) {
-            tell(playerId, "<#FF6B6B>" + esc(ex.getMessage()) + "</#FF6B6B>");
+            logIfUnexpected("placing table for " + module.descriptor().id(), ex);
+            tell(playerId, "<#FF6B6B>" + esc(safeErrorMessage(ex)) + "</#FF6B6B>");
             return;
         }
         try {
@@ -1440,7 +1451,8 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
             session.broadcastMessage("<#63E6BE>✦ Press <bold><#FFD43B>TAB</#FFD43B></bold> anytime to see every player, computer bot, and live standings!</#63E6BE>");
         } catch (RuntimeException ex) {
             if (table.temporary()) furniture.remove(table.furnitureId());
-            tell(playerId, "<#FF6B6B>" + esc(ex.getMessage()) + "</#FF6B6B>");
+            logIfUnexpected("starting match " + module.descriptor().id(), ex);
+            tell(playerId, "<#FF6B6B>" + esc(safeErrorMessage(ex)) + "</#FF6B6B>");
         }
     }
 
@@ -1526,7 +1538,7 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
         try {
             rooms.setTimer(playerId, specRaw, behaviorRaw);
         } catch (IllegalArgumentException | IllegalStateException ex) {
-            tell(playerId, ex.getMessage());
+            tell(playerId, safeRawOrError(ex));
         }
     }
 
@@ -1609,7 +1621,7 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
             rooms.setTimer(hostId, specRaw, null);
             openRoomTimerDialog(hostId);
         } catch (IllegalArgumentException | IllegalStateException ex) {
-            tell(hostId, ex.getMessage());
+            tell(hostId, safeRawOrError(ex));
         }
     }
 
@@ -1623,7 +1635,7 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
             rooms.setTimeoutBehavior(hostId, b);
             openRoomTimerDialog(hostId);
         } catch (IllegalArgumentException | IllegalStateException ex) {
-            tell(hostId, ex.getMessage());
+            tell(hostId, safeRawOrError(ex));
         }
     }
 
@@ -1632,7 +1644,7 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
             rooms.setTimer(hostId, specRaw == null ? "unlimited" : specRaw.trim(), behaviorRaw);
             openRoomDialog(hostId);
         } catch (IllegalArgumentException | IllegalStateException ex) {
-            tell(hostId, "<#FF6B6B>" + esc(ex.getMessage()) + "</#FF6B6B>");
+            tell(hostId, "<#FF6B6B>" + esc(safeErrorMessage(ex)) + "</#FF6B6B>");
             openCustomTimerDialog(hostId);
         }
     }
@@ -1643,7 +1655,7 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
         try {
             candidates = rooms.onlineInviteCandidates(playerId);
         } catch (IllegalArgumentException | IllegalStateException ex) {
-            tell(playerId, ex.getMessage());
+            tell(playerId, safeRawOrError(ex));
             return;
         }
         if (candidates.isEmpty()) {
@@ -1692,7 +1704,7 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
             platform.giveFurnitureItem(target, kind, game, label, model);
             tell(senderId, "<#51CF66>✦ Gave " + esc(label) + " to <#4DABF7>" + esc(platform.playerName(target)) + "</#4DABF7>.</#51CF66>");
         } catch (IllegalArgumentException ex) {
-            tell(senderId, "<#FF6B6B>" + esc(ex.getMessage()) + "</#FF6B6B>");
+            tell(senderId, "<#FF6B6B>" + esc(safeErrorMessage(ex)) + "</#FF6B6B>");
         }
     }
 
@@ -1782,6 +1794,30 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
             case "chinese-checkers" -> "Chinese Checkers";
             default -> Character.toUpperCase(s.charAt(0)) + s.substring(1).replace('-', ' ');
         };
+    }
+
+    private void logIfUnexpected(String context, Throwable ex) {
+        boolean expectedUserError = (ex instanceof IllegalArgumentException || ex instanceof IllegalStateException)
+                && ex.getMessage() != null && !ex.getMessage().isBlank() && ex.getCause() == null;
+        if (!expectedUserError) {
+            platform.logger().log(java.util.logging.Level.WARNING, "Unexpected error while " + context, ex);
+        }
+    }
+
+    private static String safeErrorMessage(Throwable ex) {
+        if (ex == null) return "An unexpected error occurred.";
+        String msg = ex.getMessage();
+        if (msg != null && !msg.isBlank()) return msg;
+        Throwable cause = ex.getCause();
+        if (cause != null && cause.getMessage() != null && !cause.getMessage().isBlank()) {
+            return cause.getMessage();
+        }
+        return "Unexpected error (" + ex.getClass().getSimpleName() + "). Check server logs for details.";
+    }
+
+    private static String safeRawOrError(Throwable ex) {
+        if (ex != null && ex.getMessage() != null && !ex.getMessage().isBlank()) return ex.getMessage();
+        return "<#FF6B6B>" + esc(safeErrorMessage(ex)) + "</#FF6B6B>";
     }
 
     private static String esc(String s) { return MiniMessageParser.escape(s == null ? "" : s); }

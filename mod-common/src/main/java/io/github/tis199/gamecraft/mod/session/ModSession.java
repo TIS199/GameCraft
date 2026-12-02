@@ -83,7 +83,8 @@ public final class ModSession implements GameSession {
         try {
             module.onPlayerAction(action);
         } catch (RuntimeException exception) {
-            platform.logger().warning("Game module '" + moduleId() + "' failed action: " + exception.getMessage());
+            platform.logger().log(java.util.logging.Level.WARNING,
+                    "Game module '" + moduleId() + "' failed action", exception);
             end(null);
         }
     }
@@ -250,7 +251,8 @@ public final class ModSession implements GameSession {
         try {
             module.onSessionEnd(this);
         } catch (RuntimeException exception) {
-            platform.logger().warning("Game module '" + moduleId() + "' failed onSessionEnd: " + exception.getMessage());
+            platform.logger().log(java.util.logging.Level.WARNING,
+                    "Game module '" + moduleId() + "' failed onSessionEnd", exception);
         } finally {
             manager.notifyMatchEnded(this);
             manager.removeSession(sessionId);

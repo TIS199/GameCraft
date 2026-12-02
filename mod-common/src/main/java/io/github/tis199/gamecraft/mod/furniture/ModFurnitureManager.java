@@ -153,6 +153,11 @@ public final class ModFurnitureManager implements FurnitureService, AutoCloseabl
     }
 
     public GameTablePlacement findOrPlaceGameTableForMatch(String gameId, UUID hostId) {
+        return findOrPlaceGameTableForMatch(gameId, hostId, List.of());
+    }
+
+    public GameTablePlacement findOrPlaceGameTableForMatch(String gameId, UUID hostId,
+                                                           java.util.Collection<GameLocation> activeSessionOrigins) {
         String game = requireSupportedGame(gameId);
         ModPlatform.PlayerPos pos = platform.playerPosition(hostId);
         if (pos == null) throw new IllegalStateException("Host player is offline");
@@ -160,6 +165,7 @@ public final class ModFurnitureManager implements FurnitureService, AutoCloseabl
         Entry nearest = entries.values().stream()
                 .filter(e -> e.type().equals("table") && e.game().equals(game) && e.worldId().equals(pos.worldId()))
                 .filter(e -> Math.hypot(e.x() - pos.x(), e.z() - pos.z()) <= 16.0 && Math.abs(e.y() - pos.y()) <= 6.0)
+                .filter(e -> !isOccupied(e, activeSessionOrigins))
                 .min(Comparator.comparingDouble(e -> Math.hypot(e.x() - pos.x(), e.z() - pos.z())))
                 .orElse(null);
         if (nearest != null) {
@@ -168,22 +174,51 @@ public final class ModFurnitureManager implements FurnitureService, AutoCloseabl
         }
 
         double rad = Math.toRadians(pos.yaw());
-        int cx = (int) Math.floor(pos.x() - Math.sin(rad) * 4.5);
+        int baseCx = (int) Math.floor(pos.x() - Math.sin(rad) * 4.5);
         int cy = (int) Math.floor(pos.y());
-        int cz = (int) Math.floor(pos.z() + Math.cos(rad) * 4.5);
+        int baseCz = (int) Math.floor(pos.z() + Math.cos(rad) * 4.5);
+        int[][] offsets = {{0, 0}, {4, 0}, {-4, 0}, {0, 4}, {0, -4}, {4, 4}, {-4, -4}, {4, -4}, {-4, 4}};
+        int chosenCx = baseCx;
+        int chosenCz = baseCz;
+        for (int[] off : offsets) {
+            if (!overlapsFurniture(pos.worldId(), baseCx + off[0], cy, baseCz + off[1])) {
+                chosenCx = baseCx + off[0];
+                chosenCz = baseCz + off[1];
+                break;
+            }
+        }
         UUID id = UUID.randomUUID();
-        Entry created = placeTableInternal(id, game, pos.worldId(), pos.worldKey(), cx, cy, cz, true, false);
+        Entry created = placeTableInternal(id, game, pos.worldId(), pos.worldKey(), chosenCx, cy, chosenCz, true, false);
         return new GameTablePlacement(id, new GameLocation(created.worldId(), created.x(), created.y(), created.z()), true);
+    }
+
+    private boolean isOccupied(Entry table, java.util.Collection<GameLocation> activeOrigins) {
+        if (activeOrigins == null || activeOrigins.isEmpty()) return false;
+        for (GameLocation loc : activeOrigins) {
+            if (loc != null && table.worldId().equals(loc.worldId())
+                    && Math.hypot(table.x() - loc.x(), table.z() - loc.z()) < 2.0
+                    && Math.abs(table.y() - loc.y()) < 2.0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean overlapsFurniture(UUID worldId, int cx, int cy, int cz) {
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if (blockIndex.containsKey(blockKey(worldId, cx + dx, cy, cz + dz))) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private Entry placeTableInternal(UUID id, String game, UUID worldId, String worldKey,
                                      int cx, int cy, int cz, boolean temporary, boolean save) {
-        for (int dx = -1; dx <= 1; dx++) {
-            for (int dz = -1; dz <= 1; dz++) {
-                if (blockIndex.containsKey(blockKey(worldId, cx + dx, cy, cz + dz))) {
-                    throw new IllegalArgumentException("Another GameCraft table or chair already occupies that space.");
-                }
-            }
+        if (overlapsFurniture(worldId, cx, cy, cz)) {
+            throw new IllegalArgumentException("Another GameCraft table or chair already occupies that space.");
         }
         List<BlockRecord> blocks = new ArrayList<>(9);
         for (int dx = -1; dx <= 1; dx++) {
@@ -196,7 +231,7 @@ public final class ModFurnitureManager implements FurnitureService, AutoCloseabl
             }
         }
         Entry entry = new Entry(id, "table", game, worldId, worldKey,
-                cx + 0.5, cy + 0.5, cz + 0.5, 0f, 3.0f, 3.0f, temporary, null, List.copyOf(blocks));
+                cx + 0.5, cy + 1.0, cz + 0.5, 0f, 3.0f, 3.0f, temporary, null, List.copyOf(blocks));
         entries.put(id, entry);
         if (save) savePersisted();
         syncAll();

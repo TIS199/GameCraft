@@ -139,7 +139,33 @@ import java.util.logging.Logger;
 @Mod(GameCraftNeoForgeMod.MOD_ID)
 public final class GameCraftNeoForgeMod {
     public static final String MOD_ID = "gamecraft";
-    private static final Logger LOGGER = Logger.getLogger("GameCraft");
+    private static final Logger LOGGER = createBridgedLogger();
+
+    private static Logger createBridgedLogger() {
+        org.slf4j.Logger slf4j = org.slf4j.LoggerFactory.getLogger("GameCraft");
+        Logger jul = Logger.getLogger("GameCraft");
+        jul.setUseParentHandlers(false);
+        for (java.util.logging.Handler h : jul.getHandlers()) jul.removeHandler(h);
+        jul.addHandler(new java.util.logging.Handler() {
+            @Override
+            public void publish(java.util.logging.LogRecord record) {
+                if (record == null) return;
+                String msg = record.getMessage() == null ? "" : record.getMessage();
+                Throwable thrown = record.getThrown();
+                int lvl = record.getLevel().intValue();
+                if (lvl >= java.util.logging.Level.SEVERE.intValue()) {
+                    if (thrown != null) slf4j.error(msg, thrown); else slf4j.error(msg);
+                } else if (lvl >= java.util.logging.Level.WARNING.intValue()) {
+                    if (thrown != null) slf4j.warn(msg, thrown); else slf4j.warn(msg);
+                } else {
+                    if (thrown != null) slf4j.info(msg, thrown); else slf4j.info(msg);
+                }
+            }
+            @Override public void flush() { }
+            @Override public void close() { }
+        });
+        return jul;
+    }
 
     private static volatile ModGameEngine engine;
     private static volatile NeoForgePlatform activePlatform;
@@ -214,10 +240,15 @@ public final class GameCraftNeoForgeMod {
         ModGameEngine eng = engine;
         NeoForgePlatform plat = activePlatform;
         if (eng != null && event.getEntity() instanceof ServerPlayer sp) {
-            if (plat != null && !eng.sessionManager().inGame(sp.getUUID())) {
-                plat.restoreOrphanedInventoryOnJoin(sp);
+            UUID pid = sp.getUUID();
+            String name = sp.getGameProfile().name();
+            if (plat != null) {
+                plat.rememberPlayerName(pid, name);
+                if (!eng.sessionManager().inGame(pid)) {
+                    plat.restoreOrphanedInventoryOnJoin(sp);
+                }
             }
-            eng.onPlayerJoin(sp.getUUID());
+            eng.onPlayerJoin(pid, name);
         }
     }
 
@@ -784,7 +815,9 @@ public final class GameCraftNeoForgeMod {
     }
 
     private static void sendMini(ServerPlayer player, String mini) {
-        if (player != null && mini != null) player.sendSystemMessage(toComponent(player.getUUID(), mini));
+        if (player == null) return;
+        String safe = (mini == null || mini.isBlank()) ? "<#FF6B6B>An unexpected error occurred.</#FF6B6B>" : mini;
+        player.sendSystemMessage(toComponent(player.getUUID(), safe));
     }
 
     static Component toComponent(UUID viewerId, String mini) {
@@ -822,6 +855,7 @@ public final class GameCraftNeoForgeMod {
         private final String modVersion;
         private final Map<UUID, ServerBossEvent> bossBars = new ConcurrentHashMap<>();
         private final Map<UUID, List<ItemStack>> savedInventories = new ConcurrentHashMap<>();
+        private final Map<UUID, String> knownPlayerNames = new ConcurrentHashMap<>();
         private final Set<UUID> deferredRespawnRestore = ConcurrentHashMap.newKeySet();
         private final Queue<ScheduledTask> delayed = new ConcurrentLinkedQueue<>();
         private volatile long tickCounter;
@@ -833,6 +867,12 @@ public final class GameCraftNeoForgeMod {
             this.savedInventoryDir = this.configDir.resolve("saved-inventories");
         }
 
+        void rememberPlayerName(UUID playerId, String name) {
+            if (playerId != null && name != null && !name.isBlank()) {
+                knownPlayerNames.put(playerId, name);
+            }
+        }
+
         long tickScheduled() {
             long now = ++tickCounter;
             Iterator<ScheduledTask> it = delayed.iterator();
@@ -840,7 +880,7 @@ public final class GameCraftNeoForgeMod {
                 ScheduledTask st = it.next();
                 if (now >= st.runAtTick()) {
                     it.remove();
-                    try { st.task().run(); } catch (RuntimeException ex) { LOGGER.warning("[GameCraft] Scheduled task failed: " + ex.getMessage()); }
+                    try { st.task().run(); } catch (RuntimeException ex) { LOGGER.log(java.util.logging.Level.WARNING, "[GameCraft] Scheduled task failed", ex); }
                 }
             }
             return now;
@@ -871,7 +911,14 @@ public final class GameCraftNeoForgeMod {
         @Override public boolean isOnline(UUID playerId) { return player(playerId) != null; }
         @Override public String playerName(UUID playerId) {
             ServerPlayer p = player(playerId);
-            return p != null ? p.getGameProfile().name() : "Player";
+            if (p != null) {
+                String live = p.getGameProfile().name();
+                if (live != null && !live.isBlank()) {
+                    knownPlayerNames.put(playerId, live);
+                    return live;
+                }
+            }
+            return playerId != null ? knownPlayerNames.getOrDefault(playerId, "Player") : "Player";
         }
         @Override public UUID findPlayerByName(String exactName) {
             ServerPlayer p = server.getPlayerList().getPlayerByName(exactName);
@@ -1053,7 +1100,7 @@ public final class GameCraftNeoForgeMod {
             if (p == null || page == null) return;
             List<DialogBody> bodies = new ArrayList<>();
             if (page.headerMini() != null && !page.headerMini().isBlank()) {
-                bodies.add(new PlainMessage(toComponent(playerId, page.headerMini()), Math.max(320, page.canvasWidthPx() + 90)));
+                bodies.add(new PlainMessage(toComponent(playerId, page.headerMini()), Math.min(1024, Math.max(320, page.canvasWidthPx() + 90))));
             }
             if (!page.boardRows().isEmpty()) {
                 MutableComponent boardBody = Component.empty().setStyle(Style.EMPTY.withoutShadow());
@@ -1080,7 +1127,7 @@ public final class GameCraftNeoForgeMod {
                 bodies.add(new PlainMessage(boardBody, Math.min(1024, page.canvasWidthPx() + 24)));
             }
             if (page.footerMini() != null && !page.footerMini().isBlank()) {
-                bodies.add(new PlainMessage(toComponent(playerId, page.footerMini()), Math.max(320, page.canvasWidthPx() + 90)));
+                bodies.add(new PlainMessage(toComponent(playerId, page.footerMini()), Math.min(1024, Math.max(320, page.canvasWidthPx() + 90))));
             }
 
             List<ActionButton> buttons = new ArrayList<>();
@@ -1296,6 +1343,7 @@ public final class GameCraftNeoForgeMod {
             savedInventories.put(playerId, copy);
             saveInventoryToDisk(playerId, copy);
             inv.clearContent();
+            p.inventoryMenu.broadcastChanges();
             return true;
         }
 
@@ -1313,6 +1361,7 @@ public final class GameCraftNeoForgeMod {
             Inventory inv = p.getInventory();
             inv.clearContent();
             for (int i = 0; i < Math.min(saved.size(), inv.getContainerSize()); i++) inv.setItem(i, saved.get(i));
+            p.inventoryMenu.broadcastChanges();
             deleteInventoryFromDisk(playerId);
         }
 
@@ -1323,6 +1372,7 @@ public final class GameCraftNeoForgeMod {
             if (p == null || slot < 0 || slot >= 9) return;
             if (baseItem == null) {
                 p.getInventory().setItem(slot, ItemStack.EMPTY);
+                p.inventoryMenu.broadcastChanges();
                 return;
             }
             Item item = BuiltInRegistries.ITEM.getValue(Identifier.parse(baseItem));
@@ -1339,6 +1389,7 @@ public final class GameCraftNeoForgeMod {
             tag.putString("gc_choice", choice == null ? "" : choice);
             stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
             p.getInventory().setItem(slot, stack);
+            p.inventoryMenu.broadcastChanges();
         }
 
         @Override
@@ -1363,7 +1414,7 @@ public final class GameCraftNeoForgeMod {
             Block prev = lvl.getBlockState(pos).getBlock();
             String prevId = BuiltInRegistries.BLOCK.getKey(prev).toString();
             BlockState target = "table_slab".equals(kind)
-                    ? Blocks.SPRUCE_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.BOTTOM)
+                    ? Blocks.SPRUCE_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.TOP)
                     : Blocks.BARRIER.defaultBlockState();
             lvl.setBlock(pos, target, 3);
             return prevId;

@@ -100,8 +100,13 @@ public final class ModSessionManager implements GameSessionManager, AutoCloseabl
         if (moduleId == null || difficulty == null || origin == null || players == null || players.isEmpty()) {
             throw new IllegalArgumentException("A game, difficulty, origin, and at least one human player are required");
         }
+        for (UUID id : players) {
+            if (id == null) {
+                throw new IllegalArgumentException("Player list must contain unique non-null player IDs");
+            }
+        }
         List<UUID> humans = List.copyOf(players);
-        if (new HashSet<>(humans).size() != humans.size() || humans.contains(null)) {
+        if (new HashSet<>(humans).size() != humans.size()) {
             throw new IllegalArgumentException("Player list must contain unique player IDs");
         }
         GameModule module = modules.getModule(moduleId)
@@ -199,7 +204,8 @@ public final class ModSessionManager implements GameSessionManager, AutoCloseabl
             module.onSessionStart(session);
         } catch (RuntimeException exception) {
             session.cancel();
-            platform.logger().warning("Game module '" + moduleId + "' failed onSessionStart: " + exception.getMessage());
+            platform.logger().log(java.util.logging.Level.WARNING,
+                    "Game module '" + moduleId + "' failed onSessionStart", exception);
             throw new IllegalStateException("The game failed to start", exception);
         }
         long startNow = System.currentTimeMillis();

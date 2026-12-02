@@ -115,9 +115,14 @@ public final class GameSessionManagerImpl implements GameSessionManager, Listene
         if (moduleId == null || difficulty == null || origin == null || players == null || players.isEmpty()) {
             throw new IllegalArgumentException("A game, difficulty, origin, and at least one human player are required");
         }
+        for (UUID id : players) {
+            if (id == null) {
+                throw new IllegalArgumentException("Player list must contain unique non-null player ids");
+            }
+        }
         List<UUID> humans = List.copyOf(players);
         Set<UUID> uniquePlayers = new HashSet<>(humans);
-        if (uniquePlayers.size() != humans.size() || uniquePlayers.contains(null)) {
+        if (uniquePlayers.size() != humans.size()) {
             throw new IllegalArgumentException("Player list must contain unique player ids");
         }
 

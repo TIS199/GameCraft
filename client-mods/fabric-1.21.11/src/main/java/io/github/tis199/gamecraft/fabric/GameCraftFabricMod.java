@@ -129,9 +129,35 @@ import java.util.logging.Logger;
  * Universal Fabric server + common entrypoint for GameCraft (Minecraft 1.21.11, Yarn mappings).
  */
 public final class GameCraftFabricMod implements ModInitializer {
-    private static final Logger LOGGER = Logger.getLogger("GameCraft");
+    private static final Logger LOGGER = createBridgedLogger();
     private static volatile ModGameEngine engine;
     private static volatile FabricPlatform activePlatform;
+
+    private static Logger createBridgedLogger() {
+        org.slf4j.Logger slf4j = org.slf4j.LoggerFactory.getLogger("GameCraft");
+        Logger jul = Logger.getLogger("GameCraft");
+        jul.setUseParentHandlers(false);
+        for (java.util.logging.Handler h : jul.getHandlers()) jul.removeHandler(h);
+        jul.addHandler(new java.util.logging.Handler() {
+            @Override
+            public void publish(java.util.logging.LogRecord record) {
+                if (record == null) return;
+                String msg = record.getMessage() == null ? "" : record.getMessage();
+                Throwable thrown = record.getThrown();
+                int lvl = record.getLevel().intValue();
+                if (lvl >= java.util.logging.Level.SEVERE.intValue()) {
+                    if (thrown != null) slf4j.error(msg, thrown); else slf4j.error(msg);
+                } else if (lvl >= java.util.logging.Level.WARNING.intValue()) {
+                    if (thrown != null) slf4j.warn(msg, thrown); else slf4j.warn(msg);
+                } else {
+                    if (thrown != null) slf4j.info(msg, thrown); else slf4j.info(msg);
+                }
+            }
+            @Override public void flush() { }
+            @Override public void close() { }
+        });
+        return jul;
+    }
 
     @Override
     public void onInitialize() {
@@ -183,10 +209,15 @@ public final class GameCraftFabricMod implements ModInitializer {
             ModGameEngine eng = engine;
             FabricPlatform plat = activePlatform;
             if (eng != null) {
-                if (plat != null && !eng.sessionManager().inGame(handler.player.getUuid())) {
-                    plat.restoreOrphanedInventoryOnJoin(handler.player);
+                UUID pid = handler.player.getUuid();
+                String name = handler.player.getGameProfile().name();
+                if (plat != null) {
+                    plat.rememberPlayerName(pid, name);
+                    if (!eng.sessionManager().inGame(pid)) {
+                        plat.restoreOrphanedInventoryOnJoin(handler.player);
+                    }
                 }
-                eng.onPlayerJoin(handler.player.getUuid());
+                eng.onPlayerJoin(pid, name);
             }
         });
 
@@ -729,7 +760,9 @@ public final class GameCraftFabricMod implements ModInitializer {
     }
 
     private static void sendMini(ServerPlayerEntity player, String mini) {
-        if (player != null && mini != null) player.sendMessage(toText(player.getUuid(), mini));
+        if (player == null) return;
+        String safe = (mini == null || mini.isBlank()) ? "<#FF6B6B>An unexpected error occurred.</#FF6B6B>" : mini;
+        player.sendMessage(toText(player.getUuid(), safe));
     }
 
     static Text toText(UUID viewerId, String mini) {
@@ -766,6 +799,7 @@ public final class GameCraftFabricMod implements ModInitializer {
         private final Path savedInventoryDir;
         private final Map<UUID, ServerBossBar> bossBars = new ConcurrentHashMap<>();
         private final Map<UUID, List<ItemStack>> savedInventories = new ConcurrentHashMap<>();
+        private final Map<UUID, String> knownPlayerNames = new ConcurrentHashMap<>();
         private final Set<UUID> deferredRespawnRestore = ConcurrentHashMap.newKeySet();
         private final Queue<ScheduledTask> delayed = new ConcurrentLinkedQueue<>();
         private volatile long tickCounter;
@@ -776,6 +810,12 @@ public final class GameCraftFabricMod implements ModInitializer {
             this.savedInventoryDir = this.configDir.resolve("saved-inventories");
         }
 
+        void rememberPlayerName(UUID playerId, String name) {
+            if (playerId != null && name != null && !name.isBlank()) {
+                knownPlayerNames.put(playerId, name);
+            }
+        }
+
         long tickScheduled() {
             long now = ++tickCounter;
             Iterator<ScheduledTask> it = delayed.iterator();
@@ -783,7 +823,7 @@ public final class GameCraftFabricMod implements ModInitializer {
                 ScheduledTask st = it.next();
                 if (now >= st.runAtTick()) {
                     it.remove();
-                    try { st.task().run(); } catch (RuntimeException ex) { LOGGER.warning("[GameCraft] Scheduled task failed: " + ex.getMessage()); }
+                    try { st.task().run(); } catch (RuntimeException ex) { LOGGER.log(java.util.logging.Level.WARNING, "[GameCraft] Scheduled task failed", ex); }
                 }
             }
             return now;
@@ -817,7 +857,14 @@ public final class GameCraftFabricMod implements ModInitializer {
         @Override public boolean isOnline(UUID playerId) { return player(playerId) != null; }
         @Override public String playerName(UUID playerId) {
             ServerPlayerEntity p = player(playerId);
-            return p != null ? p.getGameProfile().name() : "Player";
+            if (p != null) {
+                String live = p.getGameProfile().name();
+                if (live != null && !live.isBlank()) {
+                    knownPlayerNames.put(playerId, live);
+                    return live;
+                }
+            }
+            return playerId != null ? knownPlayerNames.getOrDefault(playerId, "Player") : "Player";
         }
         @Override public UUID findPlayerByName(String exactName) {
             ServerPlayerEntity p = server.getPlayerManager().getPlayer(exactName);
@@ -966,14 +1013,22 @@ public final class GameCraftFabricMod implements ModInitializer {
         @Override public void sendScenePacket(UUID playerId, String json) {
             ServerPlayerEntity p = player(playerId);
             if (p != null && ServerPlayNetworking.canSend(p, ScenePayload.ID)) {
-                ServerPlayNetworking.send(p, new ScenePayload(json));
+                try {
+                    ServerPlayNetworking.send(p, new ScenePayload(json));
+                } catch (RuntimeException ex) {
+                    LOGGER.log(java.util.logging.Level.WARNING, "[GameCraft] Failed sending scene packet", ex);
+                }
             }
         }
 
         @Override public void sendFurniturePacket(UUID playerId, String json) {
             ServerPlayerEntity p = player(playerId);
             if (p != null && ServerPlayNetworking.canSend(p, FurniturePayload.ID)) {
-                ServerPlayNetworking.send(p, new FurniturePayload(json));
+                try {
+                    ServerPlayNetworking.send(p, new FurniturePayload(json));
+                } catch (RuntimeException ex) {
+                    LOGGER.log(java.util.logging.Level.WARNING, "[GameCraft] Failed sending furniture packet", ex);
+                }
             }
         }
 
@@ -1000,7 +1055,7 @@ public final class GameCraftFabricMod implements ModInitializer {
             if (p == null || page == null) return;
             List<DialogBody> bodies = new ArrayList<>();
             if (page.headerMini() != null && !page.headerMini().isBlank()) {
-                bodies.add(new PlainMessageDialogBody(toText(playerId, page.headerMini()), Math.max(320, page.canvasWidthPx() + 90)));
+                bodies.add(new PlainMessageDialogBody(toText(playerId, page.headerMini()), Math.min(1024, Math.max(320, page.canvasWidthPx() + 90))));
             }
             if (!page.boardRows().isEmpty()) {
                 MutableText boardBody = Text.empty().setStyle(Style.EMPTY.withoutShadow());
@@ -1027,7 +1082,7 @@ public final class GameCraftFabricMod implements ModInitializer {
                 bodies.add(new PlainMessageDialogBody(boardBody, Math.min(1024, page.canvasWidthPx() + 24)));
             }
             if (page.footerMini() != null && !page.footerMini().isBlank()) {
-                bodies.add(new PlainMessageDialogBody(toText(playerId, page.footerMini()), Math.max(320, page.canvasWidthPx() + 90)));
+                bodies.add(new PlainMessageDialogBody(toText(playerId, page.footerMini()), Math.min(1024, Math.max(320, page.canvasWidthPx() + 90))));
             }
 
             List<DialogActionButtonData> buttons = new ArrayList<>();
@@ -1243,6 +1298,7 @@ public final class GameCraftFabricMod implements ModInitializer {
             savedInventories.put(playerId, copy);
             saveInventoryToDisk(playerId, copy);
             inv.clear();
+            p.playerScreenHandler.sendContentUpdates();
             return true;
         }
 
@@ -1259,6 +1315,7 @@ public final class GameCraftFabricMod implements ModInitializer {
             PlayerInventory inv = p.getInventory();
             inv.clear();
             for (int i = 0; i < Math.min(saved.size(), inv.size()); i++) inv.setStack(i, saved.get(i));
+            p.playerScreenHandler.sendContentUpdates();
             deleteInventoryFromDisk(playerId);
         }
 
@@ -1269,6 +1326,7 @@ public final class GameCraftFabricMod implements ModInitializer {
             if (p == null || slot < 0 || slot >= 9) return;
             if (baseItem == null) {
                 p.getInventory().setStack(slot, ItemStack.EMPTY);
+                p.playerScreenHandler.sendContentUpdates();
                 return;
             }
             Item item = Registries.ITEM.get(Identifier.of(baseItem));
@@ -1285,6 +1343,7 @@ public final class GameCraftFabricMod implements ModInitializer {
             tag.putString("gc_choice", choice == null ? "" : choice);
             stack.set(DataComponentTypes.CUSTOM_DATA, NbtComponent.of(tag));
             p.getInventory().setStack(slot, stack);
+            p.playerScreenHandler.sendContentUpdates();
         }
 
         @Override
@@ -1309,7 +1368,7 @@ public final class GameCraftFabricMod implements ModInitializer {
             Block prev = w.getBlockState(pos).getBlock();
             String prevId = Registries.BLOCK.getId(prev).toString();
             BlockState target = "table_slab".equals(kind)
-                    ? Blocks.SPRUCE_SLAB.getDefaultState().with(SlabBlock.TYPE, SlabType.BOTTOM)
+                    ? Blocks.SPRUCE_SLAB.getDefaultState().with(SlabBlock.TYPE, SlabType.TOP)
                     : Blocks.BARRIER.getDefaultState();
             w.setBlockState(pos, target, 3);
             return prevId;

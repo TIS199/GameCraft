@@ -260,7 +260,9 @@ public final class ModRoomManager {
             }
             ordered = seatOrder(room);
         }
-        ModFurnitureManager.GameTablePlacement table = furniture.findOrPlaceGameTableForMatch(room.gameId, hostId);
+        List<io.github.tis199.gamecraft.api.GameLocation> activeOrigins = sessions.getActiveSessions().stream()
+                .map(GameSession::origin).toList();
+        ModFurnitureManager.GameTablePlacement table = furniture.findOrPlaceGameTableForMatch(room.gameId, hostId, activeOrigins);
         Map<String, String> props = new HashMap<>(room.customProperties);
         if (room.teamMode) props.put("team-mode", "true");
         props.putAll(room.timerConfig.toProperties());
@@ -272,7 +274,14 @@ public final class ModRoomManager {
             session.broadcastMessage("<#63E6BE>✦ Press <bold><#FFD43B>TAB</#FFD43B></bold> anytime to see every player, computer bot, and live standings!</#63E6BE>");
         } catch (RuntimeException exception) {
             if (table.temporary()) furniture.remove(table.furnitureId());
-            throw new IllegalStateException("<#FF6B6B>Couldn't start room: " + esc(exception.getMessage()) + "</#FF6B6B>");
+            String reason = (exception.getMessage() != null && !exception.getMessage().isBlank())
+                    ? exception.getMessage()
+                    : "Unexpected error (" + exception.getClass().getSimpleName() + ")";
+            if (!(exception instanceof IllegalArgumentException || exception instanceof IllegalStateException)
+                    || exception.getMessage() == null || exception.getMessage().isBlank() || exception.getCause() != null) {
+                platform.logger().log(java.util.logging.Level.WARNING, "Failed starting room for " + room.gameId, exception);
+            }
+            throw new IllegalStateException("<#FF6B6B>Couldn't start room: " + esc(reason) + "</#FF6B6B>");
         }
     }
 
