@@ -499,7 +499,9 @@ public final class ConnectFourBoard {
         }
 
         // Score all 4-cell windows
-        int[][] dirs = {{0, 1}, {1, 0}, {1, 1}, {1, -1}};
+        int[][] dirs = {
+            {0, 1}, {1, 0}, {1, 1}, {1, -1}
+        };
         for (int r = 0; r < state.rows; r++) {
             for (int c = 0; c < state.cols; c++) {
                 for (int[] d : dirs) {
@@ -522,7 +524,9 @@ public final class ConnectFourBoard {
     }
 
     private boolean hasFourInARow(int r, int c, int piece) {
-        int[][] dirs = {{0, 1}, {1, 0}, {1, 1}, {1, -1}};
+        int[][] dirs = {
+            {0, 1}, {1, 0}, {1, 1}, {1, -1}
+        };
         for (int[] d : dirs) {
             int count = 1;
             count += countDir(r, c, d[0], d[1], piece);
