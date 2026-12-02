@@ -127,14 +127,12 @@ code, pre {
 .brand-mark {
   width: 34px;
   height: 34px;
-  border-radius: 10px;
-  display: grid;
-  place-items: center;
-  background: linear-gradient(135deg, var(--gold), var(--amber));
-  color: #151006;
-  font-weight: 900;
-  font-size: 1rem;
-  box-shadow: 0 4px 16px rgba(255, 183, 3, 0.35);
+  border-radius: 9px;
+  display: block;
+  object-fit: cover;
+  image-rendering: pixelated;
+  border: 1px solid rgba(255, 183, 3, 0.35);
+  box-shadow: 0 4px 16px rgba(255, 183, 3, 0.3);
 }
 
 .version-pill {
