@@ -38,8 +38,8 @@
         "<strong>Hardened Storage &amp; 3rd-Party Gate:</strong> SQLite WAL or MariaDB leaderboards, plus opt-in 3rd-party modules (<code>modules.third-party.enabled: false</code> by default).",
         "<strong>Resource Pack Ready:</strong> Auto-serves <code>gamecraft-resource-pack.zip</code> via <code>manifest.xml</code> so vanilla 2D boards, 64 custom icons, and 249 country flags render crisply."
       ],
-      modrinthUrl: "https://modrinth.com/plugin/gamecraft-papermc",
-      modrinthLabel: "View on Modrinth (PaperMC)",
+      downloadUrl: "https://github.com/TIS199/GameCraft/releases/tag/v3.3.2",
+      downloadLabel: "Download Paper Core (GitHub Releases)",
       codeTitle: "plugins/GameCraft/config.yml",
       code: `modules:
   enabled-games:
@@ -75,8 +75,8 @@ resource-pack:
         "<strong>Dedicated Server, Singleplayer &amp; LAN:</strong> Drop any of the 9 game JARs into <code>config/gamecraft/modules/</code> (or run <code>/gc update module all</code>). Vanilla clients still play in 2D!",
         "<strong>Opt-In 3rd-Party Modules &amp; Modded Ecosystem:</strong> Supports <code>modules.third-party.enabled</code> (default <code>false</code>), per-dimension policies, LuckPerms &amp; ViaFabric hooks."
       ],
-      modrinthUrl: "https://modrinth.com/mod/gamecraft-fabric",
-      modrinthLabel: "View on Modrinth (Fabric)",
+      downloadUrl: "https://github.com/TIS199/GameCraft/releases/tag/v3.3.2",
+      downloadLabel: "Download Fabric Mod (GitHub Releases)",
       codeTitle: "Fabric Server / Singleplayer Setup",
       code: `# 1. Put Fabric API + matching JAR in mods/:
 mods/gamecraft-fabric-1.21.11-3.3.2.1.21.11.jar
@@ -101,8 +101,8 @@ config/gamecraft/modules/
         "<strong>Dedicated Server-Only, Singleplayer &amp; LAN:</strong> Boots cleanly on headless servers with zero client classloading; world owners get admin control even with cheats OFF.",
         "<strong>Opt-In 3rd-Party Modules &amp; Modded Dimensions:</strong> Full <code>/gc thirdparty</code> controls, custom dimension policies, LuckPerms/ViaVersion hooks, and zero telemetry."
       ],
-      modrinthUrl: "https://modrinth.com/mod/gamecraft-neoforge",
-      modrinthLabel: "View on Modrinth (NeoForge)",
+      downloadUrl: "https://github.com/TIS199/GameCraft/releases/tag/v3.3.2",
+      downloadLabel: "Download NeoForge Mod (GitHub Releases)",
       codeTitle: "NeoForge Server / Singleplayer Setup",
       code: `# 1. Put matching NeoForge JAR in mods/ (no extra API mod needed!):
 mods/gamecraft-neoforge-1.21.11-3.3.2.1.21.11.jar
@@ -126,8 +126,8 @@ config/gamecraft/modules/
         "<strong>Client-Spoof Protection + Optional HMAC:</strong> Strictly blocks non-backend connections on <code>gamecraft:proxy</code> and supports shared-secret HMAC-SHA256 signing.",
         "<strong>Shared Leaderboards:</strong> Pair with MariaDB on your Paper backends for unified network-wide ELO &amp; flags."
       ],
-      modrinthUrl: "https://modrinth.com/plugin/gamecraft-proxy",
-      modrinthLabel: "View on Modrinth (Proxy)",
+      downloadUrl: "https://github.com/TIS199/GameCraft/releases/tag/v3.3.2",
+      downloadLabel: "Download Proxy Companion (GitHub Releases)",
       codeTitle: "Proxy + Backend Paper Configuration",
       code: `# 1. Drop gc-velocity.jar (Velocity 3.4+/4.x)
 #    OR gc-bungeecord.jar (BungeeCord/Waterfall 1.21+) into proxy plugins/
@@ -150,8 +150,8 @@ storage:
         "<strong>Cumulus SimpleForm UI:</strong> Native touch/controller-friendly move menus with custom item icons + Hotbar Slot 3 quick reopen and clean emoji fallbacks.",
         "<strong>Zero Pack Conflicts:</strong> GameCraft automatically skips sending the Java .zip pack to Bedrock players."
       ],
-      modrinthUrl: "https://github.com/TIS199/GameCraft/releases",
-      modrinthLabel: "Download gc-geyser-addon.jar",
+      downloadUrl: "https://github.com/TIS199/GameCraft/releases/tag/v3.3.2",
+      downloadLabel: "Download Geyser Addon (GitHub Releases)",
       codeTitle: "Geyser + Paper Bedrock Config",
       code: `# 1. Drop gc-geyser-addon.jar into Geyser's extensions/ folder
 #    (Works on Geyser-Spigot, Geyser-Velocity, Geyser-BungeeCord, Standalone)
@@ -326,7 +326,7 @@ bedrock:
   const ecoTitle = document.getElementById("ecoTitle");
   const ecoDesc = document.getElementById("ecoDesc");
   const ecoBullets = document.getElementById("ecoBullets");
-  const ecoModrinthBtn = document.getElementById("ecoModrinthBtn");
+  const ecoDownloadBtn = document.getElementById("ecoDownloadBtn");
   const ecoCodeTitle = document.getElementById("ecoCodeTitle");
   const ecoCode = document.getElementById("ecoCode");
   const ecoCallout = document.getElementById("ecoCallout");
@@ -338,8 +338,8 @@ bedrock:
     ecoTitle.textContent = t.title;
     ecoDesc.textContent = t.desc;
     ecoBullets.innerHTML = t.bullets.map((b) => `<li><span>${b}</span></li>`).join("");
-    ecoModrinthBtn.href = t.modrinthUrl;
-    ecoModrinthBtn.textContent = t.modrinthLabel;
+    ecoDownloadBtn.href = t.downloadUrl;
+    ecoDownloadBtn.textContent = t.downloadLabel;
     ecoCodeTitle.textContent = t.codeTitle;
     ecoCode.textContent = t.code;
     ecoCallout.textContent = t.callout;
