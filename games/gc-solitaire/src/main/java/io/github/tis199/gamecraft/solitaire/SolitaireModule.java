@@ -65,10 +65,14 @@ public final class SolitaireModule extends AbstractGameModule {
             if (isInactive(session)) return;
             String choice = action.data().getOrDefault("choice", "");
             if (choice.equals("draw")) {
-                draw(board, session.difficulty().equals("hard") || session.difficulty().equals("expert") ? 3 : 1);
-                board.selectedColumn = NONE_SELECTED;
-                changed = true;
-                movedCard = true;
+                if (draw(board, session.difficulty().equals("hard") || session.difficulty().equals("expert") ? 3 : 1)) {
+                    board.selectedColumn = NONE_SELECTED;
+                    changed = true;
+                    movedCard = true;
+                } else if (board.selectedColumn != NONE_SELECTED) {
+                    board.selectedColumn = NONE_SELECTED;
+                    changed = true;
+                }
             } else if (choice.equals("select:waste")) {
                 if (board.waste.isEmpty()) return;
                 board.selectedColumn = board.selectedColumn == WASTE_SELECTED ? NONE_SELECTED : WASTE_SELECTED;
@@ -83,16 +87,19 @@ public final class SolitaireModule extends AbstractGameModule {
                         || index < board.faceUpStart[column]
                         || index >= board.columns.get(column).size()
                         || !isValidRun(board.columns.get(column), index)) {
-                    board.selectedColumn = NONE_SELECTED;
-                    return;
-                }
-                if (board.selectedColumn == column && board.selectedIndex == index) {
-                    board.selectedColumn = NONE_SELECTED;
+                    if (board.selectedColumn != NONE_SELECTED) {
+                        board.selectedColumn = NONE_SELECTED;
+                        changed = true;
+                    }
                 } else {
-                    board.selectedColumn = column;
-                    board.selectedIndex = index;
+                    if (board.selectedColumn == column && board.selectedIndex == index) {
+                        board.selectedColumn = NONE_SELECTED;
+                    } else {
+                        board.selectedColumn = column;
+                        board.selectedIndex = index;
+                    }
+                    changed = true;
                 }
-                changed = true;
             } else if (choice.startsWith("wt:")) {
                 int target = parse(choice, 1);
                 if (!canMoveToColumn(top(board.waste), target, board)) return;
@@ -121,6 +128,22 @@ public final class SolitaireModule extends AbstractGameModule {
                 board.moves++;
                 if (board.foundations.get(card.suit).size() == 13) completedSuit = card.suit;
                 reveal(column, board);
+                board.selectedColumn = NONE_SELECTED;
+                changed = true;
+                movedCard = true;
+            } else if (choice.startsWith("ft:")) {
+                // Klondike standard rule: moving top card from a foundation back to a tableau column
+                String[] parts = choice.split(":");
+                if (parts.length != 3) return;
+                int suit = parse(parts[1], 0);
+                int target = parse(parts[2], 0);
+                if (suit < 0 || suit >= 4 || target < 0 || target >= 7) return;
+                List<Card> fPile = board.foundations.get(suit);
+                Card card = top(fPile);
+                if (card == null || !canMoveToColumn(card, target, board)) return;
+                fPile.remove(fPile.size() - 1);
+                board.columns.get(target).add(card);
+                board.moves++;
                 board.selectedColumn = NONE_SELECTED;
                 changed = true;
                 movedCard = true;
@@ -155,6 +178,12 @@ public final class SolitaireModule extends AbstractGameModule {
                 changed = true;
             }
             if (changed && board.foundations.stream().mapToInt(List::size).sum() == 52) {
+                if (completedSuit >= 0) {
+                    toast(session, action.playerId(), "solitaire-deck",
+                            "<#FFD43B><bold>✦ Suit Completed!</bold></#FFD43B>",
+                            "<#51CF66>All 13 " + SUIT_NAMES[completedSuit] + " stacked!</#51CF66>",
+                            "goal");
+                }
                 session.end(action.playerId());
                 return;
             }
@@ -235,76 +264,90 @@ public final class SolitaireModule extends AbstractGameModule {
         Board board = games.get(session.sessionId());
         if (board == null || isInactive(session) || session.players().isEmpty()) return;
         UUID player = session.players().get(0);
-        int foundationTotal = board.foundations.stream().mapToInt(List::size).sum();
-
-        updateHud(session, board, player, foundationTotal);
-
+        int foundationTotal;
         List<MenuOption> options = new ArrayList<>();
-        options.add(new MenuOption("status",
-                "Stock: " + board.stock.size() + " • Waste: " + cardText(top(board.waste))
-                        + " • Foundations: " + foundationTotal + "/52",
-                boardStateLines(board)));
-        options.add(new MenuOption("draw", "Draw from stock (" + board.stock.size() + ")",
-                List.of("Click stock pile to draw or recycle")));
+        synchronized (board) {
+            if (isInactive(session)) return;
+            foundationTotal = board.foundations.stream().mapToInt(List::size).sum();
 
-        if (board.selectedColumn == WASTE_SELECTED && !board.waste.isEmpty()) {
-            Card wasteCard = top(board.waste);
-            options.add(new MenuOption("selected:waste", "Selected " + cardText(wasteCard), List.of()));
-            addIf(options, "wf:" + wasteCard.suit, "Waste → foundation", canMoveToFoundation(wasteCard, wasteCard.suit, board));
-            for (int target = 0; target < 7; target++) {
-                addIf(options, "to:" + target, "Move to column " + (target + 1), canMoveToColumn(wasteCard, target, board));
-            }
-            options.add(new MenuOption("cancel", "Cancel selection", List.of()));
-        } else if (board.selectedColumn >= 0 && board.selectedColumn < 7
-                && board.selectedIndex >= board.faceUpStart[board.selectedColumn]
-                && board.selectedIndex < board.columns.get(board.selectedColumn).size()) {
-            Card card = board.columns.get(board.selectedColumn).get(board.selectedIndex);
-            options.add(new MenuOption("selected:" + board.selectedColumn + ":" + board.selectedIndex,
-                    "Selected " + cardText(card), List.of()));
-            for (int target = 0; target < 7; target++) {
-                if (target != board.selectedColumn
-                        && isValidRun(board.columns.get(board.selectedColumn), board.selectedIndex)
-                        && canMoveToColumn(card, target, board)) {
-                    options.add(new MenuOption("to:" + target, "Move to column " + (target + 1), List.of()));
-                }
-            }
-            if (board.selectedIndex == board.columns.get(board.selectedColumn).size() - 1
-                    && canMoveToFoundation(card, card.suit, board)) {
-                options.add(new MenuOption("tf:" + board.selectedColumn, "Move to foundation", List.of()));
-            }
-            options.add(new MenuOption("cancel", "Cancel selection", List.of()));
-        } else {
-            board.selectedColumn = NONE_SELECTED;
-            if (!board.waste.isEmpty()) {
-                options.add(new MenuOption("select:waste", "Select waste • " + cardText(top(board.waste)), List.of()));
-                addIf(options, "wf:" + top(board.waste).suit, "Waste → foundation",
-                        canMoveToFoundation(top(board.waste), top(board.waste).suit, board));
+            updateHud(session, board, player, foundationTotal);
+
+            options.add(new MenuOption("status",
+                    "Stock: " + board.stock.size() + " • Waste: " + cardText(top(board.waste))
+                            + " • Foundations: " + foundationTotal + "/52",
+                    boardStateLines(board)));
+            options.add(new MenuOption("draw", "Draw from stock (" + board.stock.size() + ")",
+                    List.of("Click stock pile to draw or recycle")));
+
+            if (board.selectedColumn == WASTE_SELECTED && !board.waste.isEmpty()) {
+                Card wasteCard = top(board.waste);
+                options.add(new MenuOption("selected:waste", "Selected " + cardText(wasteCard), List.of()));
+                addIf(options, "wf:" + wasteCard.suit, "Waste → " + wasteCard.suitText() + " foundation", canMoveToFoundation(wasteCard, wasteCard.suit, board));
                 for (int target = 0; target < 7; target++) {
-                    addIf(options, "wt:" + target, "Waste → column " + (target + 1),
-                            canMoveToColumn(top(board.waste), target, board));
+                    addIf(options, "to:" + target, "Move to column " + (target + 1), canMoveToColumn(wasteCard, target, board));
                 }
+                options.add(new MenuOption("cancel", "Cancel selection", List.of()));
+            } else if (board.selectedColumn >= 0 && board.selectedColumn < 7
+                    && board.selectedIndex >= board.faceUpStart[board.selectedColumn]
+                    && board.selectedIndex < board.columns.get(board.selectedColumn).size()) {
+                Card card = board.columns.get(board.selectedColumn).get(board.selectedIndex);
+                options.add(new MenuOption("selected:" + board.selectedColumn + ":" + board.selectedIndex,
+                        "Selected " + cardText(card), List.of()));
+                for (int target = 0; target < 7; target++) {
+                    if (target != board.selectedColumn
+                            && isValidRun(board.columns.get(board.selectedColumn), board.selectedIndex)
+                            && canMoveToColumn(card, target, board)) {
+                        options.add(new MenuOption("to:" + target, "Move to column " + (target + 1), List.of()));
+                    }
+                }
+                if (board.selectedIndex == board.columns.get(board.selectedColumn).size() - 1
+                        && canMoveToFoundation(card, card.suit, board)) {
+                    options.add(new MenuOption("tf:" + board.selectedColumn, "Move to " + card.suitText() + " foundation", List.of()));
+                }
+                options.add(new MenuOption("cancel", "Cancel selection", List.of()));
+            } else {
+                board.selectedColumn = NONE_SELECTED;
+                if (!board.waste.isEmpty()) {
+                    Card wasteTop = top(board.waste);
+                    options.add(new MenuOption("select:waste", "Select waste • " + cardText(wasteTop), List.of()));
+                    addIf(options, "wf:" + wasteTop.suit, "Waste → " + wasteTop.suitText() + " foundation",
+                            canMoveToFoundation(wasteTop, wasteTop.suit, board));
+                    for (int target = 0; target < 7; target++) {
+                        addIf(options, "wt:" + target, "Waste → column " + (target + 1),
+                                canMoveToColumn(wasteTop, target, board));
+                    }
+                }
+                for (int column = 0; column < 7; column++) {
+                    List<Card> pile = board.columns.get(column);
+                    if (!pile.isEmpty()) {
+                        Card topCard = top(pile);
+                        addIf(options, "tf:" + column, "Column " + (column + 1) + " → " + topCard.suitText() + " foundation",
+                                canMoveToFoundation(topCard, topCard.suit, board));
+                    }
+                }
+                for (int suit = 0; suit < 4; suit++) {
+                    Card fTop = top(board.foundations.get(suit));
+                    if (fTop == null) continue;
+                    for (int target = 0; target < 7; target++) {
+                        addIf(options, "ft:" + suit + ":" + target,
+                                cardText(fTop) + " foundation → column " + (target + 1),
+                                canMoveToColumn(fTop, target, board));
+                    }
+                }
+            }
+
+            if (!board.waste.isEmpty() && board.selectedColumn != NONE_SELECTED) {
+                options.add(new MenuOption("select:waste", "Select waste • " + cardText(top(board.waste)), List.of()));
             }
             for (int column = 0; column < 7; column++) {
                 List<Card> pile = board.columns.get(column);
-                if (!pile.isEmpty()) {
-                    Card topCard = top(pile);
-                    addIf(options, "tf:" + column, "Column " + (column + 1) + " → foundation",
-                            canMoveToFoundation(topCard, topCard.suit, board));
-                }
-            }
-        }
-
-        if (!board.waste.isEmpty() && board.selectedColumn != NONE_SELECTED) {
-            options.add(new MenuOption("select:waste", "Select waste • " + cardText(top(board.waste)), List.of()));
-        }
-        for (int column = 0; column < 7; column++) {
-            List<Card> pile = board.columns.get(column);
-            for (int index = board.faceUpStart[column]; index < pile.size(); index++) {
-                Card card = pile.get(index);
-                if (isValidRun(pile, index)) {
-                    options.add(new MenuOption("select:" + column + ":" + index,
-                            "Column " + (column + 1) + " • " + cardText(card),
-                            List.of("Select this card")));
+                for (int index = board.faceUpStart[column]; index < pile.size(); index++) {
+                    Card card = pile.get(index);
+                    if (isValidRun(pile, index)) {
+                        options.add(new MenuOption("select:" + column + ":" + index,
+                                "Column " + (column + 1) + " • " + cardText(card),
+                                List.of("Select this card")));
+                    }
                 }
             }
         }
@@ -365,14 +408,16 @@ public final class SolitaireModule extends AbstractGameModule {
         }
     }
 
-    private static void draw(Board board, int count) {
+    private static boolean draw(Board board, int count) {
         if (board.stock.isEmpty()) {
+            if (board.waste.isEmpty()) return false;
             while (!board.waste.isEmpty()) board.stock.add(board.waste.remove(board.waste.size() - 1));
-            return;
+            return true;
         }
         for (int i = 0; i < count && !board.stock.isEmpty(); i++) {
             board.waste.add(board.stock.remove(board.stock.size() - 1));
         }
+        return true;
     }
 
     private static int parse(String value, int index) {

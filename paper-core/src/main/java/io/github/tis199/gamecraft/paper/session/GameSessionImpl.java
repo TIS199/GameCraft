@@ -7,10 +7,10 @@ import io.github.tis199.gamecraft.api.GameScheduler;
 import io.github.tis199.gamecraft.api.GameSession;
 import io.github.tis199.gamecraft.api.GameSessionState;
 import io.github.tis199.gamecraft.mod.stats.ProfileStatsStore;
+import io.github.tis199.gamecraft.paper.furniture.FurnitureManager;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
@@ -19,14 +19,12 @@ import org.bukkit.entity.Player;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
 
-/** Thread-safe session shell with cached player identities, personalized messaging, HUD, and Toasts. */
+/** Thread-safe session shell with cached player identities, personalized messaging, custom icon textures, HUD, and Toasts. */
 public final class GameSessionImpl implements GameSession {
-    private static final MiniMessage MINI = MiniMessage.miniMessage();
     private static final String PREFIX =
             "<dark_gray>[</dark_gray><gradient:#FFB703:#FB8500><bold>✦ GC</bold></gradient><dark_gray>]</dark_gray> ";
     private static final Sound WIN_SOUND = Sound.sound(Key.key("minecraft:ui.toast.challenge_complete"), Sound.Source.MASTER, 0.8f, 1.0f);
@@ -77,6 +75,8 @@ public final class GameSessionImpl implements GameSession {
         this.playerNames = Map.copyOf(names);
     }
 
+    GameModule module() { return module; }
+
     @Override public UUID sessionId() { return sessionId; }
     @Override public String moduleId() { return module.descriptor().id(); }
     @Override public List<UUID> players() { return players; }
@@ -109,10 +109,18 @@ public final class GameSessionImpl implements GameSession {
         }
     }
 
+    private Component parseFor(UUID viewerId, String mini) {
+        return manager.plugin().miniMessage().parse(mini, viewerId);
+    }
+
+    private String escape(String text) {
+        return manager.plugin().miniMessage().escape(text);
+    }
+
     @Override
     public void broadcastMessage(String message) {
-        var component = MINI.deserialize(PREFIX + message);
         for (UUID playerId : players) {
+            Component component = parseFor(playerId, PREFIX + message);
             scheduler.runForEntity(playerId, () -> {
                 Player player = Bukkit.getPlayer(playerId);
                 if (player != null && player.isOnline()) {
@@ -128,7 +136,7 @@ public final class GameSessionImpl implements GameSession {
             broadcastMessage(message);
             return;
         }
-        var component = MINI.deserialize(PREFIX + message);
+        Component component = parseFor(playerId, PREFIX + message);
         scheduler.runForEntity(playerId, () -> {
             Player player = Bukkit.getPlayer(playerId);
             if (player != null && player.isOnline()) {
@@ -143,7 +151,7 @@ public final class GameSessionImpl implements GameSession {
         for (UUID playerId : players) {
             String msg = messageForViewer.apply(playerId);
             if (msg == null || msg.isBlank()) continue;
-            var component = MINI.deserialize(PREFIX + msg);
+            Component component = parseFor(playerId, PREFIX + msg);
             scheduler.runForEntity(playerId, () -> {
                 Player player = Bukkit.getPlayer(playerId);
                 if (player != null && player.isOnline()) {
@@ -188,14 +196,15 @@ public final class GameSessionImpl implements GameSession {
     @Override
     public void sendActionBar(UUID playerId, String miniMessage) {
         if (miniMessage == null || miniMessage.isBlank()) return;
-        Component bar = MINI.deserialize(miniMessage);
         if (playerId != null) {
+            Component bar = parseFor(playerId, miniMessage);
             scheduler.runForEntity(playerId, () -> {
                 Player player = Bukkit.getPlayer(playerId);
                 if (player != null && player.isOnline()) player.sendActionBar(bar);
             }, () -> { });
         } else {
             for (UUID memberId : players) {
+                Component bar = parseFor(memberId, miniMessage);
                 scheduler.runForEntity(memberId, () -> {
                     Player player = Bukkit.getPlayer(memberId);
                     if (player != null && player.isOnline()) player.sendActionBar(bar);
@@ -242,18 +251,18 @@ public final class GameSessionImpl implements GameSession {
         String gameName = module.descriptor().displayName();
         String resolvedWinner = winner != null ? playerName(winner)
                 : (winnerDisplayName != null && !winnerDisplayName.isBlank() ? winnerDisplayName : null);
-        String gameIcon = "table-" + moduleId().toLowerCase(Locale.ROOT);
+        String gameIcon = FurnitureManager.tableModelFor(moduleId());
 
         if (resolvedWinner != null) {
             broadcastPersonalized(viewerId -> {
                 boolean youWon = viewerId != null && viewerId.equals(winner);
                 String formattedWinner = winner != null
                         ? manager.formatFlaggedPlayerForViewer(winner, resolvedWinner, viewerId)
-                        : MINI.escapeTags(resolvedWinner);
+                        : escape(resolvedWinner);
                 String who = youWon
                         ? "<bold><#51CF66>You</#51CF66></bold>"
                         : "<bold><#FFD43B>" + formattedWinner + "</#FFD43B></bold>";
-                return "<gradient:#FFD43B:#FF922B><bold>🏆 " + MINI.escapeTags(gameName) + " Finished!</bold></gradient> "
+                return "<gradient:#FFD43B:#FF922B><bold>🏆 " + escape(gameName) + " Finished!</bold></gradient> "
                         + "<gray>Winner:</gray> " + who;
             });
         }
@@ -266,26 +275,26 @@ public final class GameSessionImpl implements GameSession {
                 Player player = Bukkit.getPlayer(playerId);
                 if (player == null || !player.isOnline()) return;
                 Component main = resolvedWinner == null
-                        ? MINI.deserialize("<gradient:#FFB703:#FB8500><bold>" + MINI.escapeTags(gameName) + " Ended</bold></gradient>")
+                        ? parseFor(playerId, "<gradient:#FFB703:#FB8500><bold>" + escape(gameName) + " Ended</bold></gradient>")
                         : isWinner
-                        ? MINI.deserialize("<gradient:#51CF66:#FFD43B><bold>🏆 Victory!</bold></gradient>")
-                        : MINI.deserialize("<gradient:#FFD43B:#FF922B><bold>Match Over</bold></gradient>");
+                        ? parseFor(playerId, "<gradient:#51CF66:#FFD43B><bold>🏆 Victory!</bold></gradient>")
+                        : parseFor(playerId, "<gradient:#FFD43B:#FF922B><bold>Match Over</bold></gradient>");
                 Component sub = resolvedWinner == null
-                        ? MINI.deserialize("<#ADB5BD>Match concluded • Inventory restored</#ADB5BD>")
+                        ? parseFor(playerId, "<#ADB5BD>Match concluded • Inventory restored</#ADB5BD>")
                         : isWinner
-                        ? MINI.deserialize("<#51CF66>You won <bold>" + MINI.escapeTags(gameName) + "</bold>!</#51CF66>")
-                        : MINI.deserialize("<#FFD43B>" + MINI.escapeTags(resolvedWinner) + "</#FFD43B> <#ADB5BD>won " + MINI.escapeTags(gameName) + "</#ADB5BD>");
+                        ? parseFor(playerId, "<#51CF66>You won <bold>" + escape(gameName) + "</bold>!</#51CF66>")
+                        : parseFor(playerId, "<#FFD43B>" + escape(resolvedWinner) + "</#FFD43B> <#ADB5BD>won " + escape(gameName) + "</#ADB5BD>");
                 player.showTitle(Title.title(main, sub, RESULT_TIMES));
                 player.playSound(isWinner ? WIN_SOUND : END_SOUND);
 
                 MatchHudService hud = manager.hudService();
                 if (hud != null) {
                     hud.sendToast(playerId, gameIcon,
-                            isWinner ? "<#FFD43B><bold>🏆 Victory in " + MINI.escapeTags(gameName) + "!</bold></#FFD43B>"
-                                    : "<#74C0FC><bold>✦ " + MINI.escapeTags(gameName) + " Ended</bold></#74C0FC>",
+                            isWinner ? "<#FFD43B><bold>🏆 Victory in " + escape(gameName) + "!</bold></#FFD43B>"
+                                    : "<#74C0FC><bold>✦ " + escape(gameName) + " Ended</bold></#74C0FC>",
                             resolvedWinner == null ? "<#ADB5BD>Your inventory was restored</#ADB5BD>"
                                     : isWinner ? "<#51CF66>Congratulations — you won!</#51CF66>"
-                                    : "<#FFD43B>Winner: " + MINI.escapeTags(resolvedWinner) + "</#FFD43B>",
+                                    : "<#FFD43B>Winner: " + escape(resolvedWinner) + "</#FFD43B>",
                             isWinner ? "challenge" : "info");
                 }
             }, () -> { });
@@ -304,7 +313,6 @@ public final class GameSessionImpl implements GameSession {
     private void recordMatchOutcome(UUID winner, String resolvedWinner) {
         if (manager.storage() == null || players.isEmpty()) return;
         long endedAtMs = System.currentTimeMillis();
-        // Skip ultra-short aborted matches with no winner so accidental instant cancels don't skew stats
         if (winner == null && resolvedWinner == null && (endedAtMs - startedAtMs) < 5_000L) {
             return;
         }

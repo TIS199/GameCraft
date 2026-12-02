@@ -1,0 +1,94 @@
+name: CI — Build & Test
+
+on:
+  push:
+    branches: [ main ]
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build, Test & Verify All 25 Artifacts
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Temurin JDK 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Build, run all tests & assemble distribution
+        env:
+          GRADLE_OPTS: -Xmx6g -Dorg.gradle.jvmargs=-Xmx6g
+        run: ./gradlew check assembleDistribution --max-workers=2 --no-daemon --stacktrace
+
+      - name: Verify all 25 artifacts & mod packaging
+        run: |
+          set -euo pipefail
+          ls -lh build/distributions/
+          COUNT=$(find build/distributions -maxdepth 1 -type f | wc -l)
+          echo "Total distribution artifacts: $COUNT"
+          test "$COUNT" -eq 25
+
+          for jar in build/distributions/gamecraft-fabric-*.jar; do
+            echo "Inspecting Fabric JAR: $jar"
+            jar tf "$jar" | grep -q "assets/gamecraft/font/icons.json"
+            jar tf "$jar" | grep -q "assets/gamecraft/font/board2d.json"
+            jar tf "$jar" | grep -q "assets/gamecraft/font/flags.json"
+            jar tf "$jar" | grep -q "META-INF/NOTICE"
+            jar tf "$jar" | grep -q "META-INF/jars/"
+          done
+
+          for jar in build/distributions/gamecraft-neoforge-*.jar; do
+            echo "Inspecting NeoForge JAR: $jar"
+            jar tf "$jar" | grep -q "assets/gamecraft/font/icons.json"
+            jar tf "$jar" | grep -q "assets/gamecraft/font/board2d.json"
+            jar tf "$jar" | grep -q "assets/gamecraft/font/flags.json"
+            jar tf "$jar" | grep -q "META-INF/NOTICE"
+            jar tf "$jar" | grep -q "META-INF/jarjar/"
+            jar tf "$jar" | grep -q "GameCraftNeoForgeClientMod.class"
+          done
+
+          test -f build/distributions/GameCraft.jar
+          test -f build/distributions/blackjack.jar
+          test -f build/distributions/gc-geyser-addon.jar
+          test -f build/distributions/gc-velocity.jar
+          test -f build/distributions/gc-bungeecord.jar
+          test -f build/distributions/gamecraft-resource-pack.zip
+          test -f build/distributions/gamecraft-bedrock.mcpack
+          test -f build/distributions/gamecraft-mappings.json
+          echo "All 25 artifacts verified successfully!"
+
+      - name: Upload built artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: gamecraft-distributions-${{ github.sha }}
+          path: build/distributions/*
+          retention-days: 14
+
+      - name: Upload test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gradle-test-reports-${{ github.sha }}
+          path: '**/build/reports/tests/**'
+          retention-days: 7

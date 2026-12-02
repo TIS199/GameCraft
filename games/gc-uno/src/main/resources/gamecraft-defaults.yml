@@ -1,0 +1,4 @@
+# GameCraft UNO Module Configuration
+# Delay in milliseconds before a computer-controlled player makes its move so human players
+# can comfortably see who played which card before the next move happens.
+bot-delay-ms: 1500

@@ -17,7 +17,7 @@ public record EngineConfig(
         }
         downloadUrl = downloadUrl == null ? "" : downloadUrl.trim();
         downloadSha256 = downloadSha256 == null ? "" : downloadSha256.trim();
-        options = Map.copyOf(options);
+        options = options == null ? Map.of() : Map.copyOf(options);
         if (maxThreads < 1 || maxThreads > 256 || maxMemoryMb < 16 || maxMemoryMb > 65_536 || timeoutMs < 100) {
             throw new IllegalArgumentException("Invalid engine resource limits");
         }

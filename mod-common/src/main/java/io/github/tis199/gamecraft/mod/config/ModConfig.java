@@ -13,7 +13,7 @@ import java.util.Locale;
 /** Core GameCraft configuration for Fabric & NeoForge servers ({@code config/gamecraft/config.yml}). */
 public final class ModConfig {
     private static final String DEFAULT_YAML = """
-            config-version: 3
+            config-version: 4
 
             manifest:
               enabled: true
@@ -74,14 +74,24 @@ public final class ModConfig {
               required: false
               public-url: ""
               sha1: ""
-              prompt: "Download the GameCraft 2D Boards, Flags & 3D Pieces resource pack?"
+              prompt: "Download the GameCraft 2D Boards, Flags, Custom Icons & 3D Pieces resource pack?"
 
             modules:
-              # Drop game module JARs (chess.jar, checkers.jar, ludo.jar, chinese-checkers.jar,
-              # monopoly.jar, uno.jar, solitaire.jar, sudoku.jar) into config/gamecraft/modules/.
+              # Drop official game module JARs (chess.jar, checkers.jar, ludo.jar, chinese-checkers.jar,
+              # monopoly.jar, uno.jar, solitaire.jar, sudoku.jar, blackjack.jar) into config/gamecraft/modules/.
               auto-load-all: true
               enabled-games: []
               disabled-games: []
+              # Community / 3rd-party GameCraft modules (disabled by default for security).
+              # Enable here or via /gc thirdparty enable, then drop JARs into config/gamecraft/modules/third-party/.
+              third-party:
+                enabled: false
+                directory: third-party
+                scan-main-modules-dir: true
+                allow-unverified-jars: true
+                allowed-ids: []
+                blocked-ids: []
+                extra-manifests: []
 
             bedrock:
               # Floodgate / Geyser Bedrock players strictly use 3D + Forms/Dialogs with Bedrock resource pack required.
@@ -90,10 +100,12 @@ public final class ModConfig {
               require-resource-pack: true
 
             ui:
-              # Live in-game HUD notifications: top-right Toasts, TabList seat rosters, and active-turn BossBars.
+              # Live in-game HUD notifications: top-right Toasts, TabList seat rosters, active-turn BossBars,
+              # and custom pixel-art textures for every emoji/symbol in GameCraft chat and dialogs.
               toasts: true
               tablist: true
               bossbar: true
+              custom-emoji-textures: true
             """;
 
     private final Path file;
@@ -179,6 +191,17 @@ public final class ModConfig {
     public List<String> enabledGames() { return yaml.getStringList("modules.enabled-games"); }
     public List<String> disabledGames() { return yaml.getStringList("modules.disabled-games"); }
 
+    public boolean thirdPartyEnabled() { return yaml.getBoolean("modules.third-party.enabled", false); }
+    public String thirdPartyDirectory() {
+        String dir = yaml.getString("modules.third-party.directory").orElse("third-party").trim();
+        return dir.isEmpty() || dir.contains("..") || dir.contains("/") || dir.contains("\\") ? "third-party" : dir;
+    }
+    public boolean thirdPartyScanMainModulesDir() { return yaml.getBoolean("modules.third-party.scan-main-modules-dir", true); }
+    public boolean thirdPartyAllowUnverifiedJars() { return yaml.getBoolean("modules.third-party.allow-unverified-jars", true); }
+    public List<String> thirdPartyAllowedIds() { return yaml.getStringList("modules.third-party.allowed-ids"); }
+    public List<String> thirdPartyBlockedIds() { return yaml.getStringList("modules.third-party.blocked-ids"); }
+    public List<String> thirdPartyExtraManifests() { return yaml.getStringList("modules.third-party.extra-manifests"); }
+
     public boolean bedrockEnabled() { return yaml.getBoolean("bedrock.enabled", true); }
     public boolean bedrockAutoOpenForms() { return yaml.getBoolean("bedrock.auto-open-forms", true); }
     public boolean bedrockRequireResourcePack() { return yaml.getBoolean("bedrock.require-resource-pack", true); }
@@ -186,6 +209,7 @@ public final class ModConfig {
     public boolean toastsEnabled() { return yaml.getBoolean("ui.toasts", true); }
     public boolean tablistEnabled() { return yaml.getBoolean("ui.tablist", true); }
     public boolean bossbarEnabled() { return yaml.getBoolean("ui.bossbar", true); }
+    public boolean customEmojiTexturesEnabled() { return yaml.getBoolean("ui.custom-emoji-textures", true); }
 
     public void setModuleEnabled(String id, boolean enabled) throws IOException {
         List<String> enabledList = new ArrayList<>(enabledGames());
@@ -197,8 +221,47 @@ public final class ModConfig {
             enabledList.remove(id);
             if (!disabledList.contains(id)) disabledList.add(id);
         }
+        writeConfig(enabledList, disabledList, thirdPartyEnabled(),
+                new ArrayList<>(thirdPartyAllowedIds()), new ArrayList<>(thirdPartyBlockedIds()));
+    }
+
+    public void setThirdPartyEnabled(boolean enabled) throws IOException {
+        writeConfig(new ArrayList<>(enabledGames()), new ArrayList<>(disabledGames()),
+                enabled, new ArrayList<>(thirdPartyAllowedIds()), new ArrayList<>(thirdPartyBlockedIds()));
+    }
+
+    public void setThirdPartyAllowed(String id, boolean add) throws IOException {
+        String norm = id.toLowerCase(Locale.ROOT);
+        List<String> allowed = new ArrayList<>(thirdPartyAllowedIds());
+        List<String> blocked = new ArrayList<>(thirdPartyBlockedIds());
+        if (add) {
+            blocked.removeIf(s -> s.equalsIgnoreCase(norm));
+            if (allowed.stream().noneMatch(s -> s.equalsIgnoreCase(norm))) allowed.add(norm);
+        } else {
+            allowed.removeIf(s -> s.equalsIgnoreCase(norm));
+        }
+        writeConfig(new ArrayList<>(enabledGames()), new ArrayList<>(disabledGames()),
+                thirdPartyEnabled(), allowed, blocked);
+    }
+
+    public void setThirdPartyBlocked(String id, boolean block) throws IOException {
+        String norm = id.toLowerCase(Locale.ROOT);
+        List<String> allowed = new ArrayList<>(thirdPartyAllowedIds());
+        List<String> blocked = new ArrayList<>(thirdPartyBlockedIds());
+        if (block) {
+            allowed.removeIf(s -> s.equalsIgnoreCase(norm));
+            if (blocked.stream().noneMatch(s -> s.equalsIgnoreCase(norm))) blocked.add(norm);
+        } else {
+            blocked.removeIf(s -> s.equalsIgnoreCase(norm));
+        }
+        writeConfig(new ArrayList<>(enabledGames()), new ArrayList<>(disabledGames()),
+                thirdPartyEnabled(), allowed, blocked);
+    }
+
+    private void writeConfig(List<String> enabledList, List<String> disabledList,
+                             boolean tpEnabled, List<String> tpAllowed, List<String> tpBlocked) throws IOException {
         StringBuilder sb = new StringBuilder();
-        sb.append("config-version: 3\n\nmanifest:\n")
+        sb.append("config-version: 4\n\nmanifest:\n")
                 .append("  enabled: ").append(manifestEnabled()).append('\n')
                 .append("  url: ").append(manifestUrl()).append('\n')
                 .append("  allow-custom-hosts: ").append(manifestAllowCustomHosts()).append('\n')
@@ -213,8 +276,8 @@ public final class ModConfig {
                 .append("  auto-open-2d-board: ").append(autoOpen2DBoard()).append('\n');
         sb.append("\nworlds:\n")
                 .append("  mode: ").append(worldsMode()).append('\n');
-        appendList(sb, "allowed-worlds", allowedWorlds());
-        appendList(sb, "blocked-worlds", blockedWorlds());
+        appendList(sb, "  ", "allowed-worlds", allowedWorlds());
+        appendList(sb, "  ", "blocked-worlds", blockedWorlds());
         sb.append("  allow-nether: ").append(allowNether()).append('\n')
                 .append("  allow-end: ").append(allowEnd()).append('\n')
                 .append("  end-match-on-world-change: ").append(endMatchOnWorldChange()).append('\n');
@@ -244,26 +307,35 @@ public final class ModConfig {
                 .append("  prompt: \"").append(resourcePackPrompt().replace("\"", "\\\"")).append("\"\n");
         sb.append("\nmodules:\n");
         sb.append("  auto-load-all: ").append(autoLoadAllModules()).append('\n');
-        appendList(sb, "enabled-games", enabledList);
-        appendList(sb, "disabled-games", disabledList);
+        appendList(sb, "  ", "enabled-games", enabledList);
+        appendList(sb, "  ", "disabled-games", disabledList);
+        sb.append("  third-party:\n")
+                .append("    enabled: ").append(tpEnabled).append('\n')
+                .append("    directory: ").append(thirdPartyDirectory()).append('\n')
+                .append("    scan-main-modules-dir: ").append(thirdPartyScanMainModulesDir()).append('\n')
+                .append("    allow-unverified-jars: ").append(thirdPartyAllowUnverifiedJars()).append('\n');
+        appendList(sb, "    ", "allowed-ids", tpAllowed);
+        appendList(sb, "    ", "blocked-ids", tpBlocked);
+        appendList(sb, "    ", "extra-manifests", thirdPartyExtraManifests());
         sb.append("\nbedrock:\n  enabled: ").append(bedrockEnabled())
                 .append("\n  auto-open-forms: ").append(bedrockAutoOpenForms())
                 .append("\n  require-resource-pack: ").append(bedrockRequireResourcePack()).append('\n');
         sb.append("\nui:\n  toasts: ").append(toastsEnabled())
                 .append("\n  tablist: ").append(tablistEnabled())
-                .append("\n  bossbar: ").append(bossbarEnabled()).append('\n');
+                .append("\n  bossbar: ").append(bossbarEnabled())
+                .append("\n  custom-emoji-textures: ").append(customEmojiTexturesEnabled()).append('\n');
         Files.createDirectories(file.getParent());
         Files.writeString(file, sb.toString(), StandardCharsets.UTF_8);
         reload();
     }
 
-    private static void appendList(StringBuilder sb, String key, List<String> items) {
-        sb.append("  ").append(key).append(':');
+    private static void appendList(StringBuilder sb, String indent, String key, List<String> items) {
+        sb.append(indent).append(key).append(':');
         if (items == null || items.isEmpty()) {
             sb.append(" []\n");
             return;
         }
         sb.append('\n');
-        for (String s : items) sb.append("    - ").append(s).append('\n');
+        for (String s : items) sb.append(indent).append("  - ").append(s).append('\n');
     }
 }

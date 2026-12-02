@@ -58,6 +58,7 @@ public final class ChessModule extends AbstractGameModule {
     @Override public int maxPlayers() { return 2; }
     @Override public List<String> supportedDifficulties() { return List.of("easy", "medium", "hard", "expert"); }
     @Override public boolean supportsComputer() { return true; }
+    @Override public boolean supportsDrawOffer() { return true; }
 
     @Override
     public void onLoad(GameModuleContext context) {
@@ -69,12 +70,12 @@ public final class ChessModule extends AbstractGameModule {
         engineSha256 = context.configuration().getString("engine.download-sha256").orElse("").trim();
         Path configured = Path.of(enginePath);
         if (!configured.isAbsolute()) configured = moduleData.resolve(configured);
-        if (!Files.isRegularFile(configured) && engineUrl.isBlank()) {
-            throw new IllegalStateException("Stockfish is required for Chess. Install its executable at "
-                    + configured.toAbsolutePath().normalize() + " or configure an HTTPS binary URL and SHA-256 in games/chess.yml.");
-        }
         if (!engineUrl.isBlank() && !SHA_256.matcher(engineSha256).matches()) {
             throw new IllegalStateException("Chess engine downloads require the exact 64-character engine.download-sha256 checksum.");
+        }
+        if (!Files.isRegularFile(configured) && engineUrl.isBlank()) {
+            logger.warning("Stockfish executable not found at " + configured.toAbsolutePath().normalize()
+                    + ". Human-vs-human Chess works normally; install Stockfish or configure engine.download-url in games/chess.yml for vs-Computer Chess.");
         }
 
         int availableThreads = Math.max(1, Runtime.getRuntime().availableProcessors());
@@ -145,6 +146,8 @@ public final class ChessModule extends AbstractGameModule {
                                 "<#E9ECEF>" + escapeMini(session.playerName(action.playerId())) + " offered a draw</#E9ECEF>",
                                 "info");
                     }
+                } else {
+                    tell(session, action.playerId(), "<#FFD43B>Your draw offer is already pending — waiting for your opponent.</#FFD43B>");
                 }
             }
             if (!isInactive(session)) prompt(session);
@@ -202,7 +205,12 @@ public final class ChessModule extends AbstractGameModule {
         if (changed && !isInactive(session)) prompt(session);
     }
 
-    @Override public void onSessionEnd(GameSession session) { matches.remove(session.sessionId()); closeScene(session); }
+    @Override
+    public void onSessionEnd(GameSession session) {
+        matches.remove(session.sessionId());
+        if (engines != null && session != null) engines.closeEngine(session.sessionId().toString());
+        closeScene(session);
+    }
 
     @Override
     public void onDisable() {
@@ -214,84 +222,100 @@ public final class ChessModule extends AbstractGameModule {
     private void prompt(GameSession session) {
         ChessMatch match = matches.get(session.sessionId());
         if (match == null || isInactive(session)) return;
-        Side side = match.board.getSideToMove();
-        int turnSeat = seat(side);
-        String turnColor = side == Side.WHITE ? "White" : "Black";
-        UUID activeHuman = humanAt(session, turnSeat);
+        Side side;
+        int turnSeat;
+        String turnColor;
+        UUID activeHuman;
+        boolean inCheck;
+        boolean notifyTurn;
+        boolean scheduleBot = false;
+        List<String> lines;
+        List<MenuOption> options = new ArrayList<>();
 
-        updateHud(session, match, turnSeat, activeHuman);
-
-        if (activeHuman != null && match.lastNotifiedTurnSeat != turnSeat && match.movesPlayed > 0) {
+        synchronized (match) {
+            if (isInactive(session)) return;
+            side = match.board.getSideToMove();
+            turnSeat = seat(side);
+            turnColor = side == Side.WHITE ? "White" : "Black";
+            activeHuman = humanAt(session, turnSeat);
+            inCheck = match.board.isKingAttacked();
+            notifyTurn = activeHuman != null && match.lastNotifiedTurnSeat != turnSeat && match.movesPlayed > 0;
             match.lastNotifiedTurnSeat = turnSeat;
+            lines = boardLines(match.board, match.timer);
+            updateHud(session, match, turnSeat, activeHuman);
+
+            if (activeHuman == null) {
+                if (!match.botPending) {
+                    match.botPending = true;
+                    scheduleBot = true;
+                }
+            } else {
+                String ownerLabel = plainActorWithBadge(session, turnSeat, activeHuman, turnColor);
+                options.add(new MenuOption("status", turnColor + " • " + ownerLabel + " to move", lines));
+                if (match.pendingPromotion != null) {
+                    if (match.selected != null) {
+                        options.add(new MenuOption("selected:" + toLower(match.selected),
+                                "Selected " + toLower(match.selected), List.of()));
+                    }
+                    options.add(new MenuOption("promoting:" + toLower(match.pendingPromotion),
+                            "Promoting on " + toLower(match.pendingPromotion), List.of("Choose piece")));
+                    options.add(new MenuOption("promote:q", "Promote to Queen", List.of("Recommended")));
+                    options.add(new MenuOption("promote:r", "Promote to Rook", List.of()));
+                    options.add(new MenuOption("promote:b", "Promote to Bishop", List.of()));
+                    options.add(new MenuOption("promote:n", "Promote to Knight", List.of()));
+                    options.add(new MenuOption("cancel-promotion", "Cancel", List.of()));
+                } else {
+                    if (match.selected != null) {
+                        options.add(new MenuOption("selected:" + toLower(match.selected),
+                                "Selected " + toLower(match.selected), List.of()));
+                    }
+                    for (int rank = 1; rank <= 8; rank++) {
+                        for (char file = 'a'; file <= 'h'; file++) {
+                            Square square = parseSquare("" + file + rank);
+                            Piece piece = match.board.getPiece(square);
+                            if (piece != Piece.NONE && piece.getPieceSide() == side) {
+                                options.add(new MenuOption("square:" + ("" + file + rank),
+                                        piece.getPieceType().name() + " on " + file + rank,
+                                        List.of("Select this piece")));
+                            }
+                        }
+                    }
+                    if (match.selected != null) {
+                        java.util.Set<String> seenDest = new java.util.LinkedHashSet<>();
+                        for (Move move : legalFrom(match.board, match.selected)) {
+                            String dest = toLower(move.getTo());
+                            if (seenDest.add(dest)) {
+                                options.add(new MenuOption("destination:" + dest,
+                                        "Legal move to " + dest, List.of("Glowing marker on the board")));
+                            }
+                        }
+                    }
+                }
+                if (!session.isComputerOpponent() && humanAt(session, 0) != null && humanAt(session, 1) != null) {
+                    boolean opponentOffered = match.drawOfferedBy != null && !match.drawOfferedBy.equals(activeHuman);
+                    options.add(new MenuOption("draw-offer", opponentOffered ? "Accept Draw" : "Offer Draw",
+                            List.of(opponentOffered ? "Accept opponent's draw offer" : "Offer a draw to your opponent")));
+                }
+            }
+        }
+
+        if (notifyTurn) {
             toast(session, activeHuman, "table-chess",
                     "<#51CF66><bold>✦ Your Turn (" + turnColor + ")</bold></#51CF66>",
-                    match.board.isKingAttacked()
+                    inCheck
                             ? "<#FF6B6B>⚠ Your King is in Check!</#FF6B6B>"
                             : "<#E9ECEF>Click a " + turnColor + " piece on the board</#E9ECEF>",
-                    match.board.isKingAttacked() ? "warning" : "turn");
-        } else {
-            match.lastNotifiedTurnSeat = turnSeat;
+                    inCheck ? "warning" : "turn");
         }
 
         if (activeHuman == null) {
             String engineLabel = botName(session, turnSeat);
             renderScene(session, null, engineLabel + " (" + turnColor + ") is thinking...",
-                    List.of(new MenuOption("status", turnColor + " • " + engineLabel + " to move", boardLines(match.board, match.timer))), "chess");
-            synchronized (match) {
-                if (!match.botPending) {
-                    match.botPending = true;
-                    requestComputerMove(session, match);
-                }
+                    List.of(new MenuOption("status", turnColor + " • " + engineLabel + " to move", lines)), "chess");
+            if (scheduleBot) {
+                requestComputerMove(session, match);
             }
             return;
-        }
-
-        List<MenuOption> options = new ArrayList<>();
-        String ownerLabel = plainActorWithBadge(session, turnSeat, activeHuman, turnColor);
-        options.add(new MenuOption("status", turnColor + " • " + ownerLabel + " to move", boardLines(match.board, match.timer)));
-        if (match.pendingPromotion != null) {
-            if (match.selected != null) {
-                options.add(new MenuOption("selected:" + toLower(match.selected),
-                        "Selected " + toLower(match.selected), List.of()));
-            }
-            options.add(new MenuOption("promoting:" + toLower(match.pendingPromotion),
-                    "Promoting on " + toLower(match.pendingPromotion), List.of("Choose piece")));
-            options.add(new MenuOption("promote:q", "Promote to Queen", List.of("Recommended")));
-            options.add(new MenuOption("promote:r", "Promote to Rook", List.of()));
-            options.add(new MenuOption("promote:b", "Promote to Bishop", List.of()));
-            options.add(new MenuOption("promote:n", "Promote to Knight", List.of()));
-            options.add(new MenuOption("cancel-promotion", "Cancel", List.of()));
-        } else {
-            if (match.selected != null) {
-                options.add(new MenuOption("selected:" + toLower(match.selected),
-                        "Selected " + toLower(match.selected), List.of()));
-            }
-            for (int rank = 1; rank <= 8; rank++) {
-                for (char file = 'a'; file <= 'h'; file++) {
-                    Square square = parseSquare("" + file + rank);
-                    Piece piece = match.board.getPiece(square);
-                    if (piece != Piece.NONE && piece.getPieceSide() == side) {
-                        options.add(new MenuOption("square:" + ("" + file + rank),
-                                piece.getPieceType().name() + " on " + file + rank,
-                                List.of("Select this piece")));
-                    }
-                }
-            }
-            if (match.selected != null) {
-                java.util.Set<String> seenDest = new java.util.LinkedHashSet<>();
-                for (Move move : legalFrom(match.board, match.selected)) {
-                    String dest = toLower(move.getTo());
-                    if (seenDest.add(dest)) {
-                        options.add(new MenuOption("destination:" + dest,
-                                "Legal move to " + dest, List.of("Glowing marker on the board")));
-                    }
-                }
-            }
-        }
-        if (!session.isComputerOpponent() && humanAt(session, 0) != null && humanAt(session, 1) != null) {
-            boolean opponentOffered = match.drawOfferedBy != null && !match.drawOfferedBy.equals(activeHuman);
-            options.add(new MenuOption("draw-offer", opponentOffered ? "Accept Draw" : "Offer Draw",
-                    List.of(opponentOffered ? "Accept opponent's draw offer" : "Offer a draw to your opponent")));
         }
         renderScene(session, activeHuman, turnColor + " to move", options, "chess");
     }
@@ -316,6 +340,7 @@ public final class ChessModule extends AbstractGameModule {
                 List<Move> legal = match.board.legalMoves();
                 if (!legal.isEmpty()) {
                     Move autoMove = legal.get(ThreadLocalRandom.current().nextInt(legal.size()));
+                    match.timer.grantAutoMoveGrace(timedOutSeat, Math.max(2_000L, match.timer.config().incrementSeconds() * 1000L));
                     broadcastPersonalized(session, viewer ->
                             "<#FFD43B>⏱ Time's up!</#FFD43B> "
                                     + coloredActor(session, timedOutSeat, viewer, SIDE_BADGES[timedOutSeat], SIDE_HEX[timedOutSeat])
@@ -364,39 +389,49 @@ public final class ChessModule extends AbstractGameModule {
     }
 
     private void requestComputerMove(GameSession session, ChessMatch match) {
-        services.scheduler().runAsync(() -> {
+        runBot(() -> {
             String best = null;
             String position;
-            synchronized (match) { position = match.board.getFen(); }
+            boolean isFirstEngineMove;
+            synchronized (match) {
+                position = match.board.getFen();
+                isFirstEngineMove = !match.engineInitialized;
+            }
             Exception failure = null;
             try {
-                UciEngine engine = engines.getOrCreateEngine("stockfish", engineConfig());
-                int defaultTime = switch (session.difficulty()) {
+                UciEngine engine = engines.getOrCreateEngine(session.sessionId().toString(), engineConfig());
+                String diff = session.difficulty() == null ? "medium" : session.difficulty().toLowerCase(Locale.ROOT);
+                int defaultTime = switch (diff) {
                     case "easy" -> 500;
                     case "hard" -> 3000;
                     case "expert" -> 5000;
                     default -> 1500;
                 };
                 int moveTime = Math.min(60_000, Math.max(100, moduleConfig.getInt(
-                        "engine.difficulty." + session.difficulty() + ".move-time-ms", defaultTime)));
-                best = engine.compute(position, "go movetime " + moveTime).toCompletableFuture()
+                        "engine.difficulty." + diff + ".move-time-ms", defaultTime)));
+                Map<String, String> strengthOpts = isFirstEngineMove ? difficultyOptions(diff) : Map.of();
+                best = engine.compute(position, "go movetime " + moveTime, strengthOpts, isFirstEngineMove)
+                        .toCompletableFuture()
                         .get(timeoutMs + 1000L, TimeUnit.MILLISECONDS);
             } catch (Exception exception) {
                 failure = exception;
             }
             String engineMove = best;
             Exception engineFailure = failure;
-            services.scheduler().runGlobal(() -> {
+            runOnMain(() -> {
                 synchronized (match) {
                     if (isInactive(session)) return;
                     match.botPending = false;
                     if (engineFailure != null) {
                         logger.severe("Stockfish failed during Chess; ending the match instead of fabricating a move: "
                                 + engineFailure.getMessage());
-                        session.broadcastMessage("<#FF6B6B>Stockfish stopped responding. This Chess match has been ended safely.</#FF6B6B>");
+                        session.broadcastMessage("<#FF6B6B>Stockfish is unavailable or stopped responding ("
+                                + escapeMini(engineFailure.getMessage())
+                                + "). Configure Stockfish in games/chess.yml for vs-Computer Chess.</#FF6B6B>");
                         session.end(null);
                         return;
                     }
+                    match.engineInitialized = true;
                     if (!match.board.getFen().equals(position)) {
                         logger.warning("Discarding a stale Stockfish result for Chess session " + session.sessionId());
                         return;
@@ -414,6 +449,15 @@ public final class ChessModule extends AbstractGameModule {
                 if (!isInactive(session)) prompt(session);
             });
         });
+    }
+
+    private static Map<String, String> difficultyOptions(String difficulty) {
+        return switch (difficulty) {
+            case "easy" -> Map.of("UCI_LimitStrength", "true", "UCI_Elo", "1320", "Skill Level", "3");
+            case "medium" -> Map.of("UCI_LimitStrength", "true", "UCI_Elo", "1650", "Skill Level", "9");
+            case "hard" -> Map.of("UCI_LimitStrength", "true", "UCI_Elo", "2100", "Skill Level", "15");
+            default -> Map.of("UCI_LimitStrength", "false", "Skill Level", "20");
+        };
     }
 
     private EngineConfig engineConfig() {
@@ -532,6 +576,7 @@ public final class ChessModule extends AbstractGameModule {
         Square selected;
         Square pendingPromotion;
         boolean botPending;
+        boolean engineInitialized;
         UUID drawOfferedBy;
         int movesPlayed;
         int lastNotifiedTurnSeat = -1;

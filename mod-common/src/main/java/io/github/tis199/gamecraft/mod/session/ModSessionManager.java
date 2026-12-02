@@ -265,7 +265,8 @@ public final class ModSessionManager implements GameSessionManager, AutoCloseabl
                           float progress, boolean urgent,
                           Function<UUID, String> turnBannerForViewer,
                           Function<UUID, List<String>> rosterLinesForViewer) {
-        float clampedProgress = Math.max(0.0f, Math.min(1.0f, progress));
+        float safeProgress = Float.isFinite(progress) ? progress : 1.0f;
+        float clampedProgress = Math.max(0.0f, Math.min(1.0f, safeProgress));
         String gameTitle = prettyName(session.moduleId());
         String diffText = session.difficulty() == null || session.difficulty().isBlank()
                 ? ""
@@ -308,7 +309,10 @@ public final class ModSessionManager implements GameSessionManager, AutoCloseabl
                 platform.setHotbarControl(playerId, 0, "minecraft:barrier", null,
                         "<#FF6B6B><bold>✕ Forfeit</bold></#FF6B6B>", "<#ADB5BD>Right-click to forfeit match</#ADB5BD>",
                         "forfeit", actionType, "", false);
-                boolean draw = session.moduleId().equals("chess") || session.moduleId().equals("checkers");
+                GameModule modObj = session instanceof ModSession ms ? ms.module()
+                        : modules.getModule(session.moduleId()).orElse(null);
+                boolean draw = modObj != null && modObj.supportsDrawOffer()
+                        && !session.isComputerOpponent() && session.players().size() >= 2;
                 platform.setHotbarControl(playerId, 1, draw ? "minecraft:white_banner" : "minecraft:paper",
                         draw ? null : "gamecraft-control",
                         draw ? "<#FFD43B>½ Offer Draw</#FFD43B>" : "<#FFD43B>✦ Match Status</#FFD43B>",
@@ -318,8 +322,9 @@ public final class ModSessionManager implements GameSessionManager, AutoCloseabl
                 boolean isLegacy = boards != null && boards.usesLegacyChatFallback(playerId);
                 boolean supportsItemModel = boards == null || boards.supportsItemModelComponent(playerId);
                 boolean is2D = boards != null && boards.uses2DMode(playerId);
+                String tableModel = ModFurnitureManager.tableModelFor(session.moduleId());
                 if (bedrock) {
-                    platform.setHotbarControl(playerId, 2, "minecraft:paper", supportsItemModel ? "table-" + session.moduleId() : null,
+                    platform.setHotbarControl(playerId, 2, "minecraft:paper", supportsItemModel ? tableModel : null,
                             "<#63E6BE><bold>🎮 Open Board & Move</bold></#63E6BE>",
                             "<#ADB5BD>Open interactive Bedrock board dialog</#ADB5BD>",
                             "bedrock-board", actionType, "", true);
@@ -329,17 +334,17 @@ public final class ModSessionManager implements GameSessionManager, AutoCloseabl
                             "<#ADB5BD>Display clickable moves in chat</#ADB5BD>",
                             "open-2d-board", actionType, "", true);
                 } else if (is2D) {
-                    platform.setHotbarControl(playerId, 2, "minecraft:paper", supportsItemModel ? "table-" + session.moduleId() : null,
+                    platform.setHotbarControl(playerId, 2, "minecraft:paper", supportsItemModel ? tableModel : null,
                             "<#63E6BE><bold>🗺 Open 2D Board</bold></#63E6BE>",
                             "<#ADB5BD>Open interactive 2D board dialog</#ADB5BD>",
                             "open-2d-board", actionType, "", true);
                 } else {
-                    boolean uno = session.moduleId().equals("uno");
-                    platform.setHotbarControl(playerId, 2, uno ? "minecraft:paper" : "minecraft:writable_book",
-                            (uno && supportsItemModel) ? "uno-draw-pile" : null,
-                            uno ? "<#FFD43B><bold>🃏 My Cards</bold></#FFD43B>" : "<#74C0FC>✦ Controls & Help</#74C0FC>",
-                            uno ? "<#ADB5BD>Open your private UNO hand screen</#ADB5BD>" : "<#ADB5BD>Show match controls</#ADB5BD>",
-                            uno ? "open-hand" : "help", actionType, "", false);
+                    boolean privateHands = modObj != null && modObj.hasPrivateHands();
+                    platform.setHotbarControl(playerId, 2, privateHands ? "minecraft:paper" : "minecraft:writable_book",
+                            (privateHands && supportsItemModel) ? "uno-draw-pile" : null,
+                            privateHands ? "<#FFD43B><bold>🃏 My Cards</bold></#FFD43B>" : "<#74C0FC>✦ Controls & Help</#74C0FC>",
+                            privateHands ? "<#ADB5BD>Open your private hand screen</#ADB5BD>" : "<#ADB5BD>Show match controls</#ADB5BD>",
+                            privateHands ? "open-hand" : "help", actionType, "", false);
                 }
                 if (privatePlayerId != null && privatePlayerId.equals(playerId)) {
                     boolean blackChessSide = "chess".equals(session.moduleId()) && session.seatOf(playerId) == 1;
@@ -386,22 +391,47 @@ public final class ModSessionManager implements GameSessionManager, AutoCloseabl
             platform.sendChat(playerId, "<#ADB5BD>You are not in an active GameCraft match.</#ADB5BD>");
             return;
         }
-        UUID winner = session.players().size() == 2 && !session.isComputerOpponent()
-                ? session.players().stream().filter(id -> !id.equals(playerId)).findFirst().orElse(null)
-                : null;
-        session.broadcastMessage("<#FFD43B>" + MiniMessageParser.escape(session.playerName(playerId)) + " forfeited the match.</#FFD43B>");
-        session.end(winner);
+        handlePlayerExit(session, playerId, "forfeited the match.");
     }
 
     public void onPlayerQuit(UUID playerId) {
         restorePlayer(playerId);
+        getPlayerSession(playerId).ifPresent(session -> handlePlayerExit(session, playerId, "disconnected."));
+    }
+
+    public void onPlayerDeath(UUID playerId) {
         getPlayerSession(playerId).ifPresent(session -> {
-            UUID winner = session.players().size() == 2 && !session.isComputerOpponent()
-                    ? session.players().stream().filter(id -> !id.equals(playerId)).findFirst().orElse(null)
-                    : null;
-            session.broadcastMessage("<#FFD43B>" + MiniMessageParser.escape(session.playerName(playerId)) + " disconnected.</#FFD43B>");
-            session.end(winner);
+            restorePlayer(playerId);
+            handlePlayerExit(session, playerId, "died and left the match.");
         });
+    }
+
+    public void onPlayerLeftDimension(GameSession session, UUID playerId) {
+        handlePlayerExit(session, playerId, "left the match dimension.");
+    }
+
+    private void handlePlayerExit(GameSession session, UUID playerId, String reasonText) {
+        if (session == null || session.state() != GameSessionState.IN_PROGRESS) return;
+        GameModule modObj = session instanceof ModSession ms ? ms.module()
+                : (modules != null ? modules.getModule(session.moduleId()).orElse(null) : null);
+        if (modObj != null && session.totalPlayers() > 2) {
+            try {
+                if (modObj.onPlayerForfeit(session, playerId)) {
+                    playerToSession.remove(playerId, session.sessionId());
+                    platform.runMainThread(() -> restorePlayer(playerId));
+                    return;
+                }
+            } catch (RuntimeException ignored) { }
+        }
+        session.broadcastMessage("<#FFD43B>" + MiniMessageParser.escape(session.playerName(playerId)) + " " + reasonText + "</#FFD43B>");
+        if (session.isComputerOpponent()) {
+            session.end(null, "Computer");
+            return;
+        }
+        UUID winner = session.players().size() == 2
+                ? session.players().stream().filter(id -> !id.equals(playerId)).findFirst().orElse(null)
+                : null;
+        session.end(winner);
     }
 
     private void openForfeitDialog(UUID playerId) {
@@ -433,10 +463,11 @@ public final class ModSessionManager implements GameSessionManager, AutoCloseabl
     }
 
     void removeSession(UUID sessionId) {
-        ModSession session = sessions.remove(sessionId);
-        UUID tempFurn = tempFurnitureBySession.remove(sessionId);
+        // Clear boards FIRST while session is still retrievable so active 2D dialogs close for every player!
         ModBoardService b = boards;
         if (b != null) b.clear(sessionId);
+        ModSession session = sessions.remove(sessionId);
+        UUID tempFurn = tempFurnitureBySession.remove(sessionId);
         if (session != null) {
             for (UUID playerId : session.players()) {
                 playerToSession.remove(playerId, sessionId);
@@ -483,6 +514,19 @@ public final class ModSessionManager implements GameSessionManager, AutoCloseabl
             case "promote:r" -> chessPrefix + "rook";
             case "promote:b" -> chessPrefix + "bishop";
             case "promote:n" -> chessPrefix + "knight";
+            case "hit" -> "action-hit";
+            case "stand" -> "action-stand";
+            case "double" -> "action-double";
+            case "split" -> "action-split";
+            case "deal" -> "action-deal";
+            case "surrender" -> "action-surrender";
+            case "insurance:yes" -> "action-insurance";
+            case "insurance:no" -> "action-stand";
+            case "bet:10" -> "blackjack-chip-10";
+            case "bet:25" -> "blackjack-chip-25";
+            case "bet:50" -> "blackjack-chip-50";
+            case "bet:100" -> "blackjack-chip-100";
+            case "bet:250", "bet:allin", "rebet" -> "blackjack-chip-250";
             default -> null;
         };
     }

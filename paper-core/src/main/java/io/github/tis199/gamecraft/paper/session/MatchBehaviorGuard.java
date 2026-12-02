@@ -4,7 +4,6 @@ import io.github.tis199.gamecraft.api.GameSession;
 import io.github.tis199.gamecraft.api.GameSessionState;
 import io.github.tis199.gamecraft.mod.compat.WorldPolicyRules;
 import io.github.tis199.gamecraft.paper.GameCraftPlugin;
-import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
@@ -26,6 +25,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Enforces configurable server behavior policies around GameCraft matches:
@@ -33,11 +33,10 @@ import java.util.concurrent.ConcurrentHashMap;
  * gamemode checks, concurrency caps, table distance tether, and optional WorldGuard region protection checks.
  */
 public final class MatchBehaviorGuard implements Listener {
-    private static final MiniMessage MINI = MiniMessage.miniMessage();
-
     private final GameCraftPlugin plugin;
     private final Map<UUID, Long> lastMatchStartMs = new ConcurrentHashMap<>();
     private final Map<UUID, Long> lastCombatMs = new ConcurrentHashMap<>();
+    private final AtomicBoolean loggedWorldGuardWarn = new AtomicBoolean(false);
     private final boolean worldGuardPresent;
 
     public MatchBehaviorGuard(GameCraftPlugin plugin) {
@@ -54,16 +53,10 @@ public final class MatchBehaviorGuard implements Listener {
         return worldGuardPresent;
     }
 
-    /**
-     * Validates all permissions, world rules, gamemode, cooldown, combat-tag, and concurrency caps
-     * before allowing a player to start or join a match. Throws {@link IllegalStateException} with a
-     * clear player-facing message if blocked.
-     */
     public void validatePlayerCanStart(Player player, String gameId) {
         if (player == null) return;
         UUID id = player.getUniqueId();
 
-        // 1. Permission check (LuckPerms-optimized when available)
         String specificPerm = gameId == null ? null : "gamecraft.play." + gameId.toLowerCase(Locale.ROOT);
         boolean canPlay = plugin.luckPerms() != null
                 ? plugin.luckPerms().canPlayGame(player, gameId)
@@ -77,12 +70,10 @@ public final class MatchBehaviorGuard implements Listener {
                     + (gameId == null ? "GameCraft" : gameId) + ".");
         }
 
-        // 2. ViaVersion legacy block check
         if (plugin.viaVersion() != null && plugin.viaVersion().isLegacyBlocked(id)) {
             throw new IllegalStateException("Please join on Minecraft 1.21.6+ to start GameCraft matches on this server.");
         }
 
-        // 3. Per-world & per-game Multiverse policy
         if (plugin.worldService() != null) {
             WorldPolicyRules.Decision decision = plugin.worldService().checkPlayerWorld(player, gameId);
             if (!decision.allowed()) {
@@ -90,7 +81,6 @@ public final class MatchBehaviorGuard implements Listener {
             }
         }
 
-        // 4. Allowed GameMode check
         List<String> allowedModes = plugin.getConfig().getStringList("behavior.allowed-gamemodes");
         if (!allowedModes.isEmpty()) {
             String gm = player.getGameMode().name();
@@ -100,12 +90,10 @@ public final class MatchBehaviorGuard implements Listener {
             }
         }
 
-        // 5. On-ground check
         if (plugin.getConfig().getBoolean("behavior.require-on-ground", false) && !player.isOnGround()) {
             throw new IllegalStateException("Stand on solid ground before starting a GameCraft match.");
         }
 
-        // 6. Combat-tag block
         int combatSec = plugin.getConfig().getInt("behavior.combat-tag-block-seconds", 0);
         if (combatSec > 0) {
             Long lastHit = lastCombatMs.get(id);
@@ -117,7 +105,6 @@ public final class MatchBehaviorGuard implements Listener {
             }
         }
 
-        // 7. Per-player cooldown
         int cooldownSec = plugin.getConfig().getInt("behavior.match-cooldown-seconds", 0);
         boolean bypassCooldown = plugin.luckPerms() != null
                 ? plugin.luckPerms().hasPermission(player, "gamecraft.bypass.cooldown")
@@ -132,7 +119,6 @@ public final class MatchBehaviorGuard implements Listener {
             }
         }
 
-        // 8. Global & per-world active match limits
         List<GameSession> active = plugin.services().sessions().getActiveSessions();
         int maxGlobal = plugin.getConfig().getInt("behavior.max-concurrent-matches", 0);
         if (maxGlobal > 0 && active.size() >= maxGlobal) {
@@ -156,8 +142,9 @@ public final class MatchBehaviorGuard implements Listener {
     }
 
     /**
-     * Checks WorldGuard build permission via reflection before placing temporary table blocks.
-     * Returns {@code true} if WorldGuard is absent, protection check is disabled, or the player can build there.
+     * Checks WorldGuard build permission via reflection before placing table/chair blocks.
+     * Fails closed ({@code false}) if WorldGuard is active and reflection errors occur, so protected
+     * regions are never accidentally modified.
      */
     public boolean canPlaceTemporaryTableAt(Player player, Location loc) {
         if (player == null || loc == null || loc.getWorld() == null) return true;
@@ -196,8 +183,14 @@ public final class MatchBehaviorGuard implements Listener {
             Method testState = query.getClass().getMethod("testState", weLocationClass, associableClass, stateFlagArrayClass);
             Object result = testState.invoke(query, weLoc, localPlayer, flagsArg);
             if (result instanceof Boolean allowed) return allowed;
-        } catch (Throwable ignored) { }
-        return true;
+            return false;
+        } catch (Throwable ex) {
+            if (loggedWorldGuardWarn.compareAndSet(false, true)) {
+                plugin.getLogger().warning("WorldGuard region check failed (" + ex.getClass().getSimpleName()
+                        + "); skipping temporary block modification to keep regions safe.");
+            }
+            return false;
+        }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -220,9 +213,10 @@ public final class MatchBehaviorGuard implements Listener {
             if (ok != null && ok.trim().equalsIgnoreCase(label)) return;
         }
         event.setCancelled(true);
-        player.sendMessage(MINI.deserialize(
+        player.sendMessage(plugin.miniMessage().parse(
                 "<dark_gray>[</dark_gray><gradient:#FFB703:#FB8500><bold>✦ GameCraft</bold></gradient><dark_gray>]</dark_gray> "
-                        + "<#FFD43B>Finish or <white>/gc forfeit</white> your active match before using <white>/" + MINI.escapeTags(label) + "</white>.</#FFD43B>"));
+                        + "<#FFD43B>Finish or <white>/gc forfeit</white> your active match before using <white>/"
+                        + plugin.miniMessage().escape(label) + "</white>.</#FFD43B>", player));
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -260,18 +254,20 @@ public final class MatchBehaviorGuard implements Listener {
     public void onMoveDistanceTether(PlayerMoveEvent event) {
         double maxDist = plugin.getConfig().getDouble("behavior.max-distance-from-table", 0.0);
         if (maxDist <= 0.0 || event.getTo() == null) return;
+        // Ignore pure head-rotation moves so looking around never triggers redundant checks.
+        if (event.getFrom().getWorld().equals(event.getTo().getWorld())
+                && event.getFrom().getBlockX() == event.getTo().getBlockX()
+                && event.getFrom().getBlockZ() == event.getTo().getBlockZ()) {
+            return;
+        }
         Player player = event.getPlayer();
         GameSession active = plugin.services().sessions().getPlayerSession(player.getUniqueId())
                 .filter(s -> s.state() == GameSessionState.IN_PROGRESS).orElse(null);
         if (active == null || !active.origin().worldId().equals(event.getTo().getWorld().getUID())) return;
         double dx = event.getTo().getX() - active.origin().x();
         double dz = event.getTo().getZ() - active.origin().z();
-        if (dx * dx + dz * dz > maxDist * maxDist) {
-            UUID winner = active.players().size() == 2 && !active.isComputerOpponent()
-                    ? active.players().stream().filter(id -> !id.equals(player.getUniqueId())).findFirst().orElse(null)
-                    : null;
-            active.broadcastMessage("<yellow>" + MINI.escapeTags(player.getName()) + " walked too far from the game table.</yellow>");
-            active.end(winner);
+        if (dx * dx + dz * dz > maxDist * maxDist && plugin.sessionManager() != null) {
+            plugin.sessionManager().forfeitPlayer(player, "walked too far from the game table");
         }
     }
 

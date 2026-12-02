@@ -6,6 +6,7 @@ import com.google.gson.JsonParser;
 import io.github.tis199.gamecraft.api.GameAction;
 import io.github.tis199.gamecraft.api.GameBoardService;
 import io.github.tis199.gamecraft.api.GameLocation;
+import io.github.tis199.gamecraft.api.GameModule;
 import io.github.tis199.gamecraft.api.GameSession;
 import io.github.tis199.gamecraft.api.MenuOption;
 import io.github.tis199.gamecraft.mod.stats.ProfileStatsStore;
@@ -14,6 +15,7 @@ import io.github.tis199.gamecraft.paper.platform.PaperScheduler;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -70,14 +72,6 @@ public final class GameBoardServiceImpl implements GameBoardService, PluginMessa
         return plugin.getConfig().getBoolean("gameplay.enable-2d-mode", true);
     }
 
-    /**
-     * Determines whether a player plays using the Rhea 2D interactive Dialog board:
-     * <ul>
-     *   <li>Bedrock / Floodgate players NEVER use 2D Java-font dialogs (strictly 3D + Cumulus Forms).</li>
-     *   <li>Unmodded Java players automatically play in 2D mode.</li>
-     *   <li>Modded Java players default to 3D (or config {@code gameplay.default-modded-mode}) and can freely switch.</li>
-     * </ul>
-     */
     public boolean uses2DMode(UUID playerId) {
         if (playerId == null) return false;
         if (plugin.bedrockBridge() != null && plugin.bedrockBridge().isBedrockPlayer(playerId)) return false;
@@ -106,15 +100,32 @@ public final class GameBoardServiceImpl implements GameBoardService, PluginMessa
         if (playerId != null) active2DViewers.remove(playerId);
     }
 
+    private boolean supportsDrawOffer(String gameId) {
+        if (plugin.moduleManager() != null) {
+            GameModule module = plugin.moduleManager().getModule(gameId).orElse(null);
+            if (module != null) return module.supportsDrawOffer();
+        }
+        return "chess".equals(gameId) || "checkers".equals(gameId);
+    }
+
+    private boolean hasPrivateHands(String gameId) {
+        if (plugin.moduleManager() != null) {
+            GameModule module = plugin.moduleManager().getModule(gameId).orElse(null);
+            if (module != null) return module.hasPrivateHands();
+        }
+        return "uno".equals(gameId);
+    }
+
     public boolean isValidChoice(UUID sessionId, UUID playerId, String actionType, String choice) {
         Snapshot snapshot = activeScenes.get(sessionId);
         if (snapshot == null || !snapshot.actionType().equals(actionType)) return false;
-        if ("draw-offer".equals(choice) && ("chess".equals(snapshot.gameId()) || "checkers".equals(snapshot.gameId()))) {
-            GameSession session = sessions.getSession(sessionId).orElse(null);
-            return session != null && session.players().contains(playerId) && session.players().size() >= 2;
+        GameSession session = sessions.getSession(sessionId).orElse(null);
+        if (session == null || !session.players().contains(playerId)) return false;
+        if ("draw-offer".equals(choice) && supportsDrawOffer(snapshot.gameId())) {
+            return !session.isComputerOpponent() && session.players().size() >= 2;
         }
-        return snapshot.privatePlayerId() != null && snapshot.privatePlayerId().equals(playerId)
-                && snapshot.options().stream().anyMatch(option -> option.id().equals(choice));
+        boolean allowedTurn = snapshot.privatePlayerId() == null || snapshot.privatePlayerId().equals(playerId);
+        return allowedTurn && snapshot.options().stream().anyMatch(option -> option.id().equals(choice));
     }
 
     public String currentSceneTitle(UUID sessionId) {
@@ -129,7 +140,7 @@ public final class GameBoardServiceImpl implements GameBoardService, PluginMessa
         Snapshot snapshot = new Snapshot(session.sessionId(), session.moduleId(), session.origin(), privatePlayerId, title,
                 actionType, List.copyOf(options), "", flippedPlayerId);
         activeScenes.put(session.sessionId(), snapshot);
-        if ("uno".equals(session.moduleId()) && privatePlayerId != null
+        if (hasPrivateHands(session.moduleId()) && privatePlayerId != null
                 && options.stream().anyMatch(option -> option.id().startsWith("play:") || option.id().startsWith("hand:"))) {
             privateHands.put(privatePlayerId, snapshot);
         }
@@ -152,7 +163,7 @@ public final class GameBoardServiceImpl implements GameBoardService, PluginMessa
         if (plugin.board2DRenderer() != null && plugin.getConfig().getBoolean("gameplay.auto-open-2d-board", true)) {
             for (UUID participantId : session.players()) {
                 if (!uses2DMode(participantId)) continue;
-                boolean yourTurn = privatePlayerId != null && privatePlayerId.equals(participantId);
+                boolean yourTurn = privatePlayerId == null || privatePlayerId.equals(participantId);
                 boolean shouldShow = yourTurn || firstPublish || active2DViewers.contains(participantId);
                 if (!shouldShow) continue;
                 active2DViewers.add(participantId);
@@ -170,7 +181,7 @@ public final class GameBoardServiceImpl implements GameBoardService, PluginMessa
         if (plugin.legacyChatRenderer() != null && plugin.viaVersion() != null) {
             for (UUID participantId : session.players()) {
                 if (!plugin.viaVersion().usesLegacyChatFallback(participantId)) continue;
-                boolean yourTurn = privatePlayerId != null && privatePlayerId.equals(participantId);
+                boolean yourTurn = privatePlayerId == null || privatePlayerId.equals(participantId);
                 if (!yourTurn && !firstPublish) continue;
                 List<MenuOption> viewerOptions = filterOptionsFor2DViewer(participantId, session, snapshot, yourTurn);
                 scheduler.runForEntity(participantId, () -> {
@@ -182,27 +193,32 @@ public final class GameBoardServiceImpl implements GameBoardService, PluginMessa
             }
         }
 
-        String payload = scenePacket(snapshot, privatePlayerId, false).toString();
-        if (payload.getBytes(StandardCharsets.UTF_8).length > MAX_PAYLOAD_BYTES) {
-            plugin.getLogger().warning("Game board state exceeded the client packet limit; update was dropped for "
-                    + session.sessionId());
-            return;
-        }
         scheduler.runGlobal(() -> {
             if (activeScenes.get(snapshot.sessionId()) != snapshot) return;
             Snapshot resolved = resolveWorld(snapshot);
             if (resolved == null || !activeScenes.replace(snapshot.sessionId(), snapshot, resolved)) return;
             if (privatePlayerId != null) privateHands.replace(privatePlayerId, snapshot, resolved);
+            String payload = scenePacket(resolved, privatePlayerId, false).toString();
+            if (payload.getBytes(StandardCharsets.UTF_8).length > MAX_PAYLOAD_BYTES) {
+                plugin.getLogger().warning("Game board 3D packet exceeded the client limit; 3D update skipped for "
+                        + session.sessionId());
+                return;
+            }
             for (Player viewer : Bukkit.getOnlinePlayers()) sendSceneTo(viewer.getUniqueId(), resolved);
         });
     }
 
     @Override
     public void clear(UUID sessionId) {
+        List<UUID> participants = sessions.getSession(sessionId).map(GameSession::players).orElse(List.of());
+        clear(sessionId, participants);
+    }
+
+    public void clear(UUID sessionId, List<UUID> participantIds) {
         Snapshot snapshot = activeScenes.remove(sessionId);
         privateHands.entrySet().removeIf(entry -> entry.getValue().sessionId().equals(sessionId));
-        sessions.getSession(sessionId).ifPresent(s -> {
-            for (UUID pid : s.players()) {
+        if (participantIds != null) {
+            for (UUID pid : participantIds) {
                 if (active2DViewers.remove(pid) && plugin.isEnabled()) {
                     scheduler.runForEntity(pid, () -> {
                         Player p = Bukkit.getPlayer(pid);
@@ -210,7 +226,7 @@ public final class GameBoardServiceImpl implements GameBoardService, PluginMessa
                     }, () -> { });
                 }
             }
-        });
+        }
         if (snapshot == null) return;
         JsonObject packet = new JsonObject();
         packet.addProperty("protocol", PROTOCOL);
@@ -246,7 +262,7 @@ public final class GameBoardServiceImpl implements GameBoardService, PluginMessa
             String kind = packet.get("kind").getAsString();
             if (kind.equals("hello")) {
                 moddedClients.add(player.getUniqueId());
-                sceneSyncCells.put(player.getUniqueId(), syncCell(player));
+                sceneSyncCells.put(player.getUniqueId(), syncCell(player.getLocation()));
                 acknowledge(player);
                 syncVisibleScenes(player);
                 if (plugin.furniture() != null) plugin.furniture().sync(player);
@@ -266,18 +282,17 @@ public final class GameBoardServiceImpl implements GameBoardService, PluginMessa
         Snapshot snapshot = activeScenes.get(sessionId);
         GameSession session = sessions.getSession(sessionId).orElse(null);
         if (snapshot == null || session == null || !session.players().contains(player.getUniqueId())
-                || (snapshot.privatePlayerId() != null && !snapshot.privatePlayerId().equals(player.getUniqueId()))
                 || !snapshot.gameId().equals(session.moduleId()) || !moddedClients.contains(player.getUniqueId())
                 || !canView(player, snapshot.origin())) return;
 
         String actionType = packet.get("actionType").getAsString();
         String choice = packet.get("choice").getAsString();
-        if (!snapshot.actionType().equals(actionType)
-                || snapshot.options().stream().noneMatch(option -> option.id().equals(choice))) return;
+        if (!isValidChoice(sessionId, player.getUniqueId(), actionType, choice)) return;
 
         long now = System.nanoTime();
-        Long previous = lastActionNanos.put(player.getUniqueId(), now);
+        Long previous = lastActionNanos.get(player.getUniqueId());
         if (previous != null && now - previous < 60_000_000L) return;
+        lastActionNanos.put(player.getUniqueId(), now);
         session.sendAction(new GameAction(actionType, player.getUniqueId(), Map.of("choice", choice)));
     }
 
@@ -291,7 +306,7 @@ public final class GameBoardServiceImpl implements GameBoardService, PluginMessa
         GameSession session = sessions.getSession(sessionId).orElse(null);
         Snapshot snapshot = activeScenes.get(sessionId);
         if (session == null || snapshot == null || !session.players().contains(player.getUniqueId())) return;
-        boolean yourTurn = snapshot.privatePlayerId() != null && snapshot.privatePlayerId().equals(player.getUniqueId());
+        boolean yourTurn = snapshot.privatePlayerId() == null || snapshot.privatePlayerId().equals(player.getUniqueId());
         plugin.bedrockBridge().sendBoardForm(player, session, snapshot.title(), snapshot.options(), snapshot.actionType(), yourTurn);
     }
 
@@ -304,7 +319,7 @@ public final class GameBoardServiceImpl implements GameBoardService, PluginMessa
         GameSession session = sessions.getSession(sessionId).orElse(null);
         Snapshot snapshot = activeScenes.get(sessionId);
         if (session == null || snapshot == null || !session.players().contains(player.getUniqueId())) return;
-        boolean yourTurn = snapshot.privatePlayerId() != null && snapshot.privatePlayerId().equals(player.getUniqueId());
+        boolean yourTurn = snapshot.privatePlayerId() == null || snapshot.privatePlayerId().equals(player.getUniqueId());
         List<MenuOption> viewerOptions = filterOptionsFor2DViewer(player.getUniqueId(), session, snapshot, yourTurn);
         if (plugin.viaVersion() != null && plugin.viaVersion().usesLegacyChatFallback(player.getUniqueId())
                 && plugin.legacyChatRenderer() != null) {
@@ -323,7 +338,7 @@ public final class GameBoardServiceImpl implements GameBoardService, PluginMessa
             if (opt.id().startsWith("play:") || opt.id().startsWith("hand:")) continue;
             filtered.add(opt);
         }
-        if ("uno".equals(snapshot.gameId())) {
+        if (hasPrivateHands(snapshot.gameId())) {
             Snapshot ownHand = privateHands.get(viewerId);
             if (ownHand != null && ownHand.sessionId().equals(session.sessionId())) {
                 for (MenuOption card : ownHand.options()) {
@@ -377,15 +392,15 @@ public final class GameBoardServiceImpl implements GameBoardService, PluginMessa
         if (session == null || !session.players().contains(player.getUniqueId()) || !moddedClients.contains(player.getUniqueId())) {
             return;
         }
-        if (current != null && "uno".equals(current.gameId())
+        if (current != null && hasPrivateHands(current.gameId())
                 && !player.getUniqueId().equals(current.privatePlayerId())) {
-            player.sendActionBar(Component.text("Wait for your turn to play cards from your UNO hand.", NamedTextColor.YELLOW));
+            player.sendActionBar(Component.text("Wait for your turn to play cards from your hand.", NamedTextColor.YELLOW));
             return;
         }
-        if (snapshot == null || !"uno".equals(snapshot.gameId())
+        if (snapshot == null || !hasPrivateHands(snapshot.gameId())
                 || !player.getUniqueId().equals(snapshot.privatePlayerId()) || !snapshot.sessionId().equals(sessionId)
                 || snapshot.worldKey().isBlank()) {
-            player.sendActionBar(Component.text("Your UNO hand is not ready right now.", NamedTextColor.GRAY));
+            player.sendActionBar(Component.text("Your hand is not ready right now.", NamedTextColor.GRAY));
             return;
         }
         JsonObject hand = scenePacket(snapshot, player.getUniqueId(), false);
@@ -531,6 +546,7 @@ public final class GameBoardServiceImpl implements GameBoardService, PluginMessa
         if (event.getTo() == null) return;
         Player player = event.getPlayer();
         if (!moddedClients.contains(player.getUniqueId())) return;
+        sceneSyncCells.put(player.getUniqueId(), syncCell(event.getTo()));
         resyncPlayerScenes(player);
     }
 
@@ -544,7 +560,7 @@ public final class GameBoardServiceImpl implements GameBoardService, PluginMessa
         Player player = event.getPlayer();
         UUID playerId = player.getUniqueId();
         if (!moddedClients.contains(playerId)) return;
-        SyncCell next = syncCell(player);
+        SyncCell next = syncCell(event.getTo());
         SyncCell previous = sceneSyncCells.put(playerId, next);
         if (next.equals(previous)) return;
         resyncPlayerScenes(player);
@@ -556,7 +572,7 @@ public final class GameBoardServiceImpl implements GameBoardService, PluginMessa
         scheduler.runForEntity(playerId, () -> {
             Player current = Bukkit.getPlayer(playerId);
             if (current == null || !current.isOnline()) return;
-            sceneSyncCells.put(playerId, syncCell(current));
+            sceneSyncCells.put(playerId, syncCell(current.getLocation()));
             for (Snapshot snapshot : activeScenes.values()) {
                 if (!snapshot.worldKey().isBlank() && !canView(current, snapshot.origin())) {
                     sendClear(current, snapshot.sessionId());
@@ -604,9 +620,8 @@ public final class GameBoardServiceImpl implements GameBoardService, PluginMessa
         send(player, SCENE_CHANNEL, packet.toString());
     }
 
-    private static SyncCell syncCell(Player player) {
-        return new SyncCell(player.getWorld().getUID(), player.getLocation().getBlockX() >> 4,
-                player.getLocation().getBlockZ() >> 4);
+    private static SyncCell syncCell(Location loc) {
+        return new SyncCell(loc.getWorld().getUID(), loc.getBlockX() >> 4, loc.getBlockZ() >> 4);
     }
 
     @Override

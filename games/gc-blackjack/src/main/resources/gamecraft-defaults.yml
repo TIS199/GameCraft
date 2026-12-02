@@ -1,0 +1,9 @@
+# GameCraft Blackjack Module Configuration
+# Default rules used unless customized by the match host in the Blackjack setup dialog.
+rounds: 5
+starting-bankroll: 1000
+min-bet: 10
+decks: 6
+dealer-hits-soft-17: false
+allow-surrender: true
+bot-delay-ms: 900

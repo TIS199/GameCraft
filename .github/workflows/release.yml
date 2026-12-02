@@ -1,0 +1,183 @@
+name: Release — Compile & Publish GitHub Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version without leading v (leave blank to use gradle.properties)'
+        required: false
+        default: ''
+        type: string
+      prerelease:
+        description: 'Mark GitHub Release as Pre-release'
+        required: false
+        default: false
+        type: boolean
+      update_manifests:
+        description: 'Commit refreshed SHA-256 & SHA-1 checksums to manifest.xml and modules/manifest.json on main'
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  compile-and-release:
+    name: Build, Verify & Publish Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve release version
+        id: ver
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.event_name }}" == "push" && "${{ github.ref }}" == refs/tags/v* ]]; then
+            RAW="${GITHUB_REF#refs/tags/v}"
+          elif [[ -n "${{ inputs.version }}" ]]; then
+            RAW="${{ inputs.version }}"
+            RAW="${RAW#v}"
+          else
+            RAW=$(grep -E '^gamecraftVersion=' gradle.properties | cut -d'=' -f2 | tr -d '\r\n ')
+          fi
+          if [[ -z "$RAW" ]]; then
+            echo "ERROR: Could not determine release version." >&2
+            exit 1
+          fi
+          echo "version=$RAW" >> "$GITHUB_OUTPUT"
+          echo "tag=v$RAW" >> "$GITHUB_OUTPUT"
+          echo "Building GameCraft release v$RAW"
+
+      - name: Set up Temurin JDK 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Compile, test & assemble all 25 artifacts
+        env:
+          GRADLE_OPTS: -Xmx6g
+        run: |
+          ./gradlew check assembleDistribution \
+            -PgamecraftVersion="${{ steps.ver.outputs.version }}" \
+            -Pmod_version="${{ steps.ver.outputs.version }}" \
+            --max-workers=2 --no-daemon --stacktrace
+
+      - name: Verify distribution completeness & generate checksums
+        run: |
+          set -euo pipefail
+          cd build/distributions
+          ls -lh
+          COUNT=$(find . -maxdepth 1 -type f | wc -l)
+          echo "Artifact count: $COUNT"
+          test "$COUNT" -eq 25
+          sha256sum * > ../SHA256SUMS.txt
+          sha1sum * > ../SHA1SUMS.txt
+          cp ../SHA256SUMS.txt ../SHA1SUMS.txt .
+
+      - name: Update manifest.xml & modules/manifest.json checksums
+        if: ${{ github.event_name == 'push' || inputs.update_manifests == true }}
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/update_manifest_hashes.py . "${{ steps.ver.outputs.version }}"
+          git diff --stat manifest.xml modules/manifest.json
+
+      - name: Commit updated manifest checksums back to main
+        if: ${{ github.event_name == 'push' || inputs.update_manifests == true }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$(git status --porcelain manifest.xml modules/manifest.json)" ]]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            if [[ "${{ github.event_name }}" == "push" ]]; then
+              cp manifest.xml /tmp/manifest.xml.new
+              cp modules/manifest.json /tmp/manifest.json.new
+              git checkout -B main origin/main
+              mv /tmp/manifest.xml.new manifest.xml
+              mv /tmp/manifest.json.new modules/manifest.json
+            fi
+            if [[ -n "$(git status --porcelain manifest.xml modules/manifest.json)" ]]; then
+              git add manifest.xml modules/manifest.json
+              git commit -m "chore(release): update manifest checksums for ${{ steps.ver.outputs.tag }} [skip ci]"
+              git push origin HEAD:main
+            fi
+          else
+            echo "Manifests already up to date."
+          fi
+
+      - name: Generate release notes
+        run: |
+          cat << 'EOF' > build/RELEASE_NOTES.md
+          ## GameCraft ${{ steps.ver.outputs.tag }}
+
+          ### Highlights
+          - **New Game — Blackjack (`blackjack.jar`)**: 1–6 player Casino Blackjack vs Dealer (Solo, vs Computer, Multiplayer Room) with Hit, Stand, Double Down, Split, Insurance, Late Surrender, and **host-customizable setup rules** (rounds, starting bankroll, S17/H17, shoe decks, late surrender).
+          - **3rd-Party Game Module Support**: Opt-in loader for community `gamecraft-api` modules in `modules/third-party/` (`modules.third-party.enabled: false` by default), generic 3D/2D/Bedrock tables & chairs (`table-generic` / `chair-generic`), and full `/gc modules` & `/gc thirdparty` management commands.
+          - **64 Custom Pixel-Art Emoji Textures (`gamecraft:icons`)**: Every UI emoji and badge renders crisply via bundled 16×16 bitmap font textures with automatic clean fallbacks for Bedrock, `<1.16` ViaVersion clients, or declined resource packs.
+          - **Paced Computer Turns & Clear Attribution (UNO, Ludo & Monopoly)**: Configurable non-blocking bot delays (`bot-delay-ms` & `bot-step-delay-ms` in `uno.yml`, `ludo.yml`, `monopoly.yml`) plus clear per-turn who-played-what attribution across chat, Toasts, ActionBar, BossBar, TabList, and 2D/3D headers.
+          - **Repaired Fabric & NeoForge Universal Mods (`1.21.11`, `26.1.2`, `26.2`, `26.3`)**: Fixed startup/packaging across all 4 deployment modes (**Client + Server**, **Dedicated Server-Only**, **Singleplayer**, and **Open to LAN**), including isolated NeoForge client entrypoint, `GAMELIBRARY` JiJ metadata, cheats-OFF singleplayer owner control, and crash-safe inventory recovery.
+          - **Full Codebase Bug Fixes & Security Hardening**: Paper/Folia core, proxies (debounced broadcasts + optional HMAC-SHA256 signing), Geyser v2 addon (217 models + Bedrock pack v1.2.0), and documentation fixes.
+
+          ### Included Artifacts (25 files + Checksums)
+          - **Paper / Folia Core**: `GameCraft.jar`
+          - **9 Official Game Modules**: `chess.jar`, `checkers.jar`, `ludo.jar`, `chinese-checkers.jar`, `monopoly.jar`, `uno.jar`, `solitaire.jar`, `sudoku.jar`, `blackjack.jar`
+          - **4 Fabric Universal Mods**: `gamecraft-fabric-{1.21.11,26.1.2,26.2,26.3}-${{ steps.ver.outputs.version }}+<mc>.jar`
+          - **4 NeoForge Universal Mods**: `gamecraft-neoforge-{1.21.11,26.1.2,26.2,26.3}-${{ steps.ver.outputs.version }}+<mc>.jar`
+          - **Proxies & Bedrock**: `gc-velocity.jar`, `gc-bungeecord.jar`, `gc-geyser-addon.jar`
+          - **Unified Resource Packs & Mappings**: `gamecraft-resource-pack.zip`, `gamecraft-bedrock.mcpack`, `gamecraft-mappings.json`
+          - **Developer SPI (compileOnly)**: `gamecraft-api-${{ steps.ver.outputs.version }}.jar`
+          - **Checksums**: `SHA256SUMS.txt`, `SHA1SUMS.txt`
+          EOF
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.ver.outputs.tag }}"
+          PRERELEASE_FLAG=""
+          if [[ "${{ inputs.prerelease }}" == "true" ]]; then
+            PRERELEASE_FLAG="--prerelease"
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists — updating assets and notes..."
+            gh release edit "$TAG" \
+              --title "GameCraft $TAG" \
+              --notes-file build/RELEASE_NOTES.md \
+              $PRERELEASE_FLAG
+            gh release upload "$TAG" build/distributions/* --clobber
+          else
+            echo "Creating new GitHub Release $TAG..."
+            gh release create "$TAG" build/distributions/* \
+              --title "GameCraft $TAG" \
+              --notes-file build/RELEASE_NOTES.md \
+              --target "${{ github.sha }}" \
+              $PRERELEASE_FLAG
+          fi
+
+      - name: Upload workflow artifacts backup
+        uses: actions/upload-artifact@v4
+        with:
+          name: gamecraft-release-${{ steps.ver.outputs.version }}
+          path: build/distributions/*
+          retention-days: 30

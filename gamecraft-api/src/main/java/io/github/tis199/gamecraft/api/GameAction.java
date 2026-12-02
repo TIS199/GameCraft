@@ -9,7 +9,7 @@ public record GameAction(String type, UUID playerId, Map<String, String> data) {
     public GameAction {
         Objects.requireNonNull(type, "type");
         Objects.requireNonNull(playerId, "playerId");
-        data = Map.copyOf(data);
+        data = data == null ? Map.of() : Map.copyOf(data);
         if (type.isBlank()) {
             throw new IllegalArgumentException("Action type must not be blank");
         }

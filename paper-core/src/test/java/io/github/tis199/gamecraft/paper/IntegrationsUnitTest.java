@@ -8,13 +8,14 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class IntegrationsUnitTest {
 
     @Test
-    void discordSrvHookFormatsDurationAndMatchSummary() {
+    void discordSrvHookFormatsDurationSummaryAndEscapesMarkdown() {
         assertEquals("45s", DiscordSrvHook.formatDuration(45));
         assertEquals("2m 15s", DiscordSrvHook.formatDuration(135));
         assertEquals("0s", DiscordSrvHook.formatDuration(-5));
@@ -26,6 +27,12 @@ class IntegrationsUnitTest {
         assertTrue(summary.contains("PvP"));
         assertTrue(summary.contains("1042 ELO"));
         assertTrue(summary.contains("🔥5"));
+
+        String escaped = DiscordSrvHook.escapeMarkdown("@everyone ||~spoiler~|| @here");
+        assertFalse(escaped.contains("@everyone"));
+        assertFalse(escaped.contains("@here"));
+        assertTrue(escaped.contains("\\|"));
+        assertTrue(escaped.contains("\\~"));
     }
 
     @Test
@@ -52,22 +59,18 @@ class IntegrationsUnitTest {
     }
 
     @Test
-    void defaultPaperConfigContainsWorldBehaviorAndIntegrationSections() throws Exception {
+    void defaultPaperConfigHasV4ThirdPartyDisabledByDefaultAndCustomEmojiTextures() throws Exception {
         try (InputStream in = getClass().getClassLoader().getResourceAsStream("config.yml")) {
             assertNotNull(in, "config.yml must be present on test classpath");
             String yml = new String(in.readAllBytes(), StandardCharsets.UTF_8);
-            assertTrue(yml.contains("config-version: 3"));
+            assertTrue(yml.contains("config-version: 4"));
+            assertTrue(yml.contains("third-party:"));
+            assertTrue(yml.contains("enabled: false"), "3rd-party modules must default to false");
+            assertTrue(yml.contains("custom-emoji-textures: true"));
+            assertTrue(yml.contains("secret: \"\""));
             assertTrue(yml.contains("worlds:"));
-            assertTrue(yml.contains("allowed-worlds:"));
-            assertTrue(yml.contains("blocked-worlds:"));
-            assertTrue(yml.contains("per-game-worlds:"));
             assertTrue(yml.contains("behavior:"));
-            assertTrue(yml.contains("respect-worldguard-protection:"));
             assertTrue(yml.contains("integrations:"));
-            assertTrue(yml.contains("luckperms:"));
-            assertTrue(yml.contains("viaversion:"));
-            assertTrue(yml.contains("multiverse:"));
-            assertTrue(yml.contains("discordsrv:"));
         }
     }
 
@@ -77,6 +80,7 @@ class IntegrationsUnitTest {
         assertEquals("Chess", BStatsMetricsService.canonicalGameLabel("chess"));
         assertEquals("Chinese Checkers", BStatsMetricsService.canonicalGameLabel("chinese-checkers"));
         assertEquals("UNO", BStatsMetricsService.canonicalGameLabel("uno"));
+        assertEquals("Blackjack", BStatsMetricsService.canonicalGameLabel("blackjack"));
         assertEquals("Other", BStatsMetricsService.canonicalGameLabel("custom-game"));
 
         assertEquals("Solo", BStatsMetricsService.classifyMatchType(1, false, 1));

@@ -43,6 +43,10 @@ public final class GameBoardRenderer {
     private static final Pattern SOLITAIRE_WORDS = Pattern.compile("(?i)(ace|[2-9]|10|jack|queen|king)\\s+(?:of\\s+)?(hearts|diamonds|clubs|spades)");
     private static final Pattern LUDO_DICE = Pattern.compile("(?:Dice|Last):\\s*([1-6])");
     private static final Pattern MONOPOLY_DICE = Pattern.compile("Dice:\\s*([1-6])\\+([1-6])");
+    private static final Pattern BJ_BRACKET_CARDS = Pattern.compile("\\[([^\\]]+)\\]");
+    private static final Pattern BJ_BET = Pattern.compile("Bet\\s+\\$(\\d+)");
+    private static final Set<String> KNOWN_TABLE_GAMES = Set.of(
+            "chess", "checkers", "ludo", "chinese-checkers", "monopoly", "uno", "solitaire", "sudoku", "blackjack");
 
     public static final double TABLE_SIZE = 3.0;
     public static final double INNER_BORDER_LIMIT = 1.3125;
@@ -168,6 +172,22 @@ public final class GameBoardRenderer {
                 && Math.hypot(scene.x() - furniture.x(), scene.z() - furniture.z()) < 1.0);
     }
 
+    private static String tableModelFor(String game, String explicitModel) {
+        if (explicitModel != null && !explicitModel.isBlank() && explicitModel.matches("[a-z0-9_-]+")) {
+            return explicitModel;
+        }
+        String g = game == null ? "" : game.toLowerCase(Locale.ROOT);
+        return KNOWN_TABLE_GAMES.contains(g) ? "table-" + g : "table-generic";
+    }
+
+    private static String chairModelFor(String game, String explicitModel) {
+        if (explicitModel != null && !explicitModel.isBlank() && explicitModel.matches("[a-z0-9_-]+")) {
+            return explicitModel;
+        }
+        String g = game == null ? "" : game.toLowerCase(Locale.ROOT);
+        return KNOWN_TABLE_GAMES.contains(g) ? "chair-" + g : "chair-generic";
+    }
+
     private static void renderTable(WorldRenderContext context, FurnitureState table, Vec3d camera) {
         MinecraftClient client = MinecraftClient.getInstance();
         MatrixStack matrices = context.matrices();
@@ -176,7 +196,7 @@ public final class GameBoardRenderer {
         double x = table.x() - camera.x;
         double y = table.y() - camera.y;
         double z = table.z() - camera.z;
-        renderModel(client, context, matrices, "table-" + table.game(),
+        renderModel(client, context, matrices, tableModelFor(table.game(), table.model()),
                 x, y - 0.508, z, width + 0.016f, 1.024f, depth + 0.016f, 0);
         for (int dx : new int[]{-1, 1}) {
             for (int dz : new int[]{-1, 1}) {
@@ -191,7 +211,7 @@ public final class GameBoardRenderer {
         MinecraftClient client = MinecraftClient.getInstance();
         float modelYaw = (float) Math.toRadians(180.0 - chair.yaw());
         renderModel(client, context, context.matrices(),
-                "chair-" + chairGame(chair), chair.x() + 0.5 - camera.x,
+                chairModelFor(chairGame(chair), chair.model()), chair.x() + 0.5 - camera.x,
                 chair.y() + 0.002 - camera.y, chair.z() + 0.5 - camera.z,
                 0.92f, 0.96f, 0.92f, modelYaw);
     }
@@ -210,7 +230,7 @@ public final class GameBoardRenderer {
         float depth = (float) TABLE_SIZE;
         double topY = scene.y() + 0.008;
         float tableYaw = ("chess".equals(scene.game()) && scene.flipped()) ? (float) Math.PI : 0.0f;
-        out.add(new Visual("table", "table-" + scene.game(), scene.x(),
+        out.add(new Visual("table", tableModelFor(scene.game(), ""), scene.x(),
                 scene.y() - 0.508, scene.z(),
                 width + 0.016f, 1.024f, depth + 0.016f, tableYaw));
         for (int dx : new int[]{-1, 1}) {
@@ -233,7 +253,8 @@ public final class GameBoardRenderer {
             case "uno" -> addUno(scene, status, out, topY);
             case "solitaire" -> addSolitaire(scene, status, out, topY);
             case "sudoku" -> addSudoku(scene, out, topY);
-            default -> { }
+            case "blackjack" -> addBlackjack(scene, status, out, topY);
+            default -> addGeneric(scene, out, topY);
         }
         return out;
     }
@@ -449,8 +470,12 @@ public final class GameBoardRenderer {
     private static double[] ludoTokenCoords(int player, int token, String value, int totalSeats) {
         int[][] yardOrigins = {{0, 0}, {9, 0}, {9, 9}, {0, 9}};
         double[][] yardPads = {{1.9, 1.9}, {4.1, 1.9}, {1.9, 4.1}, {4.1, 4.1}};
-        int startSq = player * 52 / totalSeats;
-        int homeQuadrant = Math.floorMod((int) Math.round(startSq / 13.0), 4);
+        int startSq = switch (totalSeats) {
+            case 2 -> player == 0 ? 0 : 26;
+            case 3 -> switch (player) { case 0 -> 0; case 1 -> 13; default -> 26; };
+            default -> Math.floorMod(player, 4) * 13;
+        };
+        int homeQuadrant = startSq / 13;
 
         if (value.equalsIgnoreCase("base")) {
             int[] yo = yardOrigins[homeQuadrant];
@@ -463,14 +488,14 @@ public final class GameBoardRenderer {
         int progress;
         try { progress = Integer.parseInt(value); } catch (NumberFormatException ignored) { return null; }
         if (progress >= 56) return ludoFinishCoords(homeQuadrant, token);
-        if (progress >= 52) {
-            int step = progress - 52;
+        if (progress >= 51) {
+            int step = progress - 51;
             int c, r;
             switch (homeQuadrant) {
-                case 0 -> { c = 2 + step; r = 7; }
-                case 1 -> { c = 7; r = 2 + step; }
-                case 2 -> { c = 12 - step; r = 7; }
-                default -> { c = 7; r = 12 - step; }
+                case 0 -> { c = 1 + step; r = 7; }
+                case 1 -> { c = 7; r = 1 + step; }
+                case 2 -> { c = 13 - step; r = 7; }
+                default -> { c = 7; r = 13 - step; }
             }
             return new double[]{LUDO_START + (c + 0.5) * LUDO_CELL, LUDO_START + (r + 0.5) * LUDO_CELL};
         }
@@ -547,7 +572,7 @@ public final class GameBoardRenderer {
                 }
                 continue;
             }
-            if (line.toLowerCase(Locale.ROOT).contains("bankrupt")) continue;
+            if (line.contains("[BANKRUPT]") || line.toLowerCase(Locale.ROOT).contains("• bankrupt")) continue;
             matcher.reset(line);
             if (!matcher.find()) continue;
             int seat = Integer.parseInt(matcher.group(1)) - 1;
@@ -634,9 +659,7 @@ public final class GameBoardRenderer {
                         wx, y + 0.014, scene.z() + 0.24, 0.30f, 0.30f, 0.30f, 0));
             }
         }
-        List<GameOption> hand = scene.options().stream()
-                .filter(option -> option.id().startsWith("play:") || option.id().startsWith("hand:"))
-                .toList();
+        List<GameOption> hand = sortedUnoHand(scene);
         int shown = Math.min(12, hand.size());
         double spacing = shown <= 1 ? 0.0 : Math.min(0.24, 1.84 / (shown - 1));
         for (int i = 0; i < shown; i++) {
@@ -651,6 +674,13 @@ public final class GameBoardRenderer {
                     scene.x() + x, y + (playable ? 0.022 : 0.006) + i * 0.0015, scene.z() + 0.78,
                     0.35f, 0.35f, 0.35f, 0));
         }
+    }
+
+    private static List<GameOption> sortedUnoHand(GameSceneState scene) {
+        return scene.options().stream()
+                .filter(option -> option.id().startsWith("play:") || option.id().startsWith("hand:"))
+                .sorted(Comparator.comparingInt(opt -> opt.id().startsWith("play:") ? 0 : 1))
+                .toList();
     }
 
     private static String activeUnoColor(String title) {
@@ -858,6 +888,186 @@ public final class GameBoardRenderer {
         }
     }
 
+    private static void addBlackjack(GameSceneState scene, GameOption status, List<Visual> out, double y) {
+        out.add(new Visual("bj-shoe", "blackjack-shoe", scene.x() + 0.96, y, scene.z() - 0.86,
+                0.34f, 0.34f, 0.34f, -0.35f));
+        if (status != null) {
+            List<String> seatLines = new ArrayList<>();
+            for (String line : status.description()) {
+                if (line.startsWith("Dealer:")) {
+                    Matcher m = BJ_BRACKET_CARDS.matcher(line);
+                    if (m.find()) {
+                        String[] cards = m.group(1).split(",\\s*");
+                        double step = Math.min(0.26, 1.15 / Math.max(1, cards.length));
+                        for (int i = 0; i < cards.length; i++) {
+                            String tok = cards[i].trim();
+                            String model = tok.equals("??") ? "solitaire-deck" : solitaireModel(tok);
+                            double cx = scene.x() + (i - (cards.length - 1) / 2.0) * step;
+                            out.add(new Visual("bj-dealer-" + i, model, cx, y + 0.008 + i * 0.001, scene.z() - 0.72,
+                                    0.34f, 0.34f, 0.34f, 0));
+                        }
+                    }
+                } else if (line.startsWith("> Seat ") || line.startsWith("Seat ")) {
+                    seatLines.add(line);
+                }
+            }
+            int count = seatLines.size();
+            for (int idx = 0; idx < count; idx++) {
+                String sLine = seatLines.get(idx);
+                boolean active = sLine.startsWith("> ");
+                double sx = count <= 1 ? scene.x()
+                        : scene.x() + ((idx / (double) (count - 1)) - 0.5) * Math.min(1.90, (count - 1) * 0.52);
+                double sz = scene.z() + (count <= 2 ? 0.24 : 0.18 + Math.abs((idx / (double) Math.max(1, count - 1)) - 0.5) * 0.26);
+                if (active) {
+                    out.add(new Visual("bj-active-" + idx, "chess-selected-marker", sx, y + 0.002, sz,
+                            0.36f, 0.08f, 0.36f, 0));
+                }
+                Matcher bm = BJ_BET.matcher(sLine);
+                if (bm.find()) {
+                    int bet = Integer.parseInt(bm.group(1));
+                    out.add(new Visual("bj-chip-" + idx, blackjackChipModel(bet), sx, y + 0.006, sz - 0.24,
+                            0.20f, 0.20f, 0.20f, 0));
+                }
+                Matcher cm = BJ_BRACKET_CARDS.matcher(sLine);
+                int cardIdx = 0;
+                while (cm.find()) {
+                    for (String tok : cm.group(1).split(",\\s*")) {
+                        String trimmed = tok.trim();
+                        if (trimmed.isEmpty()) continue;
+                        double cx = sx + (cardIdx - 1) * 0.095;
+                        out.add(new Visual("bj-seat-" + idx + "-c" + cardIdx, solitaireModel(trimmed),
+                                cx, y + 0.010 + cardIdx * 0.002, sz, 0.30f, 0.30f, 0.30f, 0));
+                        cardIdx++;
+                    }
+                }
+            }
+        }
+        List<GameOption> actions = blackjackTrayOptions(scene);
+        int n = actions.size();
+        if (n > 0) {
+            double spacing = n <= 1 ? 0.0 : Math.min(0.38, 2.05 / (n - 1));
+            for (int i = 0; i < n; i++) {
+                GameOption opt = actions.get(i);
+                double ax = scene.x() + (i - (n - 1) / 2.0) * spacing;
+                double az = scene.z() + 0.96;
+                out.add(new Visual("bj-pad-" + i, "chess-move-marker", ax, y + 0.002, az,
+                        0.28f, 0.08f, 0.28f, 0));
+                out.add(new Visual("bj-act-" + i, blackjackActionModel(opt.id()), ax, y + 0.012, az,
+                        0.32f, 0.32f, 0.32f, 0));
+            }
+        }
+    }
+
+    private static List<GameOption> blackjackTrayOptions(GameSceneState scene) {
+        List<GameOption> out = new ArrayList<>();
+        for (GameOption opt : scene.options()) {
+            String id = opt.id();
+            if (id.startsWith("bet:") || id.startsWith("insurance:")
+                    || id.equals("hit") || id.equals("stand") || id.equals("double")
+                    || id.equals("split") || id.equals("surrender") || id.equals("deal")) {
+                out.add(opt);
+            }
+        }
+        return out;
+    }
+
+    private static String blackjackChipModel(int bet) {
+        if (bet >= 250) return "blackjack-chip-250";
+        if (bet >= 100) return "blackjack-chip-100";
+        if (bet >= 50) return "blackjack-chip-50";
+        if (bet >= 25) return "blackjack-chip-25";
+        return "blackjack-chip-10";
+    }
+
+    private static String blackjackActionModel(String id) {
+        return switch (id) {
+            case "bet:10" -> "blackjack-chip-10";
+            case "bet:25" -> "blackjack-chip-25";
+            case "bet:50" -> "blackjack-chip-50";
+            case "bet:100" -> "blackjack-chip-100";
+            case "bet:250" -> "blackjack-chip-250";
+            case "bet:allin", "deal" -> "action-deal";
+            case "insurance:yes" -> "action-insurance";
+            case "insurance:no" -> "action-skip";
+            case "hit" -> "action-hit";
+            case "stand" -> "action-stand";
+            case "double" -> "action-double";
+            case "split" -> "action-split";
+            case "surrender" -> "action-surrender";
+            default -> "gamecraft-control";
+        };
+    }
+
+    private static boolean clickBlackjack(GameSceneState scene, double x, double z) {
+        List<GameOption> actions = blackjackTrayOptions(scene);
+        int n = actions.size();
+        if (n == 0 || Math.abs(z - (scene.z() + 0.96)) > 0.26) return false;
+        double spacing = n <= 1 ? 0.38 : Math.min(0.38, 2.05 / (n - 1));
+        int idx = n == 1 ? 0 : (int) Math.round((x - scene.x()) / spacing + (n - 1) / 2.0);
+        if (idx >= 0 && idx < n && Math.abs((scene.x() + (idx - (n - 1) / 2.0) * spacing) - x) <= 0.24) {
+            GameCraftClient.sendAction(scene, actions.get(idx).id());
+            return true;
+        }
+        return false;
+    }
+
+    private static List<GameOption> genericActionOptions(GameSceneState scene) {
+        return scene.options().stream()
+                .filter(o -> !o.id().equals("status") && !o.id().equals("board") && !o.id().startsWith("info:"))
+                .limit(12)
+                .toList();
+    }
+
+    private static void addGeneric(GameSceneState scene, List<Visual> out, double y) {
+        List<GameOption> actions = genericActionOptions(scene);
+        int n = actions.size();
+        if (n == 0) {
+            out.add(new Visual("generic-center", "gamecraft-control", scene.x(), y + 0.012, scene.z(),
+                    0.42f, 0.42f, 0.42f, 0));
+            return;
+        }
+        int cols = Math.min(4, Math.max(1, n));
+        int rows = (n + cols - 1) / cols;
+        double stepX = 0.56;
+        double stepZ = 0.56;
+        for (int i = 0; i < n; i++) {
+            int c = i % cols;
+            int r = i / cols;
+            double ax = scene.x() + (c - (cols - 1) / 2.0) * stepX;
+            double az = scene.z() + (r - (rows - 1) / 2.0) * stepZ;
+            out.add(new Visual("gen-pad-" + i, "chess-move-marker", ax, y + 0.002, az, 0.36f, 0.08f, 0.36f, 0));
+            out.add(new Visual("gen-act-" + i, "gamecraft-control", ax, y + 0.012, az, 0.28f, 0.28f, 0.28f, 0));
+        }
+    }
+
+    private static boolean clickGeneric(GameSceneState scene, double x, double z) {
+        List<GameOption> actions = genericActionOptions(scene);
+        int n = actions.size();
+        if (n == 0) return false;
+        int cols = Math.min(4, Math.max(1, n));
+        int rows = (n + cols - 1) / cols;
+        double stepX = 0.56;
+        double stepZ = 0.56;
+        GameOption best = null;
+        double bestDist = 0.26;
+        for (int i = 0; i < n; i++) {
+            int c = i % cols;
+            int r = i / cols;
+            double ax = scene.x() + (c - (cols - 1) / 2.0) * stepX;
+            double az = scene.z() + (r - (rows - 1) / 2.0) * stepZ;
+            double d = Math.hypot(x - ax, z - az);
+            if (d < bestDist) {
+                bestDist = d;
+                best = actions.get(i);
+            }
+        }
+        if (best != null) {
+            GameCraftClient.sendAction(scene, best.id());
+            return true;
+        }
+        return false;
+    }
+
     public static boolean click(GameSceneState scene, double x, double z) {
         String game = scene.game();
         if (game.equals("chess")) {
@@ -916,9 +1126,7 @@ public final class GameBoardRenderer {
                 GameCraftClient.sendAction(scene, "draw");
                 return true;
             }
-            List<GameOption> hand = scene.options().stream()
-                    .filter(option -> option.id().startsWith("play:") || option.id().startsWith("hand:"))
-                    .toList();
+            List<GameOption> hand = sortedUnoHand(scene);
             int shown = Math.min(12, hand.size());
             if (shown == 0 || Math.abs(z - (scene.z() + 0.78)) > 0.24) return false;
             double spacing = shown <= 1 ? 0.24 : Math.min(0.24, 1.84 / (shown - 1));
@@ -991,8 +1199,12 @@ public final class GameBoardRenderer {
                     return true;
                 }
             }
+            return false;
         }
-        return false;
+        if (game.equals("blackjack")) {
+            return clickBlackjack(scene, x, z);
+        }
+        return clickGeneric(scene, x, z);
     }
 
     private static boolean clickGridBoard(GameSceneState scene, double x, double z, double cell, boolean checkersFallback) {

@@ -30,7 +30,8 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class ModFurnitureManager implements FurnitureService, AutoCloseable {
     public static final int PROTOCOL = 1;
     public static final Set<String> SUPPORTED_GAMES = Set.of(
-            "chess", "checkers", "ludo", "chinese-checkers", "monopoly", "uno", "solitaire", "sudoku");
+            "chess", "checkers", "ludo", "chinese-checkers", "monopoly", "uno", "solitaire", "sudoku", "blackjack");
+    private static final java.util.regex.Pattern GAME_ID_PATTERN = java.util.regex.Pattern.compile("[a-z][a-z0-9-]{1,31}");
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
     public record GameTablePlacement(UUID furnitureId, GameLocation origin, boolean temporary) { }
@@ -292,6 +293,7 @@ public final class ModFurnitureManager implements FurnitureService, AutoCloseabl
             item.addProperty("id", e.id().toString());
             item.addProperty("type", e.type());
             item.addProperty("game", e.game());
+            item.addProperty("model", e.type().equals("table") ? tableModelFor(e.game()) : chairModelFor(e.game()));
             item.addProperty("world", e.worldKey());
             item.addProperty("x", e.x());
             item.addProperty("y", e.y());
@@ -320,11 +322,28 @@ public final class ModFurnitureManager implements FurnitureService, AutoCloseabl
         return dz > 0 ? 0f : 180f;
     }
 
+    /** Accepts all official GameCraft games AND any valid 3rd-party module ID. */
     public static String requireSupportedGame(String gameId) {
-        if (gameId == null || !SUPPORTED_GAMES.contains(gameId.toLowerCase(Locale.ROOT))) {
-            throw new IllegalArgumentException("Supported games: " + String.join(", ", SUPPORTED_GAMES));
+        if (gameId == null || gameId.isBlank()) {
+            throw new IllegalArgumentException("A game ID is required (e.g. chess, blackjack, or a loaded 3rd-party game ID).");
         }
-        return gameId.toLowerCase(Locale.ROOT);
+        String norm = gameId.trim().toLowerCase(Locale.ROOT);
+        if (!GAME_ID_PATTERN.matcher(norm).matches()) {
+            throw new IllegalArgumentException("Invalid game ID '" + gameId + "'. Expected lowercase letters, digits, or hyphens.");
+        }
+        return norm;
+    }
+
+    public static String tableModelFor(String gameId) {
+        if (gameId == null) return "table-generic";
+        String norm = gameId.toLowerCase(Locale.ROOT);
+        return SUPPORTED_GAMES.contains(norm) ? "table-" + norm : "table-generic";
+    }
+
+    public static String chairModelFor(String gameId) {
+        if (gameId == null || gameId.isBlank()) return "chair-generic";
+        String norm = gameId.toLowerCase(Locale.ROOT);
+        return SUPPORTED_GAMES.contains(norm) ? "chair-" + norm : "chair-generic";
     }
 
     public static String normalizeOptionalGame(String gameId) {

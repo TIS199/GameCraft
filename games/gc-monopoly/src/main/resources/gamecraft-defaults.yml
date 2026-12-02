@@ -1,0 +1,5 @@
+# GameCraft Monopoly Module Configuration
+# Delay in milliseconds before a computer-controlled player rolls the dice.
+bot-delay-ms: 1500
+# Delay in milliseconds between each computer step (Roll -> Buy/Pass -> End Turn).
+bot-step-delay-ms: 1200

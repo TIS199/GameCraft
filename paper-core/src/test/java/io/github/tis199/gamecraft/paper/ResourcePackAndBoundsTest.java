@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ResourcePackAndBoundsTest {
+    private static final int EXPECTED_MODELS = 217;
     private static final Path REPO_ROOT = Path.of("..").toAbsolutePath().normalize();
     private static final Path PACK_ROOT = REPO_ROOT.resolve("resource-packs/src/main/packs/java-modern/assets/gamecraft");
     private static final Path BEDROCK_ROOT = REPO_ROOT.resolve("resource-packs/src/main/packs/bedrock-compiled");
@@ -44,7 +45,7 @@ class ResourcePackAndBoundsTest {
                     .map(p -> p.getFileName().toString().replace(".json", ""))
                     .collect(Collectors.toSet());
         }
-        assertEquals(200, items.size(), "Expected 200 modern item definitions");
+        assertEquals(EXPECTED_MODELS, items.size(), "Expected " + EXPECTED_MODELS + " modern item definitions");
         assertEquals(items, models, "Every item definition must have a matching model JSON");
 
         try (var pngs = Files.list(PACK_ROOT.resolve("textures/item"))) {
@@ -73,11 +74,13 @@ class ResourcePackAndBoundsTest {
     }
 
     @Test
-    void flagsAndRhea2DFontsAreGeneratedValidAndSyncedToAllMods() throws IOException {
+    void flagsRhea2DAndCustomIconsFontsAreGeneratedValidAndSyncedToAllMods() throws IOException {
         Path flagsFont = PACK_ROOT.resolve("font/flags.json");
         Path board2dFont = PACK_ROOT.resolve("font/board2d.json");
+        Path iconsFont = PACK_ROOT.resolve("font/icons.json");
         assertTrue(Files.isRegularFile(flagsFont), "Missing font/flags.json");
         assertTrue(Files.isRegularFile(board2dFont), "Missing font/board2d.json");
+        assertTrue(Files.isRegularFile(iconsFont), "Missing font/icons.json");
 
         JsonArray flagProviders = JsonParser.parseString(Files.readString(flagsFont))
                 .getAsJsonObject().getAsJsonArray("providers");
@@ -85,7 +88,7 @@ class ResourcePackAndBoundsTest {
 
         JsonArray boardProviders = JsonParser.parseString(Files.readString(board2dFont))
                 .getAsJsonObject().getAsJsonArray("providers");
-        assertTrue(boardProviders.size() >= 16, "Expected spacing + 15 Rhea 2D board sprite sheets");
+        assertTrue(boardProviders.size() >= 17, "Expected spacing + 16 Rhea 2D board sprite sheets (incl. Blackjack)");
         for (JsonElement el : boardProviders) {
             JsonObject p = el.getAsJsonObject();
             if ("bitmap".equals(p.get("type").getAsString())) {
@@ -95,20 +98,36 @@ class ResourcePackAndBoundsTest {
             }
         }
 
+        JsonArray iconProviders = JsonParser.parseString(Files.readString(iconsFont))
+                .getAsJsonObject().getAsJsonArray("providers");
+        assertEquals(64, iconProviders.size(), "Expected 64 custom pixel-art emoji icon providers in icons.json");
+        for (JsonElement el : iconProviders) {
+            JsonObject p = el.getAsJsonObject();
+            assertEquals("bitmap", p.get("type").getAsString());
+            String rel = p.get("file").getAsString().replace("gamecraft:", "");
+            Path png = PACK_ROOT.resolve("textures").resolve(rel);
+            assertTrue(Files.isRegularFile(png), "Missing custom emoji icon PNG: " + png);
+            BufferedImage img = ImageIO.read(png.toFile());
+            assertNotNull(img, "Unreadable custom emoji icon PNG: " + png);
+            assertEquals(img.getWidth(), img.getHeight(), "Custom emoji icon PNG must be square: " + png);
+        }
+
         for (String target : List.of("fabric-1.21.11", "fabric-26.1.2", "fabric-26.2", "fabric-26.3")) {
             Path modFontDir = REPO_ROOT.resolve("client-mods/" + target + "/src/main/resources/assets/gamecraft/font");
             assertTrue(Files.isRegularFile(modFontDir.resolve("flags.json")), "Missing flags.json in " + target);
             assertTrue(Files.isRegularFile(modFontDir.resolve("board2d.json")), "Missing board2d.json in " + target);
+            assertTrue(Files.isRegularFile(modFontDir.resolve("icons.json")), "Missing icons.json in " + target);
         }
         for (String target : List.of("neoforge-1.21.11", "neoforge-26.1.2", "neoforge-26.2", "neoforge-26.3")) {
             Path modFontDir = REPO_ROOT.resolve("neoforge-mods/" + target + "/src/main/resources/assets/gamecraft/font");
             assertTrue(Files.isRegularFile(modFontDir.resolve("flags.json")), "Missing flags.json in " + target);
             assertTrue(Files.isRegularFile(modFontDir.resolve("board2d.json")), "Missing board2d.json in " + target);
+            assertTrue(Files.isRegularFile(modFontDir.resolve("icons.json")), "Missing icons.json in " + target);
         }
     }
 
     @Test
-    void bedrockPackAndGeyserV2MappingsCoverAll200ItemsWithValidSquareIcons() throws IOException {
+    void bedrockPackAndGeyserV2MappingsCoverAll217ItemsWithValidSquareIcons() throws IOException {
         Path manifestPath = BEDROCK_ROOT.resolve("manifest.json");
         assertTrue(Files.isRegularFile(manifestPath), "Missing Bedrock manifest.json");
         JsonObject manifest = JsonParser.parseString(Files.readString(manifestPath)).getAsJsonObject();
@@ -121,7 +140,7 @@ class ResourcePackAndBoundsTest {
         JsonObject itemTexture = JsonParser.parseString(
                 Files.readString(BEDROCK_ROOT.resolve("textures/item_texture.json"))).getAsJsonObject();
         JsonObject textureData = itemTexture.getAsJsonObject("texture_data");
-        assertEquals(200, textureData.size(), "Bedrock item_texture.json must define all 200 custom icons");
+        assertEquals(EXPECTED_MODELS, textureData.size(), "Bedrock item_texture.json must define all " + EXPECTED_MODELS + " custom icons");
         for (Map.Entry<String, JsonElement> entry : textureData.entrySet()) {
             String rel = entry.getValue().getAsJsonObject().get("textures").getAsString() + ".png";
             Path iconFile = BEDROCK_ROOT.resolve(rel);
@@ -135,19 +154,23 @@ class ResourcePackAndBoundsTest {
         JsonObject mappings = JsonParser.parseString(Files.readString(GEYSER_MAPPINGS)).getAsJsonObject();
         assertEquals(2, mappings.get("format_version").getAsInt());
         JsonArray paperMappings = mappings.getAsJsonObject("items").getAsJsonArray("minecraft:paper");
-        assertEquals(200, paperMappings.size(), "Geyser v2 mappings must register all 200 items");
-        Set<String> mappedModels = new HashSet<>();
+        assertEquals(EXPECTED_MODELS, paperMappings.size(), "Geyser v2 mappings must register all " + EXPECTED_MODELS + " items");
+        Set<String> mappedIdentifiers = new HashSet<>();
         for (JsonElement element : paperMappings) {
             JsonObject def = element.getAsJsonObject();
-            mappedModels.add(def.get("model").getAsString());
-            assertTrue(textureData.has(def.get("icon").getAsString()),
-                    "Geyser mapping icon missing from Bedrock item_texture.json: " + def.get("icon"));
+            assertEquals("definition", def.get("type").getAsString());
+            mappedIdentifiers.add(def.get("bedrock_identifier").getAsString());
+            JsonObject bedrockOpts = def.getAsJsonObject("bedrock_options");
+            assertNotNull(bedrockOpts, "Missing bedrock_options in Geyser v2 definition");
+            String iconKey = bedrockOpts.get("icon").getAsString();
+            assertTrue(textureData.has(iconKey),
+                    "Geyser mapping icon missing from Bedrock item_texture.json: " + iconKey);
         }
-        assertEquals(200, mappedModels.size(), "Every Geyser v2 item model predicate must be unique");
+        assertEquals(EXPECTED_MODELS, mappedIdentifiers.size(), "Every Geyser v2 bedrock_identifier must be unique");
     }
 
     @Test
-    void allEightGamesStayStrictlyInsideTheTableWoodenBorderInWorstCaseLayouts() throws IOException {
+    void allNineGamesStayStrictlyInsideTheTableWoodenBorderInWorstCaseLayouts() throws IOException {
         Map<String, double[]> halfExtents = loadModelHalfExtents();
 
         // 1. Chess: 8x8 squares + worst-case pawn promotion tray at z = +1.17
@@ -186,6 +209,11 @@ class ResourcePackAndBoundsTest {
         // 8. Sudoku: top-left cell (-0.99 + 0.11, -1.16 + 0.11) and south digit tray at z = +1.05
         assertInside("sudoku-top-cell", -0.99 + 0.11, -1.16 + 0.11, 0.21, 0.21, halfExtents.get("chess-selected-marker"));
         assertInside("sudoku-south-tray", -0.99 + 9.5 * 0.198, 1.05, 0.19, 0.19, halfExtents.get("action-cancel"));
+
+        // 9. Blackjack: shoe, dealer cards, player cards, chips & action buttons
+        assertInside("blackjack-shoe", -0.82, -0.78, 0.34, 0.34, halfExtents.get("blackjack-shoe"));
+        assertInside("blackjack-chip", 0.80, 0.86, 0.28, 0.28, halfExtents.get("blackjack-chip-250"));
+        assertInside("blackjack-action", 0.84, 0.86, 0.30, 0.30, halfExtents.get("action-hit"));
     }
 
     private static void assertInside(String label, double cx, double cz, double scaleX, double scaleZ, double[] modelHalf) {

@@ -10,9 +10,9 @@ GameCraft supports **Bedrock Edition cross-play** via GeyserMC + Floodgate and *
 
 | Layer | Artifact | Role |
 | --- | --- | --- |
-| Geyser Extension | `gc-geyser-addon.jar` | Registers `gamecraft-bedrock.mcpack` automatically and maps all 200 Paper `DataComponentTypes.ITEM_MODEL` items (`minecraft:paper`) to Bedrock custom items + icons using Geyser's v2 `CustomItemDefinition` API. |
-| Bedrock Resource Pack | `gamecraft-bedrock.mcpack` | Single compiled Bedrock pack with `manifest.json`, `textures/item_texture.json`, `texts/en_US.lang`, and 200 square `textures/items/gamecraft_*.png` icons (already embedded inside `gc-geyser-addon.jar`, and also output standalone in `build/distributions/`). |
-| Paper Bedrock Bridge | `GameCraft.jar` (`BedrockBridge`) | Detects Bedrock players (via Floodgate XUID `00000000-0000-0000-...`, Floodgate API, or Geyser API), bypasses the Java Fabric mod check, skips sending the Java `.zip` resource pack, gives a **Slot 3 "Open Board & Move"** hotbar item, and sends interactive Cumulus `SimpleForm` UIs (with custom `.mcpack` button icons) or Geyser-translated Paper Dialogs. |
+| Geyser Extension | `gc-geyser-addon.jar` | Registers `gamecraft-bedrock.mcpack` (v1.2.0) automatically, maps all **217** Paper `DataComponentTypes.ITEM_MODEL` items (`minecraft:paper`) to Bedrock custom items + icons using Geyser's v2 `CustomItemDefinition` API, and optionally loads 3rd-party `.mcpack` / `.properties` packs from `extensions/gamecraft/third-party/`. |
+| Bedrock Resource Pack | `gamecraft-bedrock.mcpack` | Single compiled Bedrock pack (v1.2.0) with `manifest.json`, `textures/item_texture.json`, `texts/en_US.lang`, and **217** square `textures/items/gamecraft_*.png` icons (including Blackjack casino chips/actions and `table-generic`/`chair-generic` for 3rd-party modules; already embedded inside `gc-geyser-addon.jar`, and also output standalone in `build/distributions/`). |
+| Paper Bedrock Bridge | `GameCraft.jar` (`BedrockBridge`) | Detects Bedrock players (via Floodgate XUID `00000000-0000-0000-...`, Floodgate API, or Geyser API), bypasses the Java mod check, skips sending the Java `.zip` resource pack, strips MiniMessage tags & converts emoji symbols to clean Bedrock-safe text, gives a **Slot 3 "Open Board & Move"** hotbar item, and sends interactive Cumulus `SimpleForm` UIs (with custom `.mcpack` button icons) or Geyser-translated Paper Dialogs. |
 
 ### Option A (Recommended): Install `gc-geyser-addon.jar`
 
@@ -28,9 +28,10 @@ Works identically on **Geyser-Spigot**, **Geyser-Velocity**, **Geyser-BungeeCord
    ```text
    Extracted embedded gamecraft-bedrock.mcpack to .../packs/gamecraft-bedrock.mcpack
    Registered GameCraft Bedrock resource pack (...)
-   Registered 200 GameCraft custom item definitions for Bedrock clients.
+   Registered 217 GameCraft custom item definitions for Bedrock clients.
    ```
    You do **not** need to copy `gamecraft-bedrock.mcpack` or `gamecraft-mappings.json` manually when using `gc-geyser-addon.jar`.
+4. *(Optional 3rd-party module Bedrock packs)*: Place any community `.mcpack` files (and optional `.properties` custom item definitions `<modelKey>=<customModelData>|<displayName>`) inside `extensions/gamecraft/third-party/` and restart Geyser.
 
 ### Option B (Manual Geyser folders without the extension)
 
@@ -72,8 +73,8 @@ bedrock:
 
 - **Cross-server room invitations**: `/gc invite <player>` (and the `/gc play` -> *Manage Room* invite list) finds players across **all** Paper lobbies on the proxy, not just the host's current server.
 - **One-click server switch & auto-seat**: Invited players on another server receive a clickable **`[Accept & Switch to <server>]`** chat button (or can run `/gc accept <host>` / `/gcnetwork join <host>`). The proxy switches them to the host's Paper server and automatically seats them in the waiting room upon arrival.
-- **Network-wide match & player telemetry**: Backends exchange heartbeats with the proxy every 10 seconds over `gamecraft:proxy`, powering `/gcnetwork status` and PlaceholderAPI's `%gamecraft_network_games%`.
-- **Client-spoof protection**: Both `gc-velocity.jar` and `gc-bungeecord.jar` intercept all `gamecraft:proxy` packets and strictly reject any packet whose sender is a player connection rather than a registered backend server.
+- **Network-wide match & player telemetry**: Backends exchange heartbeats with the proxy every 10 seconds over `gamecraft:proxy` (with 2-second debounced roster broadcasts to avoid login/switch packet storms), powering `/gcnetwork status` and PlaceholderAPI's `%gamecraft_network_games%`.
+- **Client-spoof protection + Optional HMAC-SHA256 signing**: Both `gc-velocity.jar` and `gc-bungeecord.jar` intercept all `gamecraft:proxy` packets and strictly reject any packet whose sender is a player connection rather than a registered backend server. For extra defense-in-depth, you may optionally configure a shared secret (`proxy.secret` in Paper `config.yml`, matching `secret.txt` in the proxy plugin data directory or `GAMECRAFT_PROXY_SECRET` env var) so every `gamecraft:proxy` payload is HMAC-SHA256 authenticated.
 
 ### Velocity setup (`gc-velocity.jar`)
 
@@ -83,6 +84,7 @@ bedrock:
    ```yaml
    proxy:
      type: velocity
+     secret: "" # Optional shared HMAC secret matching Velocity's plugins/gamecraft-velocity/secret.txt
    ```
 4. *(Optional)* If you want shared persistent storage across lobbies, switch `storage.type` from `sqlite` to `mariadb` in `plugins/GameCraft/config.yml`.
 5. Restart Velocity and the Paper backend servers.
@@ -96,6 +98,7 @@ bedrock:
    ```yaml
    proxy:
      type: bungeecord
+     secret: "" # Optional shared HMAC secret matching BungeeCord's plugins/GameCraftBungee/secret.txt
    ```
 4. Restart BungeeCord and the Paper backend servers.
 5. Verify with `/gcnetwork status` and `/gc status`.

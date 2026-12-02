@@ -1307,6 +1307,20 @@
         }
       },
       {
+        "threshold": 918,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/table-blackjack"
+        }
+      },
+      {
+        "threshold": 919,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/table-generic"
+        }
+      },
+      {
         "threshold": 920,
         "model": {
           "type": "minecraft:model",
@@ -1363,6 +1377,20 @@
         }
       },
       {
+        "threshold": 928,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/chair-blackjack"
+        }
+      },
+      {
+        "threshold": 929,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/chair-generic"
+        }
+      },
+      {
         "threshold": 931,
         "model": {
           "type": "minecraft:model",
@@ -1402,6 +1430,97 @@
         "model": {
           "type": "minecraft:model",
           "model": "gamecraft:item/dice-6"
+        }
+      },
+      {
+        "threshold": 1000,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/blackjack-chip-10"
+        }
+      },
+      {
+        "threshold": 1001,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/blackjack-chip-25"
+        }
+      },
+      {
+        "threshold": 1002,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/blackjack-chip-50"
+        }
+      },
+      {
+        "threshold": 1003,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/blackjack-chip-100"
+        }
+      },
+      {
+        "threshold": 1004,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/blackjack-chip-250"
+        }
+      },
+      {
+        "threshold": 1005,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/blackjack-shoe"
+        }
+      },
+      {
+        "threshold": 1010,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/action-hit"
+        }
+      },
+      {
+        "threshold": 1011,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/action-stand"
+        }
+      },
+      {
+        "threshold": 1012,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/action-double"
+        }
+      },
+      {
+        "threshold": 1013,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/action-split"
+        }
+      },
+      {
+        "threshold": 1014,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/action-deal"
+        }
+      },
+      {
+        "threshold": 1015,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/action-insurance"
+        }
+      },
+      {
+        "threshold": 1016,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/action-surrender"
         }
       }
     ],

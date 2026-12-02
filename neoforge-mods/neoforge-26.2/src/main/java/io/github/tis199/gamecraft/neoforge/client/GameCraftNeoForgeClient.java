@@ -31,14 +31,19 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Client-only 3D tabletop, furniture, UNO hand screen, and open-toast handler for NeoForge 26.x.
+ * Client-only 3D tabletop, furniture, UNO hand screen, and open-toast handler for NeoForge 26.2+.
  * Compatible with Paper, Fabric, and NeoForge GameCraft servers via protocol v1.
  */
 public final class GameCraftNeoForgeClient {
     public static final int PROTOCOL = 1;
+    private static final int MAX_HELLO_ATTEMPTS = 15;
+    private static final int HELLO_RETRY_TICKS = 20;
+
     private static final Map<UUID, GameSceneState> SCENES = new ConcurrentHashMap<>();
     private static volatile Map<UUID, FurnitureState> furnitureMap = Map.of();
-    private static volatile boolean helloSent;
+    private static volatile boolean helloAcked;
+    private static int helloCooldownTicks;
+    private static int helloAttempts;
 
     private GameCraftNeoForgeClient() { }
 
@@ -50,27 +55,37 @@ public final class GameCraftNeoForgeClient {
         NeoForge.EVENT_BUS.addListener(GameCraftNeoForgeClient::onRightClickBlock);
     }
 
+    private static void resetHandshake() {
+        helloAcked = false;
+        helloCooldownTicks = 0;
+        helloAttempts = 0;
+    }
+
     private static void onLoggingIn(ClientPlayerNetworkEvent.LoggingIn event) {
         GameBoardRenderer.clearAll();
         SCENES.clear();
         furnitureMap = Map.of();
-        helloSent = false;
+        resetHandshake();
     }
 
     private static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         GameBoardRenderer.clearAll();
         SCENES.clear();
         furnitureMap = Map.of();
-        helloSent = false;
+        resetHandshake();
     }
 
     private static void onClientTick(ClientTickEvent.Post event) {
-        if (helloSent) return;
+        if (helloAcked || helloAttempts >= MAX_HELLO_ATTEMPTS) return;
         ClientPacketListener conn = Minecraft.getInstance().getConnection();
-        if (conn != null && conn.hasChannel(ClientPayload.ID)) {
-            helloSent = true;
-            sendHello();
+        if (conn == null || !conn.hasChannel(ClientPayload.ID)) return;
+        if (helloCooldownTicks > 0) {
+            helloCooldownTicks--;
+            return;
         }
+        helloAttempts++;
+        helloCooldownTicks = HELLO_RETRY_TICKS;
+        sendHello();
     }
 
     private static void onSubmitGeometry(SubmitCustomGeometryEvent event) {
@@ -160,6 +175,7 @@ public final class GameCraftNeoForgeClient {
             if (packet.get("protocol").getAsInt() != PROTOCOL) return;
             switch (packet.get("kind").getAsString()) {
                 case "scene" -> {
+                    helloAcked = true;
                     GameSceneState scene = GameSceneState.parse(json);
                     SCENES.put(scene.sessionId(), scene);
                 }
@@ -168,8 +184,9 @@ public final class GameCraftNeoForgeClient {
                     SCENES.remove(sessionId);
                     client.execute(() -> GameBoardRenderer.clearSession(sessionId));
                 }
-                case "hello_ack" -> { }
+                case "hello_ack" -> helloAcked = true;
                 case "open_hand" -> {
+                    helloAcked = true;
                     GameSceneState scene = GameSceneState.parse(json);
                     SCENES.put(scene.sessionId(), scene);
                     client.execute(() -> client.setScreenAndShow(new UnoHandScreen(scene)));

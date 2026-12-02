@@ -24,7 +24,7 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executor;
 
 /** Generic asynchronous text-generation adapters for configured AI providers. */
-public final class AiServiceImpl implements AiService {
+public final class AiServiceImpl implements AiService, AutoCloseable {
     private static final Map<String, String> OPENAI_COMPATIBLE_ENDPOINTS = Map.of(
             "openai", "https://api.openai.com/v1/chat/completions",
             "groq", "https://api.groq.com/openai/v1/chat/completions",
@@ -115,17 +115,20 @@ public final class AiServiceImpl implements AiService {
         generation.addProperty("maxOutputTokens", request.maxOutputTokens());
         body.add("generationConfig", generation);
 
-        String encodedKey = URLEncoder.encode(key, StandardCharsets.UTF_8);
+        String safeModel = URLEncoder.encode(model.trim(), StandardCharsets.UTF_8);
         URI uri = URI.create("https://generativelanguage.googleapis.com/v1beta/models/"
-                + model + ":generateContent?key=" + encodedKey);
-        return jsonRequest(uri, body, timeout).build();
+                + safeModel + ":generateContent");
+        return jsonRequest(uri, body, timeout)
+                .header("x-goog-api-key", key)
+                .build();
     }
 
     private HttpRequest anthropicRequest(String key, String model, AiRequest request, int timeout) {
         JsonObject body = new JsonObject();
         body.addProperty("model", model);
         body.addProperty("max_tokens", request.maxOutputTokens());
-        body.addProperty("temperature", request.temperature());
+        // Anthropic API rejects temperature > 1.0
+        body.addProperty("temperature", Math.max(0.0, Math.min(1.0, request.temperature())));
         body.addProperty("system", request.systemPrompt());
         JsonArray messages = new JsonArray();
         JsonObject message = new JsonObject();
@@ -176,13 +179,9 @@ public final class AiServiceImpl implements AiService {
     private String apiKey(String provider) {
         String path = "ai.providers." + provider;
         String configured = plugin.getConfig().getString(path + ".api-key", "").trim();
-        if (!configured.isEmpty()) {
-            return configured;
-        }
+        if (!configured.isEmpty()) return configured;
         String envName = plugin.getConfig().getString(path + ".api-key-env", "").trim();
-        if (envName.isEmpty()) {
-            return null;
-        }
+        if (envName.isEmpty()) return null;
         String fromEnvironment = System.getenv(envName);
         return fromEnvironment == null || fromEnvironment.isBlank() ? null : fromEnvironment;
     }
@@ -228,6 +227,7 @@ public final class AiServiceImpl implements AiService {
         JsonArray content = root.has("content") && root.get("content").isJsonArray()
                 ? root.getAsJsonArray("content") : null;
         if (content == null) return null;
+        StringBuilder combined = new StringBuilder();
         String fallback = null;
         for (JsonElement elem : content) {
             if (!elem.isJsonObject()) continue;
@@ -236,11 +236,12 @@ public final class AiServiceImpl implements AiService {
             if (textElem == null || !textElem.isJsonPrimitive()) continue;
             JsonElement typeElem = block.get("type");
             if (typeElem != null && typeElem.isJsonPrimitive() && "text".equals(typeElem.getAsString())) {
-                return textElem.getAsString();
+                combined.append(textElem.getAsString());
+            } else if (fallback == null) {
+                fallback = textElem.getAsString();
             }
-            if (fallback == null) fallback = textElem.getAsString();
         }
-        return fallback;
+        return !combined.isEmpty() ? combined.toString() : fallback;
     }
 
     private static String extractOpenAiText(JsonObject root) {
@@ -255,9 +256,14 @@ public final class AiServiceImpl implements AiService {
     }
 
     private static String trim(String text, int maxLength) {
-        if (text == null || text.length() <= maxLength) {
-            return text;
-        }
+        if (text == null || text.length() <= maxLength) return text;
         return text.substring(0, maxLength) + "…";
+    }
+
+    @Override
+    public void close() {
+        try {
+            httpClient.close();
+        } catch (RuntimeException ignored) { }
     }
 }

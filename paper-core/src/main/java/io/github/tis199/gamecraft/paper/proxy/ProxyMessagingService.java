@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import io.github.tis199.gamecraft.paper.GameCraftPlugin;
 import io.github.tis199.gamecraft.paper.platform.PaperScheduler;
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -13,13 +14,19 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.plugin.messaging.PluginMessageListener;
 
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -40,22 +47,35 @@ public final class ProxyMessagingService implements PluginMessageListener, Liste
     private final GameCraftPlugin plugin;
     private final PaperScheduler scheduler;
     private final String proxyType;
-    private final Map<UUID, NetworkPlayer> networkPlayers = new ConcurrentHashMap<>();
+    private volatile String sharedSecret;
+    private volatile Map<UUID, NetworkPlayer> networkPlayers = Map.of();
     private final Map<UUID, PendingTransferSeat> pendingSeats = new ConcurrentHashMap<>();
+    private ScheduledTask heartbeatTask;
     private volatile int networkActiveGames;
 
     public ProxyMessagingService(GameCraftPlugin plugin, PaperScheduler scheduler) {
         this.plugin = plugin;
         this.scheduler = scheduler;
         this.proxyType = plugin.getConfig().getString("proxy.type", "none").trim().toLowerCase(Locale.ROOT);
+        reloadSecret();
         if (isEnabled()) {
             var messenger = Bukkit.getMessenger();
             messenger.registerOutgoingPluginChannel(plugin, CHANNEL);
             messenger.registerIncomingPluginChannel(plugin, CHANNEL, this);
             Bukkit.getPluginManager().registerEvents(this, plugin);
-            Bukkit.getGlobalRegionScheduler().runAtFixedRate(plugin, task -> sendHeartbeat(), 60L, 200L);
-            plugin.getLogger().info("GameCraft proxy bridge enabled (" + proxyType + ").");
+            this.heartbeatTask = Bukkit.getGlobalRegionScheduler().runAtFixedRate(plugin, task -> sendHeartbeat(), 60L, 200L);
+            plugin.getLogger().info("GameCraft proxy bridge enabled (" + proxyType
+                    + (sharedSecret.isEmpty() ? "" : ", HMAC signed") + ").");
         }
+    }
+
+    public void reloadSecret() {
+        String cfg = plugin.getConfig().getString("proxy.secret", "").trim();
+        if (cfg.isEmpty()) {
+            String env = System.getenv("GAMECRAFT_PROXY_SECRET");
+            cfg = env == null ? "" : env.trim();
+        }
+        this.sharedSecret = cfg;
     }
 
     public boolean isEnabled() {
@@ -63,9 +83,7 @@ public final class ProxyMessagingService implements PluginMessageListener, Liste
                 || proxyType.equals("bungee") || proxyType.equals("waterfall");
     }
 
-    public String proxyType() {
-        return proxyType;
-    }
+    public String proxyType() { return proxyType; }
 
     public int networkActiveGames() {
         return isEnabled() ? Math.max(networkActiveGames, plugin.services().sessions().getActiveSessions().size())
@@ -120,7 +138,7 @@ public final class ProxyMessagingService implements PluginMessageListener, Liste
     @Override
     public void onPluginMessageReceived(String channel, Player player, byte[] message) {
         if (!CHANNEL.equals(channel) || !isEnabled()) return;
-        JsonObject packet = decodePacket(message);
+        JsonObject packet = decodePacket(message, sharedSecret);
         if (packet == null) return;
         try {
             if (!packet.has("protocol") || packet.get("protocol").getAsInt() != PROTOCOL) return;
@@ -128,7 +146,7 @@ public final class ProxyMessagingService implements PluginMessageListener, Liste
             switch (kind) {
                 case "network_state" -> {
                     if (packet.has("totalActiveGames")) {
-                        networkActiveGames = packet.get("totalActiveGames").getAsInt();
+                        networkActiveGames = Math.max(0, packet.get("totalActiveGames").getAsInt());
                     }
                     if (packet.has("players") && packet.get("players").isJsonArray()) {
                         Map<UUID, NetworkPlayer> fresh = new ConcurrentHashMap<>();
@@ -143,8 +161,8 @@ public final class ProxyMessagingService implements PluginMessageListener, Liste
                                 fresh.put(id, new NetworkPlayer(id, name, srv));
                             } catch (RuntimeException ignored) { }
                         }
-                        networkPlayers.clear();
-                        networkPlayers.putAll(fresh);
+                        // Atomic swap avoids transient empty snapshots during concurrent reads.
+                        networkPlayers = Map.copyOf(fresh);
                     }
                 }
                 case "cross_accept" -> {
@@ -185,37 +203,76 @@ public final class ProxyMessagingService implements PluginMessageListener, Liste
     }
 
     private boolean sendViaPlayer(Player carrier, JsonObject packet) {
-        byte[] encoded = encodePacket(packet);
+        byte[] encoded = encodePacket(packet, sharedSecret);
         if (encoded == null) return false;
         carrier.sendPluginMessage(plugin, CHANNEL, encoded);
         return true;
     }
 
     public static byte[] encodePacket(JsonObject json) {
+        return encodePacket(json, "");
+    }
+
+    public static byte[] encodePacket(JsonObject json, String secret) {
         try {
+            JsonObject payload = json;
+            if (secret != null && !secret.isBlank()) {
+                JsonObject wrapped = new JsonObject();
+                String body = json.toString();
+                wrapped.addProperty("payload", body);
+                wrapped.addProperty("sig", hmacHex(secret, body));
+                payload = wrapped;
+            }
             ByteArrayOutputStream raw = new ByteArrayOutputStream();
             try (DataOutputStream out = new DataOutputStream(raw)) {
-                out.writeUTF(json.toString());
+                out.writeUTF(payload.toString());
             }
             return raw.toByteArray();
-        } catch (IOException ignored) {
+        } catch (IOException | GeneralSecurityException ignored) {
             return null;
         }
     }
 
     public static JsonObject decodePacket(byte[] bytes) {
+        return decodePacket(bytes, "");
+    }
+
+    public static JsonObject decodePacket(byte[] bytes, String secret) {
         if (bytes == null || bytes.length == 0 || bytes.length > 16_384) return null;
         try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes))) {
             JsonElement parsed = JsonParser.parseString(in.readUTF());
-            return parsed.isJsonObject() ? parsed.getAsJsonObject() : null;
-        } catch (IOException | RuntimeException ignored) {
+            if (!parsed.isJsonObject()) return null;
+            JsonObject obj = parsed.getAsJsonObject();
+            if (secret != null && !secret.isBlank()) {
+                if (!obj.has("payload") || !obj.has("sig")) return null;
+                String body = obj.get("payload").getAsString();
+                String sig = obj.get("sig").getAsString();
+                String expected = hmacHex(secret, body);
+                if (!MessageDigest.isEqual(sig.getBytes(StandardCharsets.UTF_8), expected.getBytes(StandardCharsets.UTF_8))) {
+                    return null;
+                }
+                JsonElement inner = JsonParser.parseString(body);
+                return inner.isJsonObject() ? inner.getAsJsonObject() : null;
+            }
+            return obj;
+        } catch (IOException | GeneralSecurityException | RuntimeException ignored) {
             return null;
         }
     }
 
+    private static String hmacHex(String secret, String message) throws GeneralSecurityException {
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        return HexFormat.of().formatHex(mac.doFinal(message.getBytes(StandardCharsets.UTF_8)));
+    }
+
     @Override
     public void close() {
-        networkPlayers.clear();
+        if (heartbeatTask != null) {
+            heartbeatTask.cancel();
+            heartbeatTask = null;
+        }
+        networkPlayers = Map.of();
         pendingSeats.clear();
         if (isEnabled()) {
             var messenger = Bukkit.getMessenger();

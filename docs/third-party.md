@@ -15,7 +15,7 @@ Stockfish 16 is the default target, and the configured executable must identify 
 
 ## Other games
 
-The current Ludo, Chinese Checkers, Checkers, Monopoly, UNO, Solitaire, and Sudoku rules and lightweight opponents are implemented in this repository. They do not depend on an external game engine. New contributors should include the license and notices for any added library or engine in the module's packaged JAR and document the upstream source here.
+The current Ludo, Chinese Checkers, Checkers, Monopoly, UNO, Solitaire, Sudoku, and Blackjack rules and lightweight opponents are implemented in this repository. They do not depend on an external game engine. New contributors and 3rd-party module authors should include the license and notices for any added library or engine in the module's packaged JAR and document the upstream source here.
 
 ## Design references & helper projects
 
@@ -29,4 +29,4 @@ The current Ludo, Chinese Checkers, Checkers, Monopoly, UNO, Solitaire, and Sudo
 - **[discord-server-generator](https://github.com/TIS199/discord-server-generator)** *(TIS199)* was consulted as a reference for community Discord server generation patterns.
 - The local `PlayingCards-1.16.4-main` source *(GPL-3.0)* was consulted as a design reference for physical card objects.
 
-Card and furniture textures are generated from GameCraft's own pixel-art source. Third-party asset notices are stored under `resource-packs/src/main/licenses/`.
+Card, casino chip, custom pixel-art UI icon (`gamecraft:icons`, 64 icons at `U+E700..U+E73F`), and furniture textures are generated from GameCraft's own pixel-art source. Third-party asset notices are stored under `resource-packs/src/main/licenses/`.

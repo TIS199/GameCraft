@@ -9,6 +9,7 @@ import io.github.tis199.gamecraft.api.GameSessionManager;
 import io.github.tis199.gamecraft.api.GameSessionState;
 import io.github.tis199.gamecraft.api.MenuOption;
 import io.github.tis199.gamecraft.paper.GameCraftPlugin;
+import io.github.tis199.gamecraft.paper.furniture.FurnitureManager;
 import io.github.tis199.gamecraft.paper.menu.DialogMenuService;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import io.papermc.paper.datacomponent.item.ItemLore;
@@ -24,7 +25,6 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
-import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -40,6 +40,7 @@ import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityPickupItemEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.player.PlayerBucketEmptyEvent;
@@ -50,6 +51,7 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerItemConsumeEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
@@ -73,7 +75,6 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /** Owns active matches and ensures a player can only be in one match at a time. */
 public final class GameSessionManagerImpl implements GameSessionManager, Listener {
-    private static final MiniMessage MINI = MiniMessage.miniMessage();
     private static final int SNAPSHOT_FORMAT_VERSION = 2;
     private static final Sound CLICK_SOUND = Sound.sound(Key.key("minecraft:ui.button.click"), Sound.Source.MASTER, 0.65f, 1.15f);
     private static final Sound START_SOUND = Sound.sound(Key.key("minecraft:block.note_block.chime"), Sound.Source.MASTER, 0.8f, 1.2f);
@@ -84,7 +85,8 @@ public final class GameSessionManagerImpl implements GameSessionManager, Listene
     private final Map<UUID, UUID> playerToSession = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> temporaryFurnitureBySession = new ConcurrentHashMap<>();
     private final Map<UUID, Set<UUID>> sessionsByTemporaryFurniture = new ConcurrentHashMap<>();
-    private final Map<UUID, PlayerInventorySnapshot> playerInventories = new ConcurrentHashMap<>();
+    private final Map<UUID, CapturedInventory> playerInventories = new ConcurrentHashMap<>();
+    private final Set<UUID> pendingRespawnRestore = ConcurrentHashMap.newKeySet();
     private final NamespacedKey gameControlKey;
     private final NamespacedKey gameControlTypeKey;
     private final NamespacedKey gameControlChoiceKey;
@@ -209,15 +211,22 @@ public final class GameSessionManagerImpl implements GameSessionManager, Listene
             return false;
         }
         UUID playerId = player.getUniqueId();
-        if (playerInventories.containsKey(playerId)) return true;
+        CapturedInventory existing = playerInventories.get(playerId);
+        if (existing != null && existing.sessionId().equals(sessionId)) return true;
+        if (existing != null) {
+            // Restore stale inventory from a prior session before capturing for the new one.
+            restorePlayerNow(player, null);
+        }
+        player.closeInventory();
         PlayerInventorySnapshot snapshot = PlayerInventorySnapshot.capture(player);
-        if (playerInventories.putIfAbsent(playerId, snapshot) == null) {
+        CapturedInventory captured = new CapturedInventory(sessionId, snapshot);
+        if (playerInventories.putIfAbsent(playerId, captured) == null) {
             try {
                 player.getPersistentDataContainer().set(inventorySnapshotKey, PersistentDataType.BYTE_ARRAY,
                         snapshot.serialize());
                 clearPlayerInventory(player);
             } catch (IOException | RuntimeException exception) {
-                playerInventories.remove(playerId, snapshot);
+                playerInventories.remove(playerId, captured);
                 plugin.getLogger().severe("Could not safely snapshot " + player.getName()
                         + "'s inventory; ending their game session setup: " + exception.getMessage());
                 active.end(null);
@@ -269,25 +278,103 @@ public final class GameSessionManagerImpl implements GameSessionManager, Listene
         return List.copyOf(sessions.values());
     }
 
+    /**
+     * Forfeits a player from their active match cleanly (handling 1vCPU, 2P PvP, and 3+P matches).
+     */
+    public void forfeitPlayer(Player player, String reason) {
+        if (player == null) return;
+        UUID playerId = player.getUniqueId();
+        UUID sessionId = playerToSession.get(playerId);
+        if (sessionId == null) return;
+        GameSessionImpl session = sessions.get(sessionId);
+        if (session == null || session.state() != GameSessionState.IN_PROGRESS) return;
+
+        String escapedName = plugin.miniMessage().escape(player.getName());
+        String verb = (reason == null || reason.isBlank()) ? "forfeited the match" : reason;
+        session.broadcastMessage("<yellow>" + escapedName + " " + verb + ".</yellow>");
+
+        if (session.players().size() >= 3) {
+            boolean handled = false;
+            try {
+                handled = session.module().onPlayerForfeit(session, playerId);
+            } catch (RuntimeException ex) {
+                logModuleFailure(session.moduleId(), "handle player forfeit", ex);
+            }
+            if (handled && session.state() == GameSessionState.IN_PROGRESS) {
+                detachSinglePlayer(player, sessionId);
+                return;
+            }
+        }
+
+        if (session.players().size() == 2 && !session.isComputerOpponent()) {
+            UUID winner = session.players().stream().filter(id -> !id.equals(playerId)).findFirst().orElse(null);
+            session.end(winner);
+        } else if (session.isComputerOpponent() && session.players().size() == 1) {
+            session.end(null, "Computer");
+        } else {
+            session.end(null);
+        }
+    }
+
+    private void detachSinglePlayer(Player player, UUID sessionId) {
+        UUID playerId = player.getUniqueId();
+        playerToSession.remove(playerId, sessionId);
+        if (plugin.boardService() != null) {
+            plugin.boardService().mark2DClosed(playerId);
+        }
+        if (plugin.hudService() != null) {
+            plugin.hudService().clearPlayer(playerId);
+        }
+        if (plugin.matchChatService() != null) {
+            plugin.matchChatService().onPlayerLeaveMatch(playerId);
+        }
+        if (!pendingRespawnRestore.contains(playerId)) {
+            restorePlayerNow(player, sessionId);
+        }
+        if (plugin.luckPerms() != null) {
+            plugin.luckPerms().signalContextUpdate(player);
+        }
+    }
+
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onQuit(PlayerQuitEvent event) {
         Player player = event.getPlayer();
-        restorePlayerNow(player);
-        getPlayerSession(player.getUniqueId()).ifPresent(session -> {
-            UUID winner = session.players().size() == 2 && !session.isComputerOpponent()
-                    ? session.players().stream().filter(id -> !id.equals(player.getUniqueId())).findFirst().orElse(null)
-                    : null;
-            session.broadcastMessage("<yellow>" + MINI.escapeTags(player.getName()) + " disconnected.</yellow>");
-            session.end(winner);
-        });
+        pendingRespawnRestore.remove(player.getUniqueId());
+        restorePlayerNow(player, null);
+        forfeitPlayer(player, "disconnected");
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onDeath(PlayerDeathEvent event) {
+        Player player = event.getPlayer();
+        if (!inGame(player) && !playerInventories.containsKey(player.getUniqueId())) return;
+        // Strip GameCraft fake hotbar controls so they never drop into the world on death.
+        event.getDrops().removeIf(this::isGameControlItem);
+        clearPlayerInventory(player);
+        pendingRespawnRestore.add(player.getUniqueId());
+        forfeitPlayer(player, "died and left the match");
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onRespawn(PlayerRespawnEvent event) {
+        Player player = event.getPlayer();
+        if (pendingRespawnRestore.remove(player.getUniqueId())) {
+            scheduler.runForEntity(player.getUniqueId(), () -> restorePlayerNow(player, null), () -> { });
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onJoin(PlayerJoinEvent event) {
-        if (playerInventories.containsKey(event.getPlayer().getUniqueId())
-                || event.getPlayer().getPersistentDataContainer().has(inventorySnapshotKey, PersistentDataType.BYTE_ARRAY)) {
-            scheduler.runForEntity(event.getPlayer().getUniqueId(), () -> restorePlayerNow(event.getPlayer()), () -> { });
+        Player player = event.getPlayer();
+        if (playerInventories.containsKey(player.getUniqueId())
+                || player.getPersistentDataContainer().has(inventorySnapshotKey, PersistentDataType.BYTE_ARRAY)) {
+            scheduler.runForEntity(player.getUniqueId(), () -> restorePlayerNow(player, null), () -> { });
         }
+    }
+
+    private boolean isGameControlItem(ItemStack stack) {
+        return stack != null && !stack.getType().isAir()
+                && stack.getPersistentDataContainer().has(gameControlKey, PersistentDataType.STRING);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
@@ -386,21 +473,10 @@ public final class GameSessionManagerImpl implements GameSessionManager, Listene
         player.updateInventory();
     }
 
-    public GameCraftPlugin plugin() {
-        return plugin;
-    }
-
-    public MatchHudService hudService() {
-        return plugin.hudService();
-    }
-
-    public io.github.tis199.gamecraft.paper.integration.MatchChatService matchChatService() {
-        return plugin.matchChatService();
-    }
-
-    public io.github.tis199.gamecraft.paper.storage.JdbcStorageService storage() {
-        return plugin.storage();
-    }
+    public GameCraftPlugin plugin() { return plugin; }
+    public MatchHudService hudService() { return plugin.hudService(); }
+    public io.github.tis199.gamecraft.paper.integration.MatchChatService matchChatService() { return plugin.matchChatService(); }
+    public io.github.tis199.gamecraft.paper.storage.JdbcStorageService storage() { return plugin.storage(); }
 
     public boolean isBedrockPlayer(UUID playerId) {
         return playerId != null && plugin.bedrockBridge() != null && plugin.bedrockBridge().isBedrockPlayer(playerId);
@@ -410,14 +486,14 @@ public final class GameSessionManagerImpl implements GameSessionManager, Listene
         if (plugin.flagService() != null) {
             return plugin.flagService().formatPlayerMini(subjectId, subjectName, viewerIsBedrock);
         }
-        return MINI.escapeTags(subjectName == null ? "Player" : subjectName);
+        return plugin.miniMessage().escape(subjectName == null ? "Player" : subjectName);
     }
 
     public String formatFlaggedPlayerForViewer(UUID subjectId, String subjectName, UUID viewerId) {
         if (plugin.flagService() != null) {
             return plugin.flagService().formatPlayerMiniForViewer(subjectId, subjectName, viewerId);
         }
-        return MINI.escapeTags(subjectName == null ? "Player" : subjectName);
+        return plugin.miniMessage().escape(subjectName == null ? "Player" : subjectName);
     }
 
     /** Sends an Adventure ActionBar turn/status update to all session participants. */
@@ -432,11 +508,11 @@ public final class GameSessionManagerImpl implements GameSessionManager, Listene
                         : yourTurn
                         ? title
                         : session.playerName(privatePlayerId) + "'s Turn • " + title;
-                Component bar = yourTurn
-                        ? MINI.deserialize("<bold><#51CF66>✦ YOUR TURN</#51CF66></bold> <dark_gray>•</dark_gray> <#FFD43B>"
-                        + MINI.escapeTags(turnOwner) + "</#FFD43B>")
-                        : MINI.deserialize("<#FF922B>⏳</#FF922B> <#74C0FC>" + MINI.escapeTags(turnOwner) + "</#74C0FC>");
-                player.sendActionBar(bar);
+                String raw = yourTurn
+                        ? "<bold><#51CF66>✦ YOUR TURN</#51CF66></bold> <dark_gray>•</dark_gray> <#FFD43B>"
+                        + plugin.miniMessage().escape(turnOwner) + "</#FFD43B>"
+                        : "<#FF922B>⏳</#FF922B> <#74C0FC>" + plugin.miniMessage().escape(turnOwner) + "</#74C0FC>";
+                player.sendActionBar(plugin.miniMessage().parse(raw, player));
             }, () -> { });
         }
     }
@@ -444,6 +520,15 @@ public final class GameSessionManagerImpl implements GameSessionManager, Listene
     /** Replaces the first eight slots with DataComponent-modeled protected game controls and action shortcuts. */
     public void updateGameHotbar(GameSession session, UUID privatePlayerId,
                                  List<MenuOption> options, String actionType) {
+        GameModule module = plugin.moduleManager() != null
+                ? plugin.moduleManager().getModule(session.moduleId()).orElse(null)
+                : null;
+        boolean supportsDraw = module != null
+                ? module.supportsDrawOffer()
+                : (session.moduleId().equals("chess") || session.moduleId().equals("checkers"));
+        boolean allowDrawButton = supportsDraw && !session.isComputerOpponent() && session.players().size() >= 2;
+        boolean hasPrivateHands = module != null ? module.hasPrivateHands() : "uno".equals(session.moduleId());
+
         for (UUID playerId : session.players()) {
             scheduler.runForEntity(playerId, () -> {
                 Player player = Bukkit.getPlayer(playerId);
@@ -452,49 +537,48 @@ public final class GameSessionManagerImpl implements GameSessionManager, Listene
                 boolean supportsItemModel = plugin.viaVersion() == null || plugin.viaVersion().supportsItemModelComponent(playerId);
                 boolean isLegacyChat = plugin.viaVersion() != null && plugin.viaVersion().usesLegacyChatFallback(playerId);
                 for (int slot = 0; slot < 8; slot++) inventory.setItem(slot, null);
-                inventory.setItem(0, gameControl(Material.BARRIER, null, "✕ Forfeit", "Right-click to forfeit match",
+                inventory.setItem(0, gameControl(player, Material.BARRIER, null, "✕ Forfeit", "Right-click to forfeit match",
                         "forfeit", actionType, "", false, supportsItemModel));
-                boolean draw = session.moduleId().equals("chess") || session.moduleId().equals("checkers");
-                inventory.setItem(1, gameControl(draw ? Material.WHITE_BANNER : Material.PAPER,
-                        draw ? null : Key.key("gamecraft", "gamecraft-control"),
-                        draw ? "Offer Draw" : "Match Status",
-                        draw ? "Offer or accept a draw" : "Open match info dialog",
-                        draw ? "draw" : "status", actionType, "", false, supportsItemModel));
+                inventory.setItem(1, gameControl(player, allowDrawButton ? Material.WHITE_BANNER : Material.PAPER,
+                        allowDrawButton ? null : Key.key("gamecraft", "gamecraft-control"),
+                        allowDrawButton ? "🤝 Offer Draw" : "Match Status",
+                        allowDrawButton ? "Offer or accept a draw" : "Open match info dialog",
+                        allowDrawButton ? "draw" : "status", actionType, "", false, supportsItemModel));
                 boolean bedrock = plugin.bedrockBridge() != null && plugin.bedrockBridge().isBedrockPlayer(playerId);
                 boolean is2D = plugin.boardService() != null && plugin.boardService().uses2DMode(playerId);
                 if (bedrock) {
-                    inventory.setItem(2, gameControl(Material.PAPER,
+                    inventory.setItem(2, gameControl(player, Material.PAPER,
                             tableModelKey(session.moduleId()),
                             "🎮 Open Board & Move",
                             "Open the interactive Bedrock board & move form",
                             "bedrock-board", actionType, "", true, supportsItemModel));
                 } else if (isLegacyChat) {
-                    inventory.setItem(2, gameControl(Material.BOOK,
+                    inventory.setItem(2, gameControl(player, Material.BOOK,
                             null,
                             "💬 Show Moves (Chat)",
                             "Display clickable board actions in chat",
                             "open-2d-board", actionType, "", true, false));
                 } else if (is2D) {
-                    inventory.setItem(2, gameControl(Material.PAPER,
+                    inventory.setItem(2, gameControl(player, Material.PAPER,
                             tableModelKey(session.moduleId()),
                             "🗺 Open 2D Board",
                             "Open the interactive 2D board dialog",
                             "open-2d-board", actionType, "", true, supportsItemModel));
                 } else {
-                    inventory.setItem(2, gameControl(session.moduleId().equals("uno") ? Material.PAPER : Material.WRITABLE_BOOK,
-                            session.moduleId().equals("uno") ? Key.key("gamecraft", "uno-draw-pile") : null,
-                            session.moduleId().equals("uno") ? "My Cards" : "Controls & Help",
-                            session.moduleId().equals("uno") ? "Open your UNO hand screen" : "Show controls dialog",
-                            session.moduleId().equals("uno") ? "open-hand" : "help", actionType, "", false, supportsItemModel));
+                    inventory.setItem(2, gameControl(player, hasPrivateHands ? Material.PAPER : Material.WRITABLE_BOOK,
+                            hasPrivateHands ? Key.key("gamecraft", "uno-draw-pile") : null,
+                            hasPrivateHands ? "🃏 My Cards" : "Controls & Help",
+                            hasPrivateHands ? "Open your hand screen" : "Show controls dialog",
+                            hasPrivateHands ? "open-hand" : "help", actionType, "", false, supportsItemModel));
                 }
-                if (privatePlayerId != null && privatePlayerId.equals(playerId)) {
+                if (privatePlayerId == null || privatePlayerId.equals(playerId)) {
                     boolean blackChessSide = "chess".equals(session.moduleId()) && session.seatOf(playerId) == 1;
                     List<MenuOption> actions = options.stream()
                             .filter(option -> hotbarAction(option.id()))
                             .limit(5).toList();
                     for (int index = 0; index < actions.size(); index++) {
                         var option = actions.get(index);
-                        inventory.setItem(index + 3, gameControl(controlMaterial(option.id()),
+                        inventory.setItem(index + 3, gameControl(player, controlMaterial(option.id()),
                                 controlModel(session.moduleId(), option.id(), blackChessSide), option.title(), "Right-click to perform action",
                                 "action", actionType, option.id(), true, supportsItemModel));
                     }
@@ -504,16 +588,18 @@ public final class GameSessionManagerImpl implements GameSessionManager, Listene
         }
     }
 
-    private ItemStack gameControl(Material material, Key itemModel, String title, String hint,
+    private ItemStack gameControl(Player viewer, Material material, Key itemModel, String title, String hint,
                                   String control, String actionType, String choice, boolean glint,
                                   boolean supportsItemModel) {
         ItemStack stack = ItemStack.of(material);
         if (itemModel != null && supportsItemModel) {
             stack.setData(DataComponentTypes.ITEM_MODEL, itemModel);
         }
-        stack.setData(DataComponentTypes.CUSTOM_NAME,
-                Component.text(title, control.equals("forfeit") ? NamedTextColor.RED : NamedTextColor.GOLD)
-                        .decoration(TextDecoration.ITALIC, false));
+        String colorTag = control.equals("forfeit") ? "<red>" : "<gold>";
+        String endTag = control.equals("forfeit") ? "</red>" : "</gold>";
+        Component nameComp = plugin.miniMessage()
+                .parse("<italic:false>" + colorTag + plugin.miniMessage().escape(title) + endTag + "</italic>", viewer);
+        stack.setData(DataComponentTypes.CUSTOM_NAME, nameComp);
         stack.setData(DataComponentTypes.LORE, ItemLore.lore(List.of(
                 Component.text(hint, NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false))));
         if (glint) {
@@ -536,27 +622,32 @@ public final class GameSessionManagerImpl implements GameSessionManager, Listene
     }
 
     private static Material controlMaterial(String choice) {
-        if (choice.startsWith("promote:") || choice.startsWith("wild:")
+        if (choice.startsWith("promote:") || choice.startsWith("wild:") || choice.startsWith("bet:")
                 || choice.equals("roll") || choice.equals("uno") || choice.equals("pass")
                 || choice.equals("draw") || choice.equals("buy") || choice.equals("skip")
                 || choice.equals("end") || choice.equals("cancel") || choice.equals("cancel-promotion")
-                || choice.equals("vback") || choice.equals("rback") || choice.equals("back")) {
+                || choice.equals("vback") || choice.equals("rback") || choice.equals("back")
+                || choice.equals("hit") || choice.equals("stand") || choice.equals("double")
+                || choice.equals("split") || choice.equals("deal") || choice.equals("insurance")
+                || choice.equals("surrender")) {
             return Material.PAPER;
         }
         return Material.LIME_DYE;
     }
 
     private static Key tableModelKey(String gameId) {
-        if (gameId == null) return Key.key("gamecraft", "table-wood");
-        return switch (gameId.toLowerCase(java.util.Locale.ROOT)) {
-            case "chess", "checkers", "ludo", "chinese-checkers", "monopoly", "sudoku", "uno", "solitaire" ->
-                    Key.key("gamecraft", "table-" + gameId.toLowerCase(java.util.Locale.ROOT));
-            default -> Key.key("gamecraft", "table-wood");
-        };
+        return Key.key("gamecraft", FurnitureManager.tableModelFor(gameId));
     }
 
     private static Key controlModel(String gameId, String choice, boolean blackChessSide) {
         String chessPrefix = blackChessSide ? "chess-black-" : "chess-white-";
+        if (choice.startsWith("bet:")) {
+            String amt = choice.substring(4);
+            return switch (amt) {
+                case "10", "25", "50", "100", "250" -> Key.key("gamecraft", "blackjack-chip-" + amt);
+                default -> Key.key("gamecraft", "blackjack-chip-50");
+            };
+        }
         return switch (choice) {
             case "roll" -> Key.key("gamecraft", "dice");
             case "uno" -> Key.key("gamecraft", "uno-call");
@@ -568,6 +659,13 @@ public final class GameSessionManagerImpl implements GameSessionManager, Listene
             case "skip" -> Key.key("gamecraft", "action-skip");
             case "end" -> Key.key("gamecraft", "action-end");
             case "cancel", "cancel-promotion", "vback", "rback", "back" -> Key.key("gamecraft", "action-cancel");
+            case "hit" -> Key.key("gamecraft", "action-hit");
+            case "stand" -> Key.key("gamecraft", "action-stand");
+            case "double" -> Key.key("gamecraft", "action-double");
+            case "split" -> Key.key("gamecraft", "action-split");
+            case "deal" -> Key.key("gamecraft", "action-deal");
+            case "insurance" -> Key.key("gamecraft", "action-insurance");
+            case "surrender" -> Key.key("gamecraft", "action-surrender");
             case "wild:red" -> Key.key("gamecraft", "uno-wild-red");
             case "wild:yellow" -> Key.key("gamecraft", "uno-wild-yellow");
             case "wild:green" -> Key.key("gamecraft", "uno-wild-green");
@@ -592,7 +690,11 @@ public final class GameSessionManagerImpl implements GameSessionManager, Listene
         player.playSound(CLICK_SOUND);
         switch (control) {
             case "forfeit" -> openForfeitDialog(player, session);
-            case "draw" -> session.sendAction(new GameAction(type, player.getUniqueId(), Map.of("choice", "draw-offer")));
+            case "draw" -> {
+                if (plugin.boardService().isValidChoice(session.sessionId(), player.getUniqueId(), type, "draw-offer")) {
+                    session.sendAction(new GameAction(type, player.getUniqueId(), Map.of("choice", "draw-offer")));
+                }
+            }
             case "open-hand" -> plugin.boardService().openHand(player, session.sessionId());
             case "open-2d-board" -> plugin.boardService().open2DBoard(player, session.sessionId());
             case "bedrock-board" -> plugin.boardService().openBedrockBoard(player, session.sessionId());
@@ -610,23 +712,17 @@ public final class GameSessionManagerImpl implements GameSessionManager, Listene
     private void openForfeitDialog(Player player, GameSession session) {
         UUID playerId = player.getUniqueId();
         if (plugin.viaVersion() != null && plugin.viaVersion().usesLegacyChatFallback(playerId)) {
-            player.sendMessage(MINI.deserialize("<gold>Forfeit this match?</gold> ")
-                    .append(MINI.deserialize("<red><bold>[✓ Click to Forfeit]</bold></red>")
+            player.sendMessage(plugin.miniMessage().parse("<gold>Forfeit this match?</gold> ", player)
+                    .append(plugin.miniMessage().parse("<red><bold>[✓ Click to Forfeit]</bold></red>", player)
                             .clickEvent(ClickEvent.runCommand("/gc forfeit"))));
             return;
         }
-        UUID sessionId = session.sessionId();
-        ActionButton confirm = ActionButton.builder(Component.text("Forfeit Match", NamedTextColor.RED))
+        ActionButton confirm = ActionButton.builder(plugin.miniMessage().parse("<red>✕ Forfeit Match</red>", player))
                 .tooltip(Component.text("End this match and restore your inventory.", NamedTextColor.GRAY))
                 .width(140)
                 .action(DialogAction.customClick((view, audience) -> {
-                    GameSession active = getSession(sessionId).orElse(null);
-                    if (active == null || active.state() != GameSessionState.IN_PROGRESS) return;
-                    UUID winner = active.players().size() == 2 && !active.isComputerOpponent()
-                            ? active.players().stream().filter(id -> !id.equals(playerId)).findFirst().orElse(null)
-                            : null;
-                    active.broadcastMessage("<yellow>" + MINI.escapeTags(player.getName()) + " forfeited the match.</yellow>");
-                    active.end(winner);
+                    Player online = Bukkit.getPlayer(playerId);
+                    if (online != null) forfeitPlayer(online, "forfeited the match");
                 }, DialogMenuService.singleUseOptions()))
                 .build();
         ActionButton keepPlaying = ActionButton.builder(Component.text("Keep Playing", NamedTextColor.GREEN))
@@ -650,10 +746,10 @@ public final class GameSessionManagerImpl implements GameSessionManager, Listene
         var timerCfg = io.github.tis199.gamecraft.api.MatchTimerConfig.fromProperties(session.properties(), session.moduleId());
         String timerLine = "⏱ Timer: " + timerCfg.summaryLabel(session.moduleId());
         if (plugin.viaVersion() != null && plugin.viaVersion().usesLegacyChatFallback(player.getUniqueId())) {
-            player.sendMessage(MINI.deserialize("<gold><bold>✦ GameCraft Match Status:</bold></gold> <aqua>"
-                    + MINI.escapeTags(title.isBlank() ? session.moduleId() : title) + "</aqua>"));
-            player.sendMessage(MINI.deserialize("<yellow>" + MINI.escapeTags(timerLine) + "</yellow>"));
-            player.sendMessage(MINI.deserialize("<gray>Right-click slot 3 to show moves in chat, use /gc chat to toggle match/global chat, or /gc forfeit to leave.</gray>"));
+            player.sendMessage(plugin.miniMessage().parse("<gold><bold>✦ GameCraft Match Status:</bold></gold> <aqua>"
+                    + plugin.miniMessage().escape(title.isBlank() ? session.moduleId() : title) + "</aqua>", player));
+            player.sendMessage(plugin.miniMessage().parse("<yellow>" + plugin.miniMessage().escape(timerLine) + "</yellow>", player));
+            player.sendMessage(plugin.miniMessage().parse("<gray>Right-click slot 3 to show moves in chat, use /gc chat to toggle match/global chat, or /gc forfeit to leave.</gray>", player));
             return;
         }
         ItemStack icon = ItemStack.of(Material.PAPER);
@@ -665,9 +761,10 @@ public final class GameSessionManagerImpl implements GameSessionManager, Listene
                         .afterAction(DialogBase.DialogAfterAction.CLOSE)
                         .body(List.of(
                                 DialogBody.item(icon).showTooltip(false).build(),
-                                DialogBody.plainMessage(Component.text(
-                                        title.isBlank() ? "Active game: " + session.moduleId() : title, NamedTextColor.AQUA)),
-                                DialogBody.plainMessage(Component.text(timerLine, NamedTextColor.YELLOW)),
+                                DialogBody.plainMessage(plugin.miniMessage().parse(
+                                        "<aqua>" + plugin.miniMessage().escape(title.isBlank() ? "Active game: " + session.moduleId() : title) + "</aqua>", player)),
+                                DialogBody.plainMessage(plugin.miniMessage().parse(
+                                        "<yellow>" + plugin.miniMessage().escape(timerLine) + "</yellow>", player)),
                                 DialogBody.plainMessage(Component.text(
                                         (plugin.boardService() != null && plugin.boardService().uses2DMode(player.getUniqueId()))
                                                 ? "Click squares, pieces, cards, or buttons directly inside the 2D Board Dialog to play. "
@@ -681,23 +778,32 @@ public final class GameSessionManagerImpl implements GameSessionManager, Listene
         player.showDialog(dialog);
     }
 
-    private void restorePlayerNow(Player player) {
-        PlayerInventorySnapshot snapshot = playerInventories.remove(player.getUniqueId());
-        if (snapshot == null) {
-            byte[] bytes = player.getPersistentDataContainer().get(inventorySnapshotKey, PersistentDataType.BYTE_ARRAY);
-            if (bytes != null) {
-                try {
-                    snapshot = PlayerInventorySnapshot.deserialize(bytes);
-                } catch (IOException | RuntimeException exception) {
-                    plugin.getLogger().severe("Could not restore a saved GameCraft inventory for "
-                            + player.getName() + ": " + exception.getMessage());
-                    return;
-                }
+    private void restorePlayerNow(Player player, UUID expectedSessionId) {
+        UUID playerId = player.getUniqueId();
+        CapturedInventory captured = playerInventories.get(playerId);
+        if (captured != null) {
+            if (expectedSessionId != null && !captured.sessionId().equals(expectedSessionId)) {
+                return;
             }
+            if (playerInventories.remove(playerId, captured)) {
+                captured.snapshot().restore(player);
+                player.getPersistentDataContainer().remove(inventorySnapshotKey);
+            }
+            return;
         }
-        if (snapshot != null) {
-            snapshot.restore(player);
-            player.getPersistentDataContainer().remove(inventorySnapshotKey);
+        if (expectedSessionId != null && playerToSession.containsKey(playerId)) {
+            return;
+        }
+        byte[] bytes = player.getPersistentDataContainer().get(inventorySnapshotKey, PersistentDataType.BYTE_ARRAY);
+        if (bytes != null) {
+            try {
+                PlayerInventorySnapshot snapshot = PlayerInventorySnapshot.deserialize(bytes);
+                snapshot.restore(player);
+                player.getPersistentDataContainer().remove(inventorySnapshotKey);
+            } catch (IOException | RuntimeException exception) {
+                plugin.getLogger().severe("Could not restore a saved GameCraft inventory for "
+                        + player.getName() + ": " + exception.getMessage());
+            }
         }
     }
 
@@ -720,20 +826,20 @@ public final class GameSessionManagerImpl implements GameSessionManager, Listene
         }
         if (session != null) {
             if (plugin.boardService() != null) {
-                plugin.boardService().clear(sessionId);
+                plugin.boardService().clear(sessionId, session.players());
             }
             for (UUID playerId : session.players()) {
                 playerToSession.remove(playerId, sessionId);
                 if (!plugin.isEnabled()) {
                     Player player = Bukkit.getPlayer(playerId);
                     if (player != null && Bukkit.isOwnedByCurrentRegion(player)) {
-                        restorePlayerNow(player);
+                        restorePlayerNow(player, sessionId);
                     }
-                } else {
+                } else if (!pendingRespawnRestore.contains(playerId)) {
                     scheduler.runForEntity(playerId, () -> {
                         Player player = Bukkit.getPlayer(playerId);
                         if (player != null) {
-                            restorePlayerNow(player);
+                            restorePlayerNow(player, sessionId);
                             if (plugin.luckPerms() != null) plugin.luckPerms().signalContextUpdate(player);
                         }
                     }, () -> { });
@@ -757,14 +863,17 @@ public final class GameSessionManagerImpl implements GameSessionManager, Listene
         for (UUID playerId : new ArrayList<>(playerInventories.keySet())) {
             Player player = Bukkit.getPlayer(playerId);
             if (player != null && Bukkit.isOwnedByCurrentRegion(player)) {
-                restorePlayerNow(player);
+                restorePlayerNow(player, null);
             }
         }
         sessions.clear();
         playerToSession.clear();
         temporaryFurnitureBySession.clear();
         sessionsByTemporaryFurniture.clear();
+        pendingRespawnRestore.clear();
     }
+
+    private record CapturedInventory(UUID sessionId, PlayerInventorySnapshot snapshot) { }
 
     /** Modern binary inventory snapshot using Paper's native ItemStack#serializeAsBytes API. */
     private record PlayerInventorySnapshot(ItemStack[] contents, ItemStack[] armor,

@@ -11,10 +11,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1] / "src/main/packs"
 REFERENCE_MODELS = ROOT.parent / "reference-models/wanna-play-chess"
 THIRD_PARTY_NOTICE = ROOT.parent / "licenses/WannaPlayChess-MIT.txt"
+TWEMOJI_NOTICE = ROOT.parent / "licenses/BetterChat-Twemoji-NOTICE.md"
+TWEMOJI_LICENSE = ROOT.parent / "licenses/Twemoji-CC-BY-4.0.txt"
 CLIENT_MOD_TARGETS = ("fabric-1.21.11", "fabric-26.1.2", "fabric-26.2", "fabric-26.3")
 NEOFORGE_MOD_TARGETS = ("neoforge-1.21.11", "neoforge-26.1.2", "neoforge-26.2", "neoforge-26.3")
 
-# World tabletop geometry: all 8 games use a 3.0m x 3.0m table mapped 1:1 to a 256x256 texture.
+# World tabletop geometry: all games use a 3.0m x 3.0m table mapped 1:1 to a 256x256 texture.
 TABLE_METERS = 3.0
 TABLE_TEX = 256
 PX_PER_METER = TABLE_TEX / TABLE_METERS  # 85.333333 px/m
@@ -89,7 +91,7 @@ LUDO_TRACK = ludo_track_cells()
 
 def draw_glyph(draw, text: str, cx: float, cy: float, scale: int, color: tuple[int, ...],
                shadow: tuple[int, ...] | None = None) -> None:
-    """Crisp pixel-bitmap font renderer for 0-9, A-Z, +, x so textures never depend on tiny blurry default fonts."""
+    """Crisp pixel-bitmap font renderer for 0-9, A-Z, and common punctuation so textures never depend on tiny fonts."""
     font5x7 = {
         "0": ("01110", "10001", "10011", "10101", "11001", "10001", "01110"),
         "1": ("00100", "01100", "00100", "00100", "00100", "00100", "01110"),
@@ -106,21 +108,35 @@ def draw_glyph(draw, text: str, cx: float, cy: float, scale: int, color: tuple[i
         "C": ("01111", "10000", "10000", "10000", "10000", "10000", "01111"),
         "D": ("11110", "10001", "10001", "10001", "10001", "10001", "11110"),
         "E": ("11111", "10000", "10000", "11110", "10000", "10000", "11111"),
+        "F": ("11111", "10000", "10000", "11110", "10000", "10000", "10000"),
         "G": ("01111", "10000", "10000", "10111", "10001", "10001", "01111"),
+        "H": ("10001", "10001", "10001", "11111", "10001", "10001", "10001"),
         "I": ("01110", "00100", "00100", "00100", "00100", "00100", "01110"),
         "J": ("00111", "00010", "00010", "00010", "10010", "10010", "01100"),
         "K": ("10001", "10010", "10100", "11000", "10100", "10010", "10001"),
+        "L": ("10000", "10000", "10000", "10000", "10000", "10000", "11111"),
+        "M": ("10001", "11011", "10101", "10101", "10001", "10001", "10001"),
         "N": ("10001", "11001", "10101", "10011", "10001", "10001", "10001"),
         "O": ("01110", "10001", "10001", "10001", "10001", "10001", "01110"),
         "P": ("11110", "10001", "10001", "11110", "10000", "10000", "10000"),
         "Q": ("01110", "10001", "10001", "10001", "10101", "10010", "01101"),
         "R": ("11110", "10001", "10001", "11110", "10100", "10010", "10001"),
         "S": ("01111", "10000", "10000", "01110", "00001", "00001", "11110"),
+        "T": ("11111", "00100", "00100", "00100", "00100", "00100", "00100"),
         "U": ("10001", "10001", "10001", "10001", "10001", "10001", "01110"),
+        "V": ("10001", "10001", "10001", "10001", "10001", "01010", "00100"),
         "W": ("10001", "10001", "10001", "10101", "10101", "11011", "10001"),
         "X": ("10001", "01010", "00100", "00100", "00100", "01010", "10001"),
         "Y": ("10001", "01010", "00100", "00100", "00100", "00100", "00100"),
+        "Z": ("11111", "00001", "00010", "00100", "01000", "10000", "11111"),
         "+": ("00000", "00100", "00100", "11111", "00100", "00100", "00000"),
+        "-": ("00000", "00000", "00000", "11111", "00000", "00000", "00000"),
+        "$": ("00100", "01111", "10100", "01110", "00101", "11110", "00100"),
+        "!": ("00100", "00100", "00100", "00100", "00100", "00000", "00100"),
+        "?": ("01110", "10001", "00010", "00100", "00100", "00000", "00100"),
+        ":": ("00000", "00100", "00100", "00000", "00100", "00100", "00000"),
+        "/": ("00001", "00010", "00100", "00100", "01000", "10000", "00000"),
+        " ": ("00000", "00000", "00000", "00000", "00000", "00000", "00000"),
     }
     chars = [c for c in text.upper() if c in font5x7]
     if not chars:
@@ -243,6 +259,8 @@ def png(path: Path, base: tuple[int, int, int], accent: tuple[int, int, int], ma
             "uno": (26, 92, 50),
             "solitaire": (28, 96, 54),
             "sudoku": (232, 225, 206),
+            "blackjack": (18, 92, 56),
+            "generic": (32, 86, 54),
         }
         draw_table_frame(draw, size, felts.get(game, base))
 
@@ -385,11 +403,8 @@ def png(path: Path, base: tuple[int, int, int], accent: tuple[int, int, int], ma
             # 4 corners: GO (BR), Jail (BL), Free Parking (TL), Go To Jail (TR)
             draw.rectangle((inner, inner, outer, outer), fill=(242, 230, 184), outline=(44, 58, 46), width=2)
             draw.rectangle((outer_min, inner, inner_min, outer), fill=(236, 186, 112), outline=(44, 58, 46), width=2)
-            draw.rectangle((outer_min, outer_min, inner_min, inner_min), fill=(214, 228, 240))
-            draw.rectangle((outer_min, outer_min, inner_min, inner_min), outline=(44, 58, 46), width=2)
-            draw.rectangle((inner, outer_min, outer, inner_min), fill=(228, 132, 124), outline=(44, 58, 46), width=2)
-            # Free parking TL fix:
             draw.rectangle((outer_min, outer_min, inner_min, inner_min), fill=(214, 228, 240), outline=(44, 58, 46), width=2)
+            draw.rectangle((inner, outer_min, outer, inner_min), fill=(228, 132, 124), outline=(44, 58, 46), width=2)
             step_m = 1.76 / 9.0
             bottom_colors = [(142, 86, 48), None, (142, 86, 48), None, (52, 52, 58), (126, 192, 236), None, (126, 192, 236), (126, 192, 236)]
             left_colors = [(198, 66, 142), None, (198, 66, 142), (198, 66, 142), (52, 52, 58), (236, 140, 42), None, (236, 140, 42), (236, 140, 42)]
@@ -476,6 +491,38 @@ def png(path: Path, base: tuple[int, int, int], accent: tuple[int, int, int], ma
                 draw.rounded_rectangle((round(m_to_px(cx - 0.13)), round(m_to_px(-0.62)),
                                         round(m_to_px(cx + 0.13)), round(m_to_px(1.18))),
                                        radius=4, outline=(58, 124, 72), width=1)
+        elif game == "blackjack":
+            # Casino felt with gold semicircular dealer arc, dealer zone, and 6 betting circles inside +-1.3125m
+            draw.arc((round(m_to_px(-1.18)), round(m_to_px(-1.55)),
+                      round(m_to_px(1.18)), round(m_to_px(0.55))),
+                     start=15, end=165, fill=(218, 182, 86), width=3)
+            draw.arc((round(m_to_px(-1.02)), round(m_to_px(-1.38)),
+                      round(m_to_px(1.02)), round(m_to_px(0.38))),
+                     start=20, end=160, fill=(176, 148, 72), width=2)
+            # Dealer card zone at z = -0.82m
+            draw.rounded_rectangle((round(m_to_px(-0.56)), round(m_to_px(-1.05)),
+                                    round(m_to_px(0.56)), round(m_to_px(-0.58))),
+                                   radius=6, fill=(14, 74, 44), outline=(218, 182, 86), width=2)
+            # Subtle banner text
+            draw_glyph(draw, "BLACKJACK 3:2", 128, round(m_to_px(-0.22)), 1, (226, 198, 108))
+            # Player card tray & betting circles along z = +0.34m..+0.92m
+            for idx in range(5):
+                bx = (idx - 2) * 0.44
+                px = round(m_to_px(bx))
+                py = round(m_to_px(0.28))
+                draw.ellipse((px - 10, py - 10, px + 10, py + 10), fill=(14, 74, 44), outline=(218, 182, 86), width=2)
+            draw.rounded_rectangle((round(m_to_px(-1.10)), round(m_to_px(0.54)),
+                                    round(m_to_px(1.10)), round(m_to_px(1.12))),
+                                   radius=10, fill=(14, 74, 44), outline=(88, 152, 104), width=2)
+        elif game == "generic":
+            # Neutral luxury felt table with gold border for 3rd-party GameCraft modules
+            draw.rounded_rectangle((round(m_to_px(-1.14)), round(m_to_px(-1.14)),
+                                    round(m_to_px(1.14)), round(m_to_px(1.14))),
+                                   radius=12, fill=(26, 74, 46), outline=(206, 172, 92), width=2)
+            draw.ellipse((round(m_to_px(-0.42)), round(m_to_px(-0.42)),
+                          round(m_to_px(0.42)), round(m_to_px(0.42))),
+                         outline=(198, 166, 88), width=2)
+            draw_glyph(draw, "GC", 128, 128, 3, (226, 196, 104))
 
         image.save(path)
         return
@@ -583,7 +630,9 @@ def png(path: Path, base: tuple[int, int, int], accent: tuple[int, int, int], ma
         image.save(path)
         return
 
-    if kind in ("uno-call", "uno-pass", "action-buy", "action-skip", "action-end", "action-cancel"):
+    if kind in ("uno-call", "uno-pass", "action-buy", "action-skip", "action-end", "action-cancel",
+                "action-hit", "action-stand", "action-double", "action-split", "action-deal",
+                "action-insurance", "action-surrender"):
         specs = {
             "uno-call": ((208, 42, 46), "UNO"),
             "uno-pass": ((48, 148, 76), "PASS"),
@@ -591,12 +640,47 @@ def png(path: Path, base: tuple[int, int, int], accent: tuple[int, int, int], ma
             "action-skip": ((204, 118, 38), "SKIP"),
             "action-end": ((54, 112, 196), "END"),
             "action-cancel": ((186, 52, 52), "BACK"),
+            "action-hit": ((40, 162, 82), "HIT"),
+            "action-stand": ((196, 48, 52), "STAY"),
+            "action-double": ((214, 156, 30), "2X"),
+            "action-split": ((48, 112, 206), "SPLT"),
+            "action-deal": ((36, 148, 78), "DEAL"),
+            "action-insurance": ((188, 126, 34), "INS"),
+            "action-surrender": ((92, 102, 118), "FOLD"),
         }
         fill_rgb, label = specs[kind]
         draw.rounded_rectangle((2, 6, 61, 57), radius=14, fill=(24, 24, 28, 255),
                                outline=(246, 236, 206, 255), width=3)
         draw.rounded_rectangle((7, 11, 56, 52), radius=10, fill=fill_rgb + (255,))
         draw_glyph(draw, label, 32, 32, 2, (255, 250, 238), shadow=(22, 22, 26))
+        image.save(path)
+        return
+
+    if kind.startswith("blackjack-chip-"):
+        chip_specs = {
+            "blackjack-chip-10": ((44, 112, 208), "10"),
+            "blackjack-chip-25": ((42, 156, 82), "25"),
+            "blackjack-chip-50": ((204, 46, 50), "50"),
+            "blackjack-chip-100": ((36, 40, 48), "100"),
+            "blackjack-chip-250": ((148, 58, 186), "250"),
+        }
+        chip_rgb, chip_label = chip_specs[kind]
+        draw.ellipse((2, 2, 61, 61), fill=chip_rgb + (255,), outline=(24, 24, 28, 255), width=3)
+        # White edge dashes
+        for ang in range(0, 360, 45):
+            rad = math.radians(ang)
+            ex = round(32 + math.cos(rad) * 25)
+            ey = round(32 + math.sin(rad) * 25)
+            draw.ellipse((ex - 4, ey - 4, ex + 4, ey + 4), fill=(250, 246, 234, 255))
+        draw.ellipse((12, 12, 51, 51), fill=(248, 244, 232, 255), outline=(218, 182, 86, 255), width=3)
+        draw_glyph(draw, chip_label, 32, 32, 2 if len(chip_label) <= 2 else 1, chip_rgb, shadow=(22, 22, 26))
+        image.save(path)
+        return
+
+    if kind == "blackjack-shoe":
+        draw.rounded_rectangle((4, 8, 59, 55), radius=6, fill=(78, 44, 24, 255), outline=(212, 178, 96, 255), width=3)
+        draw.rectangle((10, 14, 53, 49), fill=(36, 78, 148, 255), outline=(248, 244, 232, 255), width=2)
+        draw_glyph(draw, "21", 32, 32, 3, (250, 224, 92), shadow=(20, 24, 34))
         image.save(path)
         return
 
@@ -703,8 +787,14 @@ def geometry(kind: str) -> list[dict]:
         return [box(3, 0, 1, 13, 3.8, 15, full_up_uv=True, side_tex="#edge")]
     if kind == "solitaire-slot":
         return [box(3, 0, 1, 13, 0.35, 15, full_up_uv=True)]
-    if kind in ("uno-call", "uno-pass", "action-buy", "action-skip", "action-end", "action-cancel"):
+    if kind in ("uno-call", "uno-pass", "action-buy", "action-skip", "action-end", "action-cancel",
+                "action-hit", "action-stand", "action-double", "action-split", "action-deal",
+                "action-insurance", "action-surrender"):
         return [box(1.5, 0, 2.5, 14.5, 1.8, 13.5, full_up_uv=True)]
+    if kind.startswith("blackjack-chip-"):
+        return [box(2.5, 0, 2.5, 13.5, 2.2, 13.5, full_up_uv=True)]
+    if kind == "blackjack-shoe":
+        return [box(2.0, 0, 1.0, 14.0, 6.5, 15.0, full_up_uv=True)]
     if kind.startswith("uno-wild-"):
         return [box(2, 0, 2, 14, 1.8, 14, full_up_uv=True)]
     if kind == "chess-move-marker":
@@ -772,7 +862,7 @@ def palette(index: int) -> tuple[tuple[int, int, int], tuple[int, int, int]]:
         return ((204, 44, 48), (252, 178, 168))
     if 506 <= index <= 511:
         return colors[(4, 5, 6, 7, 9, 10)[index - 506]]
-    if 920 <= index <= 927:
+    if 920 <= index <= 929:
         chair_palettes = [
             ((64, 116, 78), (218, 196, 136)),   # chess
             ((196, 56, 54), (246, 212, 112)),   # ludo
@@ -782,6 +872,8 @@ def palette(index: int) -> tuple[tuple[int, int, int], tuple[int, int, int]]:
             ((188, 44, 48), (248, 208, 64)),    # uno
             ((42, 118, 68), (206, 228, 176)),   # solitaire
             ((74, 96, 82), (232, 218, 176)),    # sudoku
+            ((154, 28, 42), (232, 194, 92)),    # blackjack (crimson casino velvet)
+            ((96, 74, 54), (216, 190, 136)),    # generic (warm walnut/linen for 3rd-party games)
         ]
         return chair_palettes[index - 920]
     return colors[index % len(colors)]
@@ -831,32 +923,29 @@ def models() -> dict[int, str]:
     result[905] = "action-skip"
     result[906] = "action-end"
     result[907] = "action-cancel"
-    for value, game in enumerate(("chess", "ludo", "chinese-checkers", "checkers", "monopoly", "uno", "solitaire", "sudoku"), 910):
+    for value, game in enumerate(
+        ("chess", "ludo", "chinese-checkers", "checkers", "monopoly", "uno", "solitaire", "sudoku", "blackjack", "generic"),
+        910,
+    ):
         result[value] = f"table-{game}"
         result[920 + value - 910] = f"chair-{game}"
     for face in range(1, 7):
         result[930 + face] = f"dice-{face}"
+    # Blackjack casino chips, shoe & action pads
+    result[1000] = "blackjack-chip-10"
+    result[1001] = "blackjack-chip-25"
+    result[1002] = "blackjack-chip-50"
+    result[1003] = "blackjack-chip-100"
+    result[1004] = "blackjack-chip-250"
+    result[1005] = "blackjack-shoe"
+    result[1010] = "action-hit"
+    result[1011] = "action-stand"
+    result[1012] = "action-double"
+    result[1013] = "action-split"
+    result[1014] = "action-deal"
+    result[1015] = "action-insurance"
+    result[1016] = "action-surrender"
     return result
-
-
-def game_model_ids() -> dict[str, list[int]]:
-    dice_ids = [901, *range(931, 937)]
-    games = {
-        "chess": [*range(100, 112), 902, 903, 907],
-        "checkers": [*range(201, 205), 902, 903],
-        "ludo": [*range(301, 305), *dice_ids, 902, 903],
-        "chinese-checkers": [*range(401, 407), 902, 903, 907],
-        "monopoly": [501, 505, *range(506, 512), *dice_ids, 902, 904, 905, 906],
-        "uno": [601, *range(602, 656), 658, 659, *range(661, 665), 903],
-        "solitaire": [700, 701, *range(702, 754), 902, 903, 907],
-        "sudoku": [*range(801, 810), *range(811, 820), 902, 903, 907],
-    }
-    ids = models()
-    for name in games:
-        games[name].extend([900, 660, 665, 666])
-        games[name].extend(model_id for model_id, asset in ids.items()
-                           if asset == f"table-{name}" or asset == f"chair-{name}")
-    return games
 
 
 def display_settings(name: str) -> dict:
@@ -967,31 +1056,52 @@ def write_modern_pack(folder: Path) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(item_definition, indent=2) + "\n")
 
-    # Generate BetterChat-compatible country flag font (249 flags + Earth) and Rhea 2D board sprite fonts
+    # Generate BetterChat-compatible country flag font (248 countries + Earth), Rhea 2D board sprite fonts,
+    # and custom pixel-art emoji icon font (`gamecraft:icons`, 64 icons)
     import generate_2d_and_flags
+    import generate_icons_font
     generate_2d_and_flags.generate_all(folder)
+    icon_count = generate_icons_font.make_icons_font(folder)
+    print(f"Generated GameCraft custom emoji icons font ({icon_count} icons).")
+
+    if TWEMOJI_NOTICE.exists():
+        dst = folder / "LICENSES/BetterChat-Twemoji-NOTICE.md"
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(TWEMOJI_NOTICE, dst)
+    if TWEMOJI_LICENSE.exists():
+        dst = folder / "LICENSES/Twemoji-CC-BY-4.0.txt"
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(TWEMOJI_LICENSE, dst)
 
     sync_client_mods(folder)
     write_bedrock_pack(ROOT / "bedrock-compiled", folder, ids)
     write_geyser_mappings_json(ROOT / "geyser-mappings/gamecraft-mappings.json", ids)
 
 
+def _combined_notice_text() -> str:
+    parts = []
+    if THIRD_PARTY_NOTICE.exists():
+        parts.append("=== WannaPlayChess? 3D Chess Piece Models (MIT) ===\n" + THIRD_PARTY_NOTICE.read_text(encoding="utf-8").strip())
+    if TWEMOJI_NOTICE.exists():
+        parts.append("=== BetterChat / Twemoji Country Flags (CC BY 4.0) ===\n" + TWEMOJI_NOTICE.read_text(encoding="utf-8").strip())
+    return "\n\n".join(parts) + "\n"
+
+
 def sync_client_mods(source: Path) -> None:
     repo_root = ROOT.parents[3]
-    for target in CLIENT_MOD_TARGETS:
-        client_assets = repo_root / "client-mods" / target / "src/main/resources/assets/gamecraft"
-        if not client_assets.parent.parent.exists():
-            continue
-        if client_assets.exists():
-            shutil.rmtree(client_assets)
-        shutil.copytree(source / "assets/gamecraft", client_assets)
-    for target in NEOFORGE_MOD_TARGETS:
-        neo_assets = repo_root / "neoforge-mods" / target / "src/main/resources/assets/gamecraft"
-        if not neo_assets.parent.parent.exists():
-            continue
-        if neo_assets.exists():
-            shutil.rmtree(neo_assets)
-        shutil.copytree(source / "assets/gamecraft", neo_assets)
+    notice_text = _combined_notice_text()
+    for group_dir, targets in (("client-mods", CLIENT_MOD_TARGETS), ("neoforge-mods", NEOFORGE_MOD_TARGETS)):
+        for target in targets:
+            res_root = repo_root / group_dir / target / "src/main/resources"
+            if not res_root.exists():
+                continue
+            mod_assets = res_root / "assets/gamecraft"
+            if mod_assets.exists():
+                shutil.rmtree(mod_assets)
+            shutil.copytree(source / "assets/gamecraft", mod_assets)
+            notice_file = res_root / "META-INF/NOTICE"
+            notice_file.parent.mkdir(parents=True, exist_ok=True)
+            notice_file.write_text(notice_text, encoding="utf-8")
 
 
 def draw_chess_icon(path: Path, name: str) -> None:
@@ -1043,7 +1153,7 @@ def human_name(model_name: str) -> str:
 
 
 def write_bedrock_pack(bedrock_dir: Path, java_dir: Path, ids: dict[int, str]) -> None:
-    """Compile a complete All-In-One Bedrock/Geyser .mcpack with all 200 item icons and item_texture.json."""
+    """Compile a complete All-In-One Bedrock/Geyser .mcpack with all item icons and item_texture.json."""
     from PIL import Image, ImageDraw
 
     if bedrock_dir.exists():
@@ -1057,21 +1167,21 @@ def write_bedrock_pack(bedrock_dir: Path, java_dir: Path, ids: dict[int, str]) -
         "format_version": 2,
         "header": {
             "name": "GameCraft All-In-One (Bedrock/Geyser)",
-            "description": "All 8 GameCraft board & card game textures, custom items, and UI icons for GeyserMC",
+            "description": "All 9 GameCraft board & card game textures, custom items, and UI icons for GeyserMC",
             "uuid": "0fe9e1f9-cb0f-4a78-8e94-5a2450a4c18a",
-            "version": [1, 1, 0],
+            "version": [1, 2, 0],
             "min_engine_version": [1, 21, 0],
         },
         "modules": [
             {
                 "type": "resources",
                 "uuid": "d7fd0dc8-8d42-49c5-b18a-d9e6c16779c4",
-                "version": [1, 1, 0],
+                "version": [1, 2, 0],
             }
         ],
         "metadata": {
             "authors": ["TIS199"],
-            "license": "MIT",
+            "license": "LGPL-3.0-only",
         },
     }
     (bedrock_dir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
@@ -1086,7 +1196,7 @@ def write_bedrock_pack(bedrock_dir: Path, java_dir: Path, ids: dict[int, str]) -
     texture_data: dict[str, dict] = {}
     lang_lines = [
         "pack.name=GameCraft All-In-One (Bedrock/Geyser)",
-        "pack.description=All 8 GameCraft board & card game textures and custom items for GeyserMC",
+        "pack.description=All 9 GameCraft board & card game textures and custom items for GeyserMC",
     ]
 
     for _, name in sorted(ids.items()):
@@ -1095,7 +1205,14 @@ def write_bedrock_pack(bedrock_dir: Path, java_dir: Path, ids: dict[int, str]) -
         src_png = java_dir / f"assets/gamecraft/textures/item/{name}.png"
         dst_png = items_tex_dir / f"{tex_key}.png"
         if src_png.is_file():
-            shutil.copy2(src_png, dst_png)
+            # Preserve portrait 5:7 aspect ratio on square Bedrock UI icons for UNO/Solitaire cards!
+            if name.startswith("uno-card-") or name.startswith("solitaire-card-") or name in ("uno-draw-pile", "solitaire-deck", "solitaire-slot"):
+                raw = Image.open(src_png).convert("RGBA").resize((90, 126), Image.Resampling.LANCZOS)
+                square = Image.new("RGBA", (128, 128), (0, 0, 0, 0))
+                square.paste(raw, (19, 1), raw)
+                square.save(dst_png)
+            else:
+                shutil.copy2(src_png, dst_png)
         else:
             draw_chess_icon(dst_png, name)
         texture_data[tex_key] = {"textures": f"textures/items/{tex_key}"}
@@ -1116,18 +1233,21 @@ def write_bedrock_pack(bedrock_dir: Path, java_dir: Path, ids: dict[int, str]) -
 
 
 def write_geyser_mappings_json(target: Path, ids: dict[int, str]) -> None:
-    """Write Geyser v2 JSON custom item mappings for standalone custom_mappings/ installations."""
+    """Write valid Geyser v2 JSON custom item mappings for standalone custom_mappings/ installations."""
     target.parent.mkdir(parents=True, exist_ok=True)
     paper_items = []
     for model_id, name in sorted(ids.items()):
         safe = name.replace("-", "_")
         paper_items.append({
-            "name": safe,
-            "custom_model_data": model_id,
-            "model": f"gamecraft:{name}",
+            "type": "definition",
+            "bedrock_identifier": f"gamecraft:{safe}",
             "display_name": human_name(name),
-            "icon": f"gamecraft_{safe}",
-            "allow_offhand": True,
+            "model": f"gamecraft:{name}",
+            "custom_model_data": model_id,
+            "bedrock_options": {
+                "icon": f"gamecraft_{safe}",
+                "allow_offhand": True,
+            },
         })
     payload = {
         "format_version": 2,

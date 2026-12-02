@@ -19,23 +19,38 @@ import net.md_5.bungee.api.event.ServerSwitchEvent;
 import net.md_5.bungee.api.plugin.Command;
 import net.md_5.bungee.api.plugin.Listener;
 import net.md_5.bungee.api.plugin.Plugin;
+import net.md_5.bungee.api.plugin.TabExecutor;
+import net.md_5.bungee.api.scheduler.ScheduledTask;
 import net.md_5.bungee.event.EventHandler;
 
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * BungeeCord proxy companion for GameCraft.
- * Routes cross-server room invitations, switches accepting players to the host's lobby server,
- * and broadcasts network-wide active match & player presence to backend Paper servers.
+ * Routes cross-server room invitations (with multi-invite support and safe connect callbacks),
+ * optional HMAC-SHA256 channel signing, and debounced network-wide status broadcasts.
  */
 public final class GameCraftBungeePlugin extends Plugin implements Listener {
     public static final String CHANNEL = "gamecraft:proxy";
@@ -47,20 +62,44 @@ public final class GameCraftBungeePlugin extends Plugin implements Listener {
     private record PendingTransferJoin(UUID hostId, UUID inviteeId, String inviteeName, String targetServer, long expiresAt) { }
 
     private final Map<String, BackendStatus> backendStates = new ConcurrentHashMap<>();
-    private final Map<UUID, CrossInvite> pendingInvites = new ConcurrentHashMap<>();
+    private final Map<UUID, CopyOnWriteArrayList<CrossInvite>> pendingInvites = new ConcurrentHashMap<>();
     private final Map<UUID, PendingTransferJoin> pendingTransfers = new ConcurrentHashMap<>();
+    private final AtomicBoolean broadcastScheduled = new AtomicBoolean(false);
+    private volatile String sharedSecret = "";
+    private ScheduledTask periodicTask;
 
     @Override
     public void onEnable() {
+        this.sharedSecret = loadSecret();
         getProxy().registerChannel(CHANNEL);
         getProxy().getPluginManager().registerListener(this, this);
         getProxy().getPluginManager().registerCommand(this, new NetworkCommand());
-        getProxy().getScheduler().schedule(this, this::broadcastNetworkState, 10L, 10L, TimeUnit.SECONDS);
-        getLogger().info("GameCraft BungeeCord companion enabled on channel " + CHANNEL + ".");
+        this.periodicTask = getProxy().getScheduler().schedule(this, this::broadcastNetworkState, 10L, 10L, TimeUnit.SECONDS);
+        getLogger().info("GameCraft BungeeCord companion enabled on channel " + CHANNEL
+                + (sharedSecret.isEmpty() ? "." : " (HMAC signed)."));
+    }
+
+    private String loadSecret() {
+        try {
+            if (getDataFolder() != null) {
+                Path file = getDataFolder().toPath().resolve("secret.txt");
+                if (Files.isRegularFile(file)) {
+                    String s = Files.readString(file, StandardCharsets.UTF_8).trim();
+                    if (!s.isEmpty()) return s;
+                }
+            }
+        } catch (IOException ignored) { }
+        String env = System.getenv("GAMECRAFT_PROXY_SECRET");
+        return env == null ? "" : env.trim();
     }
 
     @Override
     public void onDisable() {
+        if (periodicTask != null) {
+            periodicTask.cancel();
+            periodicTask = null;
+        }
+        getProxy().getScheduler().cancel(this);
         getProxy().unregisterChannel(CHANNEL);
         backendStates.clear();
         pendingInvites.clear();
@@ -70,30 +109,38 @@ public final class GameCraftBungeePlugin extends Plugin implements Listener {
     @EventHandler
     public void onPluginMessage(PluginMessageEvent event) {
         if (!CHANNEL.equals(event.getTag())) return;
-        // Always cancel forwarding so clients can never spoof or intercept internal proxy packets.
         event.setCancelled(true);
         if (!(event.getSender() instanceof Server backend)) {
             getLogger().warning("Blocked spoofed gamecraft:proxy packet from non-server sender: " + event.getSender());
             return;
         }
         String backendName = backend.getInfo().getName();
-        JsonObject packet = decodePacket(event.getData());
+        JsonObject packet = decodePacket(event.getData(), sharedSecret);
         if (packet == null) return;
         try {
             if (!packet.has("protocol") || packet.get("protocol").getAsInt() != PROTOCOL) return;
             String kind = packet.has("kind") ? packet.get("kind").getAsString() : "";
             switch (kind) {
                 case "heartbeat" -> {
-                    int games = packet.has("activeGames") ? packet.get("activeGames").getAsInt() : 0;
-                    int modules = packet.has("loadedModules") ? packet.get("loadedModules").getAsInt() : 0;
+                    int games = Math.max(0, packet.has("activeGames") ? packet.get("activeGames").getAsInt() : 0);
+                    int modules = Math.max(0, packet.has("loadedModules") ? packet.get("loadedModules").getAsInt() : 0);
                     backendStates.put(backendName, new BackendStatus(backendName, games, modules, Instant.now().getEpochSecond()));
-                    broadcastNetworkState();
+                    scheduleDebouncedBroadcast();
                 }
                 case "cross_invite" -> handleCrossInvite(backendName, packet);
                 case "cross_accept_request" -> handleCrossAcceptRequest(packet);
                 default -> { }
             }
         } catch (RuntimeException ignored) { }
+    }
+
+    private void scheduleDebouncedBroadcast() {
+        if (broadcastScheduled.compareAndSet(false, true)) {
+            getProxy().getScheduler().schedule(this, () -> {
+                broadcastScheduled.set(false);
+                broadcastNetworkState();
+            }, 2L, TimeUnit.SECONDS);
+        }
     }
 
     private void handleCrossInvite(String hostServer, JsonObject packet) {
@@ -115,8 +162,10 @@ public final class GameCraftBungeePlugin extends Plugin implements Listener {
                 }
                 return;
             }
-            pendingInvites.put(target.getUniqueId(),
-                    new CrossInvite(hostId, hostName, hostServer, gameId, Instant.now().getEpochSecond()));
+            CopyOnWriteArrayList<CrossInvite> list = pendingInvites.computeIfAbsent(
+                    target.getUniqueId(), ignored -> new CopyOnWriteArrayList<>());
+            list.removeIf(inv -> inv.hostId().equals(hostId));
+            list.add(new CrossInvite(hostId, hostName, hostServer, gameId, Instant.now().getEpochSecond()));
 
             TextComponent msg = new TextComponent("[✦ GameCraft] ");
             msg.setColor(ChatColor.GOLD);
@@ -156,15 +205,15 @@ public final class GameCraftBungeePlugin extends Plugin implements Listener {
 
     private void acceptInviteAndTransfer(ProxiedPlayer player, String requestedHost) {
         long now = Instant.now().getEpochSecond();
-        CrossInvite invite = pendingInvites.get(player.getUniqueId());
-        if (invite == null || now - invite.createdAt() > INVITE_TTL_SECONDS
-                || (!requestedHost.isBlank() && !invite.hostName().equalsIgnoreCase(requestedHost))) {
+        CopyOnWriteArrayList<CrossInvite> list = pendingInvites.get(player.getUniqueId());
+        if (list != null) list.removeIf(inv -> now - inv.createdAt() > INVITE_TTL_SECONDS);
+        CrossInvite invite = findMatchingInvite(list, requestedHost);
+        if (invite == null) {
             TextComponent err = new TextComponent("[GameCraft] You have no active cross-server GameCraft invitation.");
             err.setColor(ChatColor.RED);
             player.sendMessage(err);
             return;
         }
-        pendingInvites.remove(player.getUniqueId());
         ServerInfo targetServer = getProxy().getServerInfo(invite.serverName());
         if (targetServer == null) {
             TextComponent err = new TextComponent("[GameCraft] Target server '" + invite.serverName() + "' is unavailable.");
@@ -176,17 +225,40 @@ public final class GameCraftBungeePlugin extends Plugin implements Listener {
                 player.getName(), invite.serverName(), now + 20);
         pendingTransfers.put(player.getUniqueId(), transfer);
 
-        String currentServer = player.getServer() == null ? "" : player.getServer().getInfo().getName();
-        if (currentServer.equalsIgnoreCase(invite.serverName())) {
-            deliverCrossAccept(targetServer, transfer);
+        Server current = player.getServer();
+        if (current != null && current.getInfo().getName().equalsIgnoreCase(invite.serverName())) {
+            list.remove(invite);
+            deliverCrossAccept(current, transfer);
             pendingTransfers.remove(player.getUniqueId());
         } else {
             TextComponent info = new TextComponent("[GameCraft] Connecting you to " + invite.serverName()
                     + " to join " + invite.hostName() + "'s room...");
             info.setColor(ChatColor.GREEN);
             player.sendMessage(info);
-            player.connect(targetServer);
+            player.connect(targetServer, (result, error) -> {
+                if (!Boolean.TRUE.equals(result) || error != null) {
+                    pendingTransfers.remove(player.getUniqueId(), transfer);
+                    TextComponent fail = new TextComponent("[GameCraft] Could not switch to "
+                            + invite.serverName() + "; your invitation is still active.");
+                    fail.setColor(ChatColor.RED);
+                    player.sendMessage(fail);
+                } else if (list != null) {
+                    list.remove(invite);
+                }
+            });
         }
+    }
+
+    private static CrossInvite findMatchingInvite(List<CrossInvite> list, String requestedHost) {
+        if (list == null || list.isEmpty()) return null;
+        if (requestedHost == null || requestedHost.isBlank()) {
+            return list.get(list.size() - 1);
+        }
+        for (int i = list.size() - 1; i >= 0; i--) {
+            CrossInvite inv = list.get(i);
+            if (inv.hostName().equalsIgnoreCase(requestedHost.trim())) return inv;
+        }
+        return null;
     }
 
     @EventHandler
@@ -195,7 +267,7 @@ public final class GameCraftBungeePlugin extends Plugin implements Listener {
         PendingTransferJoin transfer = pendingTransfers.remove(player.getUniqueId());
         if (transfer == null || Instant.now().getEpochSecond() > transfer.expiresAt()) return;
         if (player.getServer() != null && player.getServer().getInfo().getName().equalsIgnoreCase(transfer.targetServer())) {
-            deliverCrossAccept(player.getServer().getInfo(), transfer);
+            deliverCrossAccept(player.getServer(), transfer);
         }
     }
 
@@ -206,20 +278,26 @@ public final class GameCraftBungeePlugin extends Plugin implements Listener {
         pendingTransfers.remove(id);
     }
 
-    private void deliverCrossAccept(ServerInfo server, PendingTransferJoin transfer) {
+    private void deliverCrossAccept(Server server, PendingTransferJoin transfer) {
         JsonObject msg = new JsonObject();
         msg.addProperty("protocol", PROTOCOL);
         msg.addProperty("kind", "cross_accept");
         msg.addProperty("hostId", transfer.hostId().toString());
         msg.addProperty("inviteeId", transfer.inviteeId().toString());
         msg.addProperty("inviteeName", transfer.inviteeName());
-        byte[] encoded = encodePacket(msg);
-        if (encoded != null) server.sendData(CHANNEL, encoded, true);
+        byte[] encoded = encodePacket(msg, sharedSecret);
+        if (encoded != null) server.sendData(CHANNEL, encoded);
     }
 
     private void broadcastNetworkState() {
         long now = Instant.now().getEpochSecond();
         backendStates.entrySet().removeIf(e -> now - e.getValue().updatedAt() > 45);
+        pendingTransfers.entrySet().removeIf(e -> now > e.getValue().expiresAt());
+        pendingInvites.forEach((uid, list) -> {
+            list.removeIf(inv -> now - inv.createdAt() > INVITE_TTL_SECONDS);
+            if (list.isEmpty()) pendingInvites.remove(uid, list);
+        });
+
         int totalGames = backendStates.values().stream().mapToInt(BackendStatus::activeGames).sum();
 
         JsonObject state = new JsonObject();
@@ -233,15 +311,15 @@ public final class GameCraftBungeePlugin extends Plugin implements Listener {
             p.addProperty("uuid", online.getUniqueId().toString());
             p.addProperty("name", online.getName());
             p.addProperty("server", online.getServer() == null ? "" : online.getServer().getInfo().getName());
-            int entryBytes = p.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length + 1;
+            int entryBytes = p.toString().getBytes(StandardCharsets.UTF_8).length + 1;
             if (estimatedBytes + entryBytes > 14_000) break;
             estimatedBytes += entryBytes;
             players.add(p);
         }
         state.add("players", players);
-        byte[] encoded = encodePacket(state);
+        byte[] encoded = encodePacket(state, sharedSecret);
         if (encoded == null) return;
-        for (ServerInfo server : getProxy().getServers().values()) {
+        for (ServerInfo server : new ArrayList<>(getProxy().getServers().values())) {
             if (!server.getPlayers().isEmpty()) {
                 server.sendData(CHANNEL, encoded, false);
             }
@@ -249,28 +327,63 @@ public final class GameCraftBungeePlugin extends Plugin implements Listener {
     }
 
     public static byte[] encodePacket(JsonObject json) {
+        return encodePacket(json, "");
+    }
+
+    public static byte[] encodePacket(JsonObject json, String secret) {
         try {
+            JsonObject payload = json;
+            if (secret != null && !secret.isBlank()) {
+                JsonObject wrapped = new JsonObject();
+                String body = json.toString();
+                wrapped.addProperty("payload", body);
+                wrapped.addProperty("sig", hmacHex(secret, body));
+                payload = wrapped;
+            }
             ByteArrayOutputStream raw = new ByteArrayOutputStream();
             try (DataOutputStream out = new DataOutputStream(raw)) {
-                out.writeUTF(json.toString());
+                out.writeUTF(payload.toString());
             }
             return raw.toByteArray();
-        } catch (IOException ignored) {
+        } catch (IOException | GeneralSecurityException ignored) {
             return null;
         }
     }
 
     public static JsonObject decodePacket(byte[] bytes) {
+        return decodePacket(bytes, "");
+    }
+
+    public static JsonObject decodePacket(byte[] bytes, String secret) {
         if (bytes == null || bytes.length == 0 || bytes.length > 16_384) return null;
         try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes))) {
             JsonElement parsed = JsonParser.parseString(in.readUTF());
-            return parsed.isJsonObject() ? parsed.getAsJsonObject() : null;
-        } catch (IOException | RuntimeException ignored) {
+            if (!parsed.isJsonObject()) return null;
+            JsonObject obj = parsed.getAsJsonObject();
+            if (secret != null && !secret.isBlank()) {
+                if (!obj.has("payload") || !obj.has("sig")) return null;
+                String body = obj.get("payload").getAsString();
+                String sig = obj.get("sig").getAsString();
+                String expected = hmacHex(secret, body);
+                if (!MessageDigest.isEqual(sig.getBytes(StandardCharsets.UTF_8), expected.getBytes(StandardCharsets.UTF_8))) {
+                    return null;
+                }
+                JsonElement inner = JsonParser.parseString(body);
+                return inner.isJsonObject() ? inner.getAsJsonObject() : null;
+            }
+            return obj;
+        } catch (IOException | GeneralSecurityException | RuntimeException ignored) {
             return null;
         }
     }
 
-    private final class NetworkCommand extends Command {
+    private static String hmacHex(String secret, String message) throws GeneralSecurityException {
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        return HexFormat.of().formatHex(mac.doFinal(message.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    private final class NetworkCommand extends Command implements TabExecutor {
         NetworkCommand() {
             super("gcnetwork", null, "gcn");
         }
@@ -294,6 +407,15 @@ public final class GameCraftBungeePlugin extends Plugin implements Listener {
                     + getProxy().getOnlineCount() + " player(s)");
             line.setColor(ChatColor.GOLD);
             sender.sendMessage(line);
+        }
+
+        @Override
+        public Iterable<String> onTabComplete(CommandSender sender, String[] args) {
+            if (args.length <= 1) {
+                String prefix = args.length == 0 ? "" : args[0].toLowerCase(Locale.ROOT);
+                return List.of("status", "join").stream().filter(s -> s.startsWith(prefix)).toList();
+            }
+            return List.of();
         }
     }
 }

@@ -20,7 +20,7 @@ class GameCraftGeyserModelsTest {
     @Test
     void geyserCatalogMatchesEveryJavaItemAndBedrockIconTexture() {
         List<GameCraftGeyserModels.ModelSpec> specs = GameCraftGeyserModels.all();
-        assertEquals(200, specs.size(), "Expected 200 custom item definitions for Geyser");
+        assertEquals(217, specs.size(), "Expected 217 custom item definitions for Geyser");
 
         Set<Integer> cmds = new HashSet<>();
         Set<String> bedrockNames = new HashSet<>();

@@ -30,6 +30,55 @@ public interface GameModule {
         return false;
     }
 
+    /** Optional display author shown in {@code /gc modules info <id>}. */
+    default String author() {
+        return "Community";
+    }
+
+    /** Optional item model key for this module's 3D table (falls back to {@code table-wood} when unavailable). */
+    default String tableModelKey() {
+        return "table-wood";
+    }
+
+    /** Optional item model key for this module's 3D chair (falls back to {@code chair-chess} when unavailable). */
+    default String chairModelKey() {
+        return "chair-chess";
+    }
+
+    /** Returns {@code true} when this game uses per-viewer private hand options ({@code play:}/{@code hand:}). */
+    default boolean hasPrivateHands() {
+        return false;
+    }
+
+    /** Returns {@code true} when this game supports mutual draw offers via Hotbar Slot 2 / 2D button. */
+    default boolean supportsDrawOffer() {
+        return false;
+    }
+
+    /** Timer presets shown in game setup and room timer dialogs. */
+    default List<MatchTimerConfig.Preset> timerPresets() {
+        return MatchTimerConfig.presetsForGame(descriptor().id());
+    }
+
+    /** Default timeout policy when a timer expires. */
+    default MatchTimerConfig.TimeoutBehavior defaultTimeoutBehavior() {
+        return MatchTimerConfig.defaultTimeoutBehavior(descriptor().id());
+    }
+
+    /** Supported timeout policies selectable by the host. */
+    default List<MatchTimerConfig.TimeoutBehavior> supportedTimeoutBehaviors() {
+        return MatchTimerConfig.supportedTimeoutBehaviors(descriptor().id());
+    }
+
+    /**
+     * Optional hook invoked when one participant forfeits or disconnects from a multiplayer match.
+     * Return {@code true} if the module handled removing/eliminating that seat itself (keeping remaining
+     * participants playing or ending the match with the proper winner); return {@code false} for default handling.
+     */
+    default boolean onPlayerForfeit(GameSession session, UUID playerId) {
+        return false;
+    }
+
     default void onLoad(GameModuleContext context) throws Exception {
     }
 

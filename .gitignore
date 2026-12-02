@@ -24,6 +24,7 @@ docs/docs.zip
 
 # IDE & editor files
 .idea/
+.vscode/
 *.iml
 *.ipr
 *.iws

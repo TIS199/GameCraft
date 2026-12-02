@@ -116,7 +116,31 @@ public final class ChineseCheckersBoard {
     }
 
     public int scoreMove(Move move, int player) {
-        return distanceToGoal(move.from(), player) - distanceToGoal(move.to(), player);
+        boolean fromInGoal = goals.get(player).contains(move.from());
+        boolean toInGoal = goals.get(player).contains(move.to());
+        int distFrom = distanceToGoal(move.from(), player);
+        int distTo = distanceToGoal(move.to(), player);
+        int progress = (distFrom - distTo) * 10;
+        if (!fromInGoal && toInGoal) {
+            progress += 25;
+        } else if (fromInGoal && toInGoal) {
+            // Avoid oscillating marbles already inside the goal arm; only prefer moving deeper to the tip.
+            int fromDepth = goalDepth(move.from(), player);
+            int toDepth = goalDepth(move.to(), player);
+            progress = (toDepth - fromDepth) * 6 - 4;
+        } else {
+            // Gently prefer advancing trailing marbles so the bot never strands its back piece
+            progress += Math.min(8, distFrom / 2);
+        }
+        return progress;
+    }
+
+    private int goalDepth(HexPosition pos, int player) {
+        int bestStart = Integer.MAX_VALUE;
+        for (HexPosition s : starts.get(player)) {
+            bestStart = Math.min(bestStart, hexDistance(pos, s));
+        }
+        return bestStart;
     }
 
     private void initPositions() {

@@ -11,13 +11,13 @@ import io.github.tis199.gamecraft.client.render.GameBoardRenderer;
 import io.github.tis199.gamecraft.client.screen.GameCraftToast;
 import io.github.tis199.gamecraft.client.screen.UnoHandScreen;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.C2SPlayChannelEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.networking.v1.PacketSender;
-import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.NbtComponent;
@@ -34,8 +34,20 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public final class GameCraftClient implements ClientModInitializer {
     public static final int PROTOCOL = 1;
+    private static final int MAX_HELLO_ATTEMPTS = 15;
+    private static final int HELLO_RETRY_TICKS = 20;
+
     private static final Map<UUID, GameSceneState> SCENES = new ConcurrentHashMap<>();
     private static volatile Map<UUID, FurnitureState> furnitureMap = Map.of();
+    private static volatile boolean helloAcked;
+    private static int helloCooldownTicks;
+    private static int helloAttempts;
+
+    private static void resetHandshake() {
+        helloAcked = false;
+        helloCooldownTicks = 0;
+        helloAttempts = 0;
+    }
 
     @Override
     public void onInitializeClient() {
@@ -48,10 +60,11 @@ public final class GameCraftClient implements ClientModInitializer {
             GameBoardRenderer.clearAll();
             SCENES.clear();
             furnitureMap = Map.of();
+            resetHandshake();
             sendHello(sender);
         });
         C2SPlayChannelEvents.REGISTER.register((handler, sender, client, channels) -> {
-            if (channels.contains(ClientPayload.ID.id())) {
+            if (channels.contains(ClientPayload.ID.id()) && !helloAcked) {
                 sendHello(sender);
             }
         });
@@ -59,6 +72,20 @@ public final class GameCraftClient implements ClientModInitializer {
             GameBoardRenderer.clearAll();
             SCENES.clear();
             furnitureMap = Map.of();
+            resetHandshake();
+        });
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (helloAcked || helloAttempts >= MAX_HELLO_ATTEMPTS || client.getNetworkHandler() == null) return;
+            if (!ClientPlayNetworking.canSend(ClientPayload.ID)) return;
+            if (helloCooldownTicks > 0) {
+                helloCooldownTicks--;
+                return;
+            }
+            helloAttempts++;
+            helloCooldownTicks = HELLO_RETRY_TICKS;
+            try {
+                ClientPlayNetworking.send(new ClientPayload(base("hello").toString()));
+            } catch (RuntimeException ignored) { }
         });
 
         WorldRenderEvents.BEFORE_ENTITIES.register(GameBoardRenderer::render);
@@ -139,6 +166,7 @@ public final class GameCraftClient implements ClientModInitializer {
             if (packet.get("protocol").getAsInt() != PROTOCOL) return;
             switch (packet.get("kind").getAsString()) {
                 case "scene" -> {
+                    helloAcked = true;
                     GameSceneState scene = GameSceneState.parse(json);
                     SCENES.put(scene.sessionId(), scene);
                 }
@@ -147,8 +175,9 @@ public final class GameCraftClient implements ClientModInitializer {
                     SCENES.remove(sessionId);
                     client.execute(() -> GameBoardRenderer.clearSession(sessionId));
                 }
-                case "hello_ack" -> { }
+                case "hello_ack" -> helloAcked = true;
                 case "open_hand" -> {
+                    helloAcked = true;
                     GameSceneState scene = GameSceneState.parse(json);
                     SCENES.put(scene.sessionId(), scene);
                     client.execute(() -> client.setScreen(new UnoHandScreen(scene)));

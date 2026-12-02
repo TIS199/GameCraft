@@ -1,11 +1,16 @@
 package io.github.tis199.gamecraft.paper.furniture;
 
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import io.github.tis199.gamecraft.api.FurnitureService;
 import io.github.tis199.gamecraft.api.GameLocation;
 import io.github.tis199.gamecraft.api.GameSession;
 import io.github.tis199.gamecraft.paper.GameCraftPlugin;
+import io.github.tis199.gamecraft.paper.module.GameModuleManager;
 import io.github.tis199.gamecraft.paper.platform.PaperScheduler;
 import io.github.tis199.gamecraft.paper.session.GameSessionManagerImpl;
 import io.papermc.paper.datacomponent.DataComponentTypes;
@@ -34,6 +39,8 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockExplodeEvent;
+import org.bukkit.event.block.BlockPistonExtendEvent;
+import org.bukkit.event.block.BlockPistonRetractEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
@@ -41,12 +48,17 @@ import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRegisterChannelEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
+import org.bukkit.event.world.WorldLoadEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -56,21 +68,26 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Pattern;
 
 /**
  * Places normal server-side collision blocks (top slabs for tables, invisible barriers for chairs)
- * while the GameCraft Fabric client mod renders full 3D custom tables, legs, and upholstered chairs.
+ * while the GameCraft Fabric/NeoForge client mods render full 3D custom tables, legs, and upholstered chairs.
+ * Permanent tables & chairs are persisted across restarts in {@code plugins/GameCraft/furniture.json}.
  */
 public final class FurnitureManager implements FurnitureService, Listener, AutoCloseable {
     private static final String FURNITURE_CHANNEL = "gamecraft:furniture";
     private static final int PROTOCOL = 1;
     private static final int MAX_PACKET_BYTES = 30_000;
     private static final double VIEW_DISTANCE_SQUARED = 64.0 * 64.0;
+    private static final Pattern VALID_GAME_ID = Pattern.compile("[a-z][a-z0-9-]{1,31}");
+    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Sound PLACE_SOUND = Sound.sound(Key.key("minecraft:block.wood.place"), Sound.Source.BLOCK, 0.9f, 1.0f);
 
     private final GameCraftPlugin plugin;
     private final PaperScheduler scheduler;
     private final GameSessionManagerImpl sessions;
+    private final Path persistenceFile;
     private final NamespacedKey furnitureKey;
     private final NamespacedKey kindKey;
     private final NamespacedKey tableItemKey;
@@ -92,19 +109,55 @@ public final class FurnitureManager implements FurnitureService, Listener, AutoC
         this.plugin = plugin;
         this.scheduler = scheduler;
         this.sessions = sessions;
+        this.persistenceFile = plugin.getDataFolder().toPath().resolve("furniture.json");
         this.furnitureKey = new NamespacedKey(plugin, "furniture-id");
         this.kindKey = new NamespacedKey(plugin, "furniture-kind");
         this.tableItemKey = new NamespacedKey(plugin, "table-item");
         this.chairItemKey = new NamespacedKey(plugin, "chair-item");
         Bukkit.getMessenger().registerOutgoingPluginChannel(plugin, FURNITURE_CHANNEL);
         Bukkit.getPluginManager().registerEvents(this, plugin);
+        loadPersistedFurniture();
     }
 
-    private static String title(String id) {
-        return switch (id) {
+    public static String tableModelFor(String gameId) {
+        if (gameId == null || gameId.isBlank()) return "table-generic";
+        String id = gameId.trim().toLowerCase(Locale.ROOT);
+        if (GameModuleManager.isOfficialId(id)) return "table-" + id;
+        return "table-generic";
+    }
+
+    public static String chairModelFor(String gameId) {
+        if (gameId == null || gameId.isBlank()) return "chair-generic";
+        String id = gameId.trim().toLowerCase(Locale.ROOT);
+        if (GameModuleManager.isOfficialId(id)) return "chair-" + id;
+        return "chair-generic";
+    }
+
+    public boolean isGameCraftSeat(Entity entity) {
+        return entity instanceof ArmorStand
+                && "seat".equals(entity.getPersistentDataContainer().get(kindKey, PersistentDataType.STRING));
+    }
+
+    private String title(String id) {
+        if (id == null || id.isBlank()) return "GameCraft";
+        if (plugin.moduleManager() != null) {
+            var mod = plugin.moduleManager().getModule(id);
+            if (mod.isPresent()) return mod.get().descriptor().displayName();
+        }
+        return switch (id.toLowerCase(Locale.ROOT)) {
             case "uno" -> "UNO";
             case "chinese-checkers" -> "Chinese Checkers";
-            default -> id.substring(0, 1).toUpperCase(Locale.ROOT) + id.substring(1);
+            case "blackjack" -> "Blackjack";
+            default -> {
+                String[] parts = id.split("-");
+                StringBuilder sb = new StringBuilder();
+                for (String p : parts) {
+                    if (p.isEmpty()) continue;
+                    if (!sb.isEmpty()) sb.append(' ');
+                    sb.append(Character.toUpperCase(p.charAt(0))).append(p.substring(1));
+                }
+                yield sb.isEmpty() ? "GameCraft" : sb.toString();
+            }
         };
     }
 
@@ -116,9 +169,10 @@ public final class FurnitureManager implements FurnitureService, Listener, AutoC
         tableSizes.put(furnitureId, new int[]{width, depth});
         GameLocation center = offset(target, width / 2.0, 1.0, depth / 2.0);
         tableOrigins.put(furnitureId, center);
-        BlockData top = Material.DARK_OAK_SLAB.createBlockData();
+        BlockData top = Material.SPRUCE_SLAB.createBlockData();
         ((Slab) top).setType(Slab.Type.TOP);
         placeTableBlocks(furnitureId, target, width, depth, top);
+        savePersistedFurniture();
         publishFurniture();
         return furnitureId;
     }
@@ -128,7 +182,7 @@ public final class FurnitureManager implements FurnitureService, Listener, AutoC
         TableStyle style = TableStyle.forGame(gameId);
         ItemStack item = ItemStack.of(Material.PAPER);
         if (plugin.viaVersion() == null || plugin.viaVersion().supportsItemModelComponent(recipient.getUniqueId())) {
-            item.setData(DataComponentTypes.ITEM_MODEL, Key.key("gamecraft", "table-" + style.id()));
+            item.setData(DataComponentTypes.ITEM_MODEL, Key.key("gamecraft", style.tableModel()));
         }
         item.setData(DataComponentTypes.CUSTOM_NAME, Component.text(title(style.id()) + " Table", NamedTextColor.GOLD)
                 .decoration(TextDecoration.ITALIC, false));
@@ -146,7 +200,7 @@ public final class FurnitureManager implements FurnitureService, Listener, AutoC
         TableStyle style = TableStyle.forGame(gameId);
         ItemStack item = ItemStack.of(Material.PAPER);
         if (plugin.viaVersion() == null || plugin.viaVersion().supportsItemModelComponent(recipient.getUniqueId())) {
-            item.setData(DataComponentTypes.ITEM_MODEL, Key.key("gamecraft", "chair-" + style.id()));
+            item.setData(DataComponentTypes.ITEM_MODEL, Key.key("gamecraft", style.chairModel()));
         }
         item.setData(DataComponentTypes.CUSTOM_NAME, Component.text(title(style.id()) + " Chair", NamedTextColor.AQUA)
                 .decoration(TextDecoration.ITALIC, false));
@@ -167,15 +221,21 @@ public final class FurnitureManager implements FurnitureService, Listener, AutoC
 
     @Override
     public UUID placeGameTable(String gameId, GameLocation target) {
+        return placeGameTableInternal(UUID.randomUUID(), gameId, target, false, true);
+    }
+
+    private UUID placeGameTableInternal(UUID furnitureId, String gameId, GameLocation target,
+                                        boolean temporary, boolean persist) {
         TableStyle style = TableStyle.forGame(gameId);
-        UUID furnitureId = UUID.randomUUID();
         locations.put(furnitureId, target);
         tableGames.put(furnitureId, style.id());
         tableSizes.put(furnitureId, new int[]{style.width(), style.depth()});
         tableOrigins.put(furnitureId, offset(target, style.width() / 2.0, 1.0, style.depth() / 2.0));
+        if (temporary) temporaryTables.add(furnitureId);
         BlockData top = Material.SPRUCE_SLAB.createBlockData();
         ((Slab) top).setType(Slab.Type.TOP);
         placeTableBlocks(furnitureId, target, style.width(), style.depth(), top);
+        if (!temporary && persist) savePersistedFurniture();
         publishFurniture();
         return furnitureId;
     }
@@ -189,7 +249,7 @@ public final class FurnitureManager implements FurnitureService, Listener, AutoC
                 player.getLocation().getY(), player.getLocation().getZ());
         List<GameSession> active = sessions.getActiveSessions();
         Optional<Map.Entry<UUID, GameLocation>> existing = tableOrigins.entrySet().stream()
-                .filter(entry -> gameId.equals(tableGames.get(entry.getKey())))
+                .filter(entry -> gameId.equalsIgnoreCase(tableGames.get(entry.getKey())))
                 .filter(entry -> entry.getValue().worldId().equals(playerPosition.worldId()))
                 .filter(entry -> squaredDistance(entry.getValue(), playerPosition) <= 16.0 * 16.0)
                 .filter(entry -> !isOccupied(entry.getValue(), active))
@@ -246,8 +306,7 @@ public final class FurnitureManager implements FurnitureService, Listener, AutoC
         double floorY = Math.floor(surfaceCenter.y()) - 1.0;
         GameLocation corner = new GameLocation(surfaceCenter.worldId(), centerX - style.width() / 2.0,
                 floorY, centerZ - style.depth() / 2.0);
-        UUID id = placeGameTable(gameId, corner);
-        if (temporary) temporaryTables.add(id);
+        UUID id = placeGameTableInternal(UUID.randomUUID(), gameId, corner, temporary, !temporary);
         return new GameTablePlacement(tableOrigins.getOrDefault(id, surfaceCenter), id, temporary);
     }
 
@@ -262,33 +321,38 @@ public final class FurnitureManager implements FurnitureService, Listener, AutoC
 
     @Override
     public UUID placeChair(GameLocation target) {
-        return placeChairInternal(target, null, null);
+        return placeChairInternal(UUID.randomUUID(), target, null, null, true);
     }
 
     @Override
     public UUID placeGameChair(String gameId, GameLocation target) {
         TableStyle.forGame(gameId);
-        return placeChairInternal(target, gameId.toLowerCase(Locale.ROOT), null);
+        return placeChairInternal(UUID.randomUUID(), target, gameId.toLowerCase(Locale.ROOT), null, true);
     }
 
     /** Places a chair oriented toward the nearest table (or facing away from the placing player). */
     public UUID placePlayerChair(Player placer, String gameId, GameLocation target) {
         if (gameId != null) TableStyle.forGame(gameId);
         float fallbackYaw = snapCardinalYaw(placer.getLocation().getYaw() + 180.0f);
-        return placeChairInternal(target, gameId == null ? null : gameId.toLowerCase(Locale.ROOT), fallbackYaw);
+        return placeChairInternal(UUID.randomUUID(), target, gameId == null ? null : gameId.toLowerCase(Locale.ROOT), fallbackYaw, true);
     }
 
-    private UUID placeChairInternal(GameLocation target, String gameId, Float fallbackYaw) {
-        UUID furnitureId = UUID.randomUUID();
+    private UUID placeChairInternal(UUID furnitureId, GameLocation target, String gameId, Float explicitYaw, boolean persist) {
         locations.put(furnitureId, target);
-        if (gameId != null) chairGames.put(furnitureId, gameId);
-        float seatYaw = resolveChairYaw(target, fallbackYaw == null ? 180.0f : fallbackYaw);
+        if (gameId != null && !gameId.isBlank()) chairGames.put(furnitureId, gameId);
+        float seatYaw = explicitYaw != null ? snapCardinalYaw(explicitYaw) : resolveChairYaw(target, 180.0f);
         chairYaws.put(furnitureId, seatYaw);
 
-        // Normal vanilla BARRIER block gives an invisible 1x1x1 clickable shell so the 3D 4-legged chair never clips.
         BlockData chairBlock = Material.BARRIER.createBlockData();
         scheduleBlock(target, furnitureId, chairBlock, true);
+        spawnSeatEntity(furnitureId, target, seatYaw);
 
+        if (persist) savePersistedFurniture();
+        publishFurniture();
+        return furnitureId;
+    }
+
+    private void spawnSeatEntity(UUID furnitureId, GameLocation target, float seatYaw) {
         scheduler.runAt(target, () -> {
             if (!locations.containsKey(furnitureId)) return;
             Location base = location(target);
@@ -313,14 +377,16 @@ public final class FurnitureManager implements FurnitureService, Listener, AutoC
                 seat.remove();
                 return;
             }
-            seatEntities.put(furnitureId, seat.getUniqueId());
+            UUID old = seatEntities.put(furnitureId, seat.getUniqueId());
+            if (old != null && !old.equals(seat.getUniqueId())) {
+                Entity oldEntity = Bukkit.getEntity(old);
+                if (oldEntity != null) oldEntity.remove();
+            }
             if (!locations.containsKey(furnitureId)) {
                 seatEntities.remove(furnitureId, seat.getUniqueId());
                 seat.remove();
             }
         });
-        publishFurniture();
-        return furnitureId;
     }
 
     private float resolveChairYaw(GameLocation chairBlock, float fallbackYaw) {
@@ -329,7 +395,6 @@ public final class FurnitureManager implements FurnitureService, Listener, AutoC
         if (nearestTable.isPresent()) {
             double dx = nearestTable.get().x() - chairCenter.x();
             double dz = nearestTable.get().z() - chairCenter.z();
-            // Bukkit yaw: 0=+Z, 90=-X, 180=-Z, -90=+X => atan2(-dx, dz)
             float rawYaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
             return snapCardinalYaw(rawYaw);
         }
@@ -353,16 +418,20 @@ public final class FurnitureManager implements FurnitureService, Listener, AutoC
             if (!locations.containsKey(furnitureId)) return;
             Location location = location(at);
             if (location.getWorld() == null) return;
+            int y = location.getBlockY();
+            if (y < location.getWorld().getMinHeight() || y >= location.getWorld().getMaxHeight()) return;
             Block block = location.getBlock();
             BlockKey key = BlockKey.at(at);
             Map<BlockKey, BlockRecord> owned = furnitureBlocks.computeIfAbsent(furnitureId, ignored -> new ConcurrentHashMap<>());
             BlockRecord existing = owned.get(key);
             if (existing == null) {
-                if ((!block.isEmpty() && !block.isPassable()) || block.getState() instanceof TileState) {
+                boolean alreadySamePlaced = block.getBlockData().matches(placed);
+                if (!alreadySamePlaced && ((!block.isEmpty() && !block.isPassable()) || block.getState() instanceof TileState)) {
                     plugin.getLogger().fine("Skipped occupied furniture block at " + key);
                     return;
                 }
-                existing = new BlockRecord(block.getBlockData().clone(), placed.clone());
+                BlockData original = alreadySamePlaced ? Material.AIR.createBlockData() : block.getBlockData().clone();
+                existing = new BlockRecord(original, placed.clone());
                 owned.put(key, existing);
             } else {
                 existing = new BlockRecord(existing.original(), placed.clone());
@@ -385,16 +454,17 @@ public final class FurnitureManager implements FurnitureService, Listener, AutoC
     @Override
     public boolean remove(UUID furnitureId) {
         if (locations.remove(furnitureId) == null) return false;
+        boolean wasTemporary = temporaryTables.remove(furnitureId);
         tableOrigins.remove(furnitureId);
         tableGames.remove(furnitureId);
         tableSizes.remove(furnitureId);
-        temporaryTables.remove(furnitureId);
         chairGames.remove(furnitureId);
         chairYaws.remove(furnitureId);
         UUID seatId = seatEntities.remove(furnitureId);
         chairsByBlock.entrySet().removeIf(entry -> entry.getValue().equals(furnitureId));
         tablesByBlock.entrySet().removeIf(entry -> entry.getValue().equals(furnitureId));
         Map<BlockKey, BlockRecord> blocks = furnitureBlocks.remove(furnitureId);
+        if (!wasTemporary) savePersistedFurniture();
 
         if (!plugin.isEnabled()) {
             removeSeatSync(seatId);
@@ -449,8 +519,34 @@ public final class FurnitureManager implements FurnitureService, Listener, AutoC
 
     public void sync(Player player) {
         UUID playerId = player.getUniqueId();
-        furnitureSyncCells.put(playerId, syncCell(player));
+        furnitureSyncCells.put(playerId, syncCell(player.getLocation()));
         scheduler.runGlobal(() -> sendFurnitureSnapshot(playerId, furnitureSnapshots()));
+    }
+
+    @EventHandler
+    public void onWorldLoad(WorldLoadEvent event) {
+        UUID worldId = event.getWorld().getUID();
+        BlockData slab = Material.SPRUCE_SLAB.createBlockData();
+        ((Slab) slab).setType(Slab.Type.TOP);
+        BlockData barrier = Material.BARRIER.createBlockData();
+        boolean touched = false;
+        for (Map.Entry<UUID, GameLocation> entry : locations.entrySet()) {
+            UUID id = entry.getKey();
+            GameLocation loc = entry.getValue();
+            if (!loc.worldId().equals(worldId)) continue;
+            if (tableOrigins.containsKey(id)) {
+                int[] dims = tableSizes.getOrDefault(id, new int[]{3, 3});
+                placeTableBlocks(id, loc, dims[0], dims[1], slab);
+                touched = true;
+            } else if (chairYaws.containsKey(id)) {
+                scheduleBlock(loc, id, barrier, true);
+                if (!seatEntities.containsKey(id)) {
+                    spawnSeatEntity(id, loc, chairYaws.get(id));
+                }
+                touched = true;
+            }
+        }
+        if (touched) publishFurniture();
     }
 
     @EventHandler
@@ -475,7 +571,9 @@ public final class FurnitureManager implements FurnitureService, Listener, AutoC
         if (event.getTo() == null) return;
         Player player = event.getPlayer();
         if (plugin.boardService() != null && plugin.boardService().isClientModReady(player.getUniqueId())) {
-            sync(player);
+            furnitureSyncCells.put(player.getUniqueId(), syncCell(event.getTo()));
+            UUID playerId = player.getUniqueId();
+            scheduler.runGlobal(() -> sendFurnitureSnapshot(playerId, furnitureSnapshots()));
         }
     }
 
@@ -486,9 +584,9 @@ public final class FurnitureManager implements FurnitureService, Listener, AutoC
                 && event.getFrom().getWorld().equals(event.getTo().getWorld()))) return;
         Player player = event.getPlayer();
         if (plugin.boardService() == null || !plugin.boardService().isClientModReady(player.getUniqueId())) return;
-        SyncCell next = syncCell(player);
+        SyncCell next = syncCell(event.getTo());
         SyncCell previous = furnitureSyncCells.put(player.getUniqueId(), next);
-        if (previous != null && !previous.equals(next)) {
+        if (previous == null || !previous.equals(next)) {
             UUID playerId = player.getUniqueId();
             scheduler.runGlobal(() -> sendFurnitureSnapshot(playerId, furnitureSnapshots()));
         }
@@ -526,6 +624,26 @@ public final class FurnitureManager implements FurnitureService, Listener, AutoC
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onPistonExtend(BlockPistonExtendEvent event) {
+        for (Block block : event.getBlocks()) {
+            if (furnitureAt(block) != null) {
+                event.setCancelled(true);
+                return;
+            }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onPistonRetract(BlockPistonRetractEvent event) {
+        for (Block block : event.getBlocks()) {
+            if (furnitureAt(block) != null) {
+                event.setCancelled(true);
+                return;
+            }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onEntityExplode(EntityExplodeEvent event) {
         event.blockList().removeIf(block -> furnitureAt(block) != null);
     }
@@ -535,9 +653,8 @@ public final class FurnitureManager implements FurnitureService, Listener, AutoC
         event.blockList().removeIf(block -> furnitureAt(block) != null);
     }
 
-    private static SyncCell syncCell(Player player) {
-        Location loc = player.getLocation();
-        return new SyncCell(player.getWorld().getUID(), loc.getBlockX() >> 4, loc.getBlockZ() >> 4);
+    private static SyncCell syncCell(Location loc) {
+        return new SyncCell(loc.getWorld().getUID(), loc.getBlockX() >> 4, loc.getBlockZ() >> 4);
     }
 
     private void publishFurniture() {
@@ -574,7 +691,7 @@ public final class FurnitureManager implements FurnitureService, Listener, AutoC
             World world = Bukkit.getWorld(entry.getValue().worldId());
             if (world == null) continue;
             GameLocation loc = entry.getValue();
-            result.add(new FurnitureSnapshot(id, "table", game, world.getKey().toString(),
+            result.add(new FurnitureSnapshot(id, "table", game, tableModelFor(game), world.getKey().toString(),
                     loc.x(), loc.y(), loc.z(), width, depth, 0.0f));
         }
         for (Map.Entry<UUID, Float> entry : chairYaws.entrySet()) {
@@ -583,7 +700,8 @@ public final class FurnitureManager implements FurnitureService, Listener, AutoC
             if (loc == null) continue;
             World world = Bukkit.getWorld(loc.worldId());
             if (world == null) continue;
-            result.add(new FurnitureSnapshot(id, "chair", chairGames.getOrDefault(id, ""),
+            String game = chairGames.getOrDefault(id, "");
+            result.add(new FurnitureSnapshot(id, "chair", game, chairModelFor(game),
                     world.getKey().toString(), loc.x(), loc.y(), loc.z(), 1, 1,
                     entry.getValue()));
         }
@@ -622,6 +740,7 @@ public final class FurnitureManager implements FurnitureService, Listener, AutoC
                 item.addProperty("id", snapshot.id().toString());
                 item.addProperty("type", snapshot.type());
                 item.addProperty("game", snapshot.game());
+                item.addProperty("model", snapshot.model());
                 item.addProperty("world", snapshot.world());
                 item.addProperty("x", snapshot.x());
                 item.addProperty("y", snapshot.y());
@@ -659,7 +778,7 @@ public final class FurnitureManager implements FurnitureService, Listener, AutoC
     public Optional<GameLocation> findTableNear(GameLocation point, double maxDistance, String gameId) {
         double limit = maxDistance * maxDistance;
         return tableOrigins.entrySet().stream()
-                .filter(entry -> gameId == null || gameId.equals(tableGames.get(entry.getKey())))
+                .filter(entry -> gameId == null || gameId.equalsIgnoreCase(tableGames.get(entry.getKey())))
                 .map(Map.Entry::getValue)
                 .filter(table -> table.worldId().equals(point.worldId()))
                 .filter(table -> squaredDistance(table, point) <= limit)
@@ -668,7 +787,7 @@ public final class FurnitureManager implements FurnitureService, Listener, AutoC
 
     @Override
     public boolean sit(UUID playerId, UUID chairId) {
-        if (sessions.getPlayerSession(playerId).isPresent()) return false;
+        if (chairId == null || sessions.getPlayerSession(playerId).isPresent()) return false;
         UUID seatId = seatEntities.get(chairId);
         if (seatId == null) return false;
         scheduler.runForEntity(playerId, () -> {
@@ -678,6 +797,7 @@ public final class FurnitureManager implements FurnitureService, Listener, AutoC
                     || !Bukkit.isOwnedByCurrentRegion(seat)
                     || !"seat".equals(seat.getPersistentDataContainer().get(kindKey, PersistentDataType.STRING))
                     || !seat.getWorld().equals(player.getWorld())
+                    || !seat.getPassengers().isEmpty()
                     || seat.getLocation().distanceSquared(player.getLocation()) > 9.0) return;
             seat.addPassenger(player);
         }, () -> { });
@@ -704,14 +824,16 @@ public final class FurnitureManager implements FurnitureService, Listener, AutoC
 
     public boolean sitNearest(Player player) {
         if (sessions.getPlayerSession(player.getUniqueId()).isPresent()) return false;
+        GameLocation playerPos = new GameLocation(player.getWorld().getUID(), player.getLocation().getX(),
+                player.getLocation().getY(), player.getLocation().getZ());
         BlockKey nearest = chairsByBlock.keySet().stream()
-                .filter(key -> key.world().equals(player.getWorld().getUID()))
-                .filter(key -> squaredDistance(key.location(), new GameLocation(key.world(), player.getLocation().getX(),
-                        player.getLocation().getY(), player.getLocation().getZ())) <= 6.25)
-                .min(Comparator.comparingDouble(key -> squaredDistance(key.location(),
-                        new GameLocation(key.world(), player.getLocation().getX(), player.getLocation().getY(), player.getLocation().getZ()))))
+                .filter(key -> key.world().equals(playerPos.worldId()))
+                .filter(key -> squaredDistance(key.location(), playerPos) <= 6.25)
+                .min(Comparator.comparingDouble(key -> squaredDistance(key.location(), playerPos)))
                 .orElse(null);
-        return nearest != null && sit(player.getUniqueId(), chairsByBlock.get(nearest));
+        if (nearest == null) return false;
+        UUID chairId = chairsByBlock.get(nearest);
+        return chairId != null && sit(player.getUniqueId(), chairId);
     }
 
     @EventHandler(ignoreCancelled = true)
@@ -730,8 +852,8 @@ public final class FurnitureManager implements FurnitureService, Listener, AutoC
                     Block placement = event.getClickedBlock().getRelative(event.getBlockFace());
                     int cornerX = placement.getX() - style.width() / 2;
                     int cornerZ = placement.getZ() - style.depth() / 2;
-                    if (!canPlaceArea(placement.getWorld(), cornerX, placement.getY(), cornerZ, style.width(), style.depth())) {
-                        player.sendActionBar(Component.text("Need a clear " + style.width() + "×" + style.depth() + " space for this table.", NamedTextColor.RED));
+                    if (!canPlaceArea(player, placement.getWorld(), cornerX, placement.getY(), cornerZ, style.width(), style.depth())) {
+                        player.sendActionBar(Component.text("Need a clear, permitted " + style.width() + "×" + style.depth() + " space for this table.", NamedTextColor.RED));
                         return;
                     }
                     placeGameTable(tableGame, new GameLocation(placement.getWorld().getUID(),
@@ -750,8 +872,8 @@ public final class FurnitureManager implements FurnitureService, Listener, AutoC
                 try {
                     TableStyle.forGame(chairGame);
                     Block placement = event.getClickedBlock().getRelative(event.getBlockFace());
-                    if (!placement.isEmpty() && !placement.isPassable() || furnitureAt(placement) != null) {
-                        player.sendActionBar(Component.text("That block is occupied.", NamedTextColor.RED));
+                    if (!canPlaceArea(player, placement.getWorld(), placement.getX(), placement.getY(), placement.getZ(), 1, 1)) {
+                        player.sendActionBar(Component.text("That block is occupied or protected.", NamedTextColor.RED));
                         return;
                     }
                     placePlayerChair(player, chairGame, new GameLocation(placement.getWorld().getUID(),
@@ -774,15 +896,27 @@ public final class FurnitureManager implements FurnitureService, Listener, AutoC
         if (chairId != null) {
             sit(player.getUniqueId(), chairId);
         } else if (plugin.command() != null) {
+            boolean canUse = plugin.luckPerms() != null
+                    ? plugin.luckPerms().hasPermission(player, "gamecraft.use")
+                    : player.hasPermission("gamecraft.use");
+            if (!canUse) {
+                player.sendActionBar(Component.text("You don't have permission to use GameCraft tables.", NamedTextColor.RED));
+                return;
+            }
             plugin.command().openLobbyDialog(player);
         }
     }
 
-    private boolean canPlaceArea(World world, int cornerX, int y, int cornerZ, int width, int depth) {
+    private boolean canPlaceArea(Player placer, World world, int cornerX, int y, int cornerZ, int width, int depth) {
+        if (y < world.getMinHeight() || y >= world.getMaxHeight()) return false;
         for (int dx = 0; dx < width; dx++) {
             for (int dz = 0; dz < depth; dz++) {
                 Block block = world.getBlockAt(cornerX + dx, y, cornerZ + dz);
-                if ((!block.isEmpty() && !block.isPassable()) || furnitureAt(block) != null) {
+                if ((!block.isEmpty() && !block.isPassable()) || block.getState() instanceof TileState || furnitureAt(block) != null) {
+                    return false;
+                }
+                if (plugin.behaviorGuard() != null
+                        && !plugin.behaviorGuard().canPlaceTemporaryTableAt(placer, block.getLocation())) {
                     return false;
                 }
             }
@@ -795,6 +929,91 @@ public final class FurnitureManager implements FurnitureService, Listener, AutoC
         ItemStack handItem = player.getInventory().getItemInMainHand();
         if (handItem.getAmount() <= 1) player.getInventory().setItemInMainHand(null);
         else handItem.setAmount(handItem.getAmount() - 1);
+    }
+
+    private synchronized void savePersistedFurniture() {
+        try {
+            JsonObject root = new JsonObject();
+            root.addProperty("version", 1);
+            JsonArray arr = new JsonArray();
+            for (Map.Entry<UUID, GameLocation> entry : locations.entrySet()) {
+                UUID id = entry.getKey();
+                if (temporaryTables.contains(id)) continue;
+                GameLocation loc = entry.getValue();
+                JsonObject obj = new JsonObject();
+                obj.addProperty("id", id.toString());
+                obj.addProperty("world", loc.worldId().toString());
+                obj.addProperty("x", loc.x());
+                obj.addProperty("y", loc.y());
+                obj.addProperty("z", loc.z());
+                if (tableOrigins.containsKey(id)) {
+                    obj.addProperty("type", "table");
+                    obj.addProperty("game", tableGames.getOrDefault(id, ""));
+                    int[] dims = tableSizes.getOrDefault(id, new int[]{3, 3});
+                    obj.addProperty("width", dims[0]);
+                    obj.addProperty("depth", dims[1]);
+                } else if (chairYaws.containsKey(id)) {
+                    obj.addProperty("type", "chair");
+                    obj.addProperty("game", chairGames.getOrDefault(id, ""));
+                    obj.addProperty("yaw", chairYaws.get(id));
+                } else {
+                    continue;
+                }
+                arr.add(obj);
+            }
+            root.add("items", arr);
+            Files.createDirectories(persistenceFile.getParent());
+            Path tmp = persistenceFile.resolveSibling("furniture.json.tmp");
+            Files.writeString(tmp, GSON.toJson(root), StandardCharsets.UTF_8);
+            Files.move(tmp, persistenceFile, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException ex) {
+            plugin.getLogger().warning("Could not save GameCraft furniture.json: " + ex.getMessage());
+        }
+    }
+
+    private void loadPersistedFurniture() {
+        if (!Files.isRegularFile(persistenceFile)) return;
+        try {
+            JsonObject root = JsonParser.parseString(Files.readString(persistenceFile, StandardCharsets.UTF_8)).getAsJsonObject();
+            JsonArray items = root.getAsJsonArray("items");
+            if (items == null) return;
+            int loadedCount = 0;
+            for (JsonElement el : items) {
+                try {
+                    JsonObject obj = el.getAsJsonObject();
+                    UUID id = UUID.fromString(obj.get("id").getAsString());
+                    UUID worldId = UUID.fromString(obj.get("world").getAsString());
+                    GameLocation loc = new GameLocation(worldId,
+                            obj.get("x").getAsDouble(), obj.get("y").getAsDouble(), obj.get("z").getAsDouble());
+                    String type = obj.get("type").getAsString();
+                    String game = obj.has("game") ? obj.get("game").getAsString() : "";
+                    if ("table".equals(type)) {
+                        if (!game.isBlank()) {
+                            placeGameTableInternal(id, game, loc, false, false);
+                        } else {
+                            int w = Math.max(1, Math.min(3, obj.has("width") ? obj.get("width").getAsInt() : 3));
+                            int d = Math.max(1, Math.min(3, obj.has("depth") ? obj.get("depth").getAsInt() : 3));
+                            locations.put(id, loc);
+                            tableSizes.put(id, new int[]{w, d});
+                            tableOrigins.put(id, offset(loc, w / 2.0, 1.0, d / 2.0));
+                            BlockData top = Material.SPRUCE_SLAB.createBlockData();
+                            ((Slab) top).setType(Slab.Type.TOP);
+                            placeTableBlocks(id, loc, w, d, top);
+                        }
+                        loadedCount++;
+                    } else if ("chair".equals(type)) {
+                        float yaw = obj.has("yaw") ? obj.get("yaw").getAsFloat() : 180.0f;
+                        placeChairInternal(id, loc, game.isBlank() ? null : game, yaw, false);
+                        loadedCount++;
+                    }
+                } catch (RuntimeException ignored) { }
+            }
+            if (loadedCount > 0) {
+                plugin.getLogger().info("Restored " + loadedCount + " permanent GameCraft furniture piece(s) from furniture.json.");
+            }
+        } catch (IOException | RuntimeException ex) {
+            plugin.getLogger().warning("Could not load GameCraft furniture.json: " + ex.getMessage());
+        }
     }
 
     private static Location location(GameLocation target) {
@@ -820,6 +1039,7 @@ public final class FurnitureManager implements FurnitureService, Listener, AutoC
 
     @Override
     public void close() {
+        savePersistedFurniture();
         for (UUID seatId : new ArrayList<>(seatEntities.values())) {
             removeSeatSync(seatId);
         }
@@ -841,19 +1061,18 @@ public final class FurnitureManager implements FurnitureService, Listener, AutoC
         Bukkit.getMessenger().unregisterOutgoingPluginChannel(plugin, FURNITURE_CHANNEL);
     }
 
-    private record FurnitureSnapshot(UUID id, String type, String game, String world,
+    private record FurnitureSnapshot(UUID id, String type, String game, String model, String world,
                                      double x, double y, double z, int width, int depth, float yaw) { }
     public record GameTablePlacement(GameLocation origin, UUID furnitureId, boolean temporary) { }
     private record SyncCell(UUID world, int chunkX, int chunkZ) { }
 
-    private record TableStyle(String id, int width, int depth) {
+    private record TableStyle(String id, int width, int depth, String tableModel, String chairModel) {
         private static TableStyle forGame(String gameId) {
-            String id = gameId == null ? "" : gameId.toLowerCase(Locale.ROOT);
-            return switch (id) {
-                case "chess", "checkers", "ludo", "chinese-checkers", "monopoly", "sudoku", "uno", "solitaire" ->
-                        new TableStyle(id, 3, 3);
-                default -> throw new IllegalArgumentException("No GameCraft table style is defined for '" + gameId + "'");
-            };
+            String id = gameId == null ? "" : gameId.trim().toLowerCase(Locale.ROOT);
+            if (!VALID_GAME_ID.matcher(id).matches()) {
+                throw new IllegalArgumentException("Invalid GameCraft table game id '" + gameId + "'");
+            }
+            return new TableStyle(id, 3, 3, tableModelFor(id), chairModelFor(id));
         }
     }
 

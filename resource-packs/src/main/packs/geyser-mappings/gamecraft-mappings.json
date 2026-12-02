@@ -3,1604 +3,2391 @@
   "items": {
     "minecraft:paper": [
       {
+        "type": "definition",
         "name": "chess_white_pawn",
+        "bedrock_identifier": "gamecraft:chess_white_pawn",
         "custom_model_data": 100,
-        "model": "gamecraft:chess-white-pawn",
         "display_name": "Chess White Pawn",
-        "icon": "gamecraft_chess_white_pawn",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_chess_white_pawn",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "chess_white_knight",
+        "bedrock_identifier": "gamecraft:chess_white_knight",
         "custom_model_data": 101,
-        "model": "gamecraft:chess-white-knight",
         "display_name": "Chess White Knight",
-        "icon": "gamecraft_chess_white_knight",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_chess_white_knight",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "chess_white_bishop",
+        "bedrock_identifier": "gamecraft:chess_white_bishop",
         "custom_model_data": 102,
-        "model": "gamecraft:chess-white-bishop",
         "display_name": "Chess White Bishop",
-        "icon": "gamecraft_chess_white_bishop",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_chess_white_bishop",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "chess_white_rook",
+        "bedrock_identifier": "gamecraft:chess_white_rook",
         "custom_model_data": 103,
-        "model": "gamecraft:chess-white-rook",
         "display_name": "Chess White Rook",
-        "icon": "gamecraft_chess_white_rook",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_chess_white_rook",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "chess_white_queen",
+        "bedrock_identifier": "gamecraft:chess_white_queen",
         "custom_model_data": 104,
-        "model": "gamecraft:chess-white-queen",
         "display_name": "Chess White Queen",
-        "icon": "gamecraft_chess_white_queen",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_chess_white_queen",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "chess_white_king",
+        "bedrock_identifier": "gamecraft:chess_white_king",
         "custom_model_data": 105,
-        "model": "gamecraft:chess-white-king",
         "display_name": "Chess White King",
-        "icon": "gamecraft_chess_white_king",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_chess_white_king",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "chess_black_pawn",
+        "bedrock_identifier": "gamecraft:chess_black_pawn",
         "custom_model_data": 106,
-        "model": "gamecraft:chess-black-pawn",
         "display_name": "Chess Black Pawn",
-        "icon": "gamecraft_chess_black_pawn",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_chess_black_pawn",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "chess_black_knight",
+        "bedrock_identifier": "gamecraft:chess_black_knight",
         "custom_model_data": 107,
-        "model": "gamecraft:chess-black-knight",
         "display_name": "Chess Black Knight",
-        "icon": "gamecraft_chess_black_knight",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_chess_black_knight",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "chess_black_bishop",
+        "bedrock_identifier": "gamecraft:chess_black_bishop",
         "custom_model_data": 108,
-        "model": "gamecraft:chess-black-bishop",
         "display_name": "Chess Black Bishop",
-        "icon": "gamecraft_chess_black_bishop",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_chess_black_bishop",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "chess_black_rook",
+        "bedrock_identifier": "gamecraft:chess_black_rook",
         "custom_model_data": 109,
-        "model": "gamecraft:chess-black-rook",
         "display_name": "Chess Black Rook",
-        "icon": "gamecraft_chess_black_rook",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_chess_black_rook",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "chess_black_queen",
+        "bedrock_identifier": "gamecraft:chess_black_queen",
         "custom_model_data": 110,
-        "model": "gamecraft:chess-black-queen",
         "display_name": "Chess Black Queen",
-        "icon": "gamecraft_chess_black_queen",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_chess_black_queen",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "chess_black_king",
+        "bedrock_identifier": "gamecraft:chess_black_king",
         "custom_model_data": 111,
-        "model": "gamecraft:chess-black-king",
         "display_name": "Chess Black King",
-        "icon": "gamecraft_chess_black_king",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_chess_black_king",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "checkers_red_man",
+        "bedrock_identifier": "gamecraft:checkers_red_man",
         "custom_model_data": 201,
-        "model": "gamecraft:checkers-red-man",
         "display_name": "Checkers Red Man",
-        "icon": "gamecraft_checkers_red_man",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_checkers_red_man",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "checkers_red_king",
+        "bedrock_identifier": "gamecraft:checkers_red_king",
         "custom_model_data": 202,
-        "model": "gamecraft:checkers-red-king",
         "display_name": "Checkers Red King",
-        "icon": "gamecraft_checkers_red_king",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_checkers_red_king",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "checkers_black_man",
+        "bedrock_identifier": "gamecraft:checkers_black_man",
         "custom_model_data": 203,
-        "model": "gamecraft:checkers-black-man",
         "display_name": "Checkers Black Man",
-        "icon": "gamecraft_checkers_black_man",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_checkers_black_man",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "checkers_black_king",
+        "bedrock_identifier": "gamecraft:checkers_black_king",
         "custom_model_data": 204,
-        "model": "gamecraft:checkers-black-king",
         "display_name": "Checkers Black King",
-        "icon": "gamecraft_checkers_black_king",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_checkers_black_king",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "ludo_red",
+        "bedrock_identifier": "gamecraft:ludo_red",
         "custom_model_data": 301,
-        "model": "gamecraft:ludo-red",
         "display_name": "Ludo Red",
-        "icon": "gamecraft_ludo_red",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_ludo_red",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "ludo_yellow",
+        "bedrock_identifier": "gamecraft:ludo_yellow",
         "custom_model_data": 302,
-        "model": "gamecraft:ludo-yellow",
         "display_name": "Ludo Yellow",
-        "icon": "gamecraft_ludo_yellow",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_ludo_yellow",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "ludo_blue",
+        "bedrock_identifier": "gamecraft:ludo_blue",
         "custom_model_data": 303,
-        "model": "gamecraft:ludo-blue",
         "display_name": "Ludo Blue",
-        "icon": "gamecraft_ludo_blue",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_ludo_blue",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "ludo_green",
+        "bedrock_identifier": "gamecraft:ludo_green",
         "custom_model_data": 304,
-        "model": "gamecraft:ludo-green",
         "display_name": "Ludo Green",
-        "icon": "gamecraft_ludo_green",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_ludo_green",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "chinese_red",
+        "bedrock_identifier": "gamecraft:chinese_red",
         "custom_model_data": 401,
-        "model": "gamecraft:chinese-red",
         "display_name": "Chinese Red",
-        "icon": "gamecraft_chinese_red",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_chinese_red",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "chinese_yellow",
+        "bedrock_identifier": "gamecraft:chinese_yellow",
         "custom_model_data": 402,
-        "model": "gamecraft:chinese-yellow",
         "display_name": "Chinese Yellow",
-        "icon": "gamecraft_chinese_yellow",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_chinese_yellow",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "chinese_blue",
+        "bedrock_identifier": "gamecraft:chinese_blue",
         "custom_model_data": 403,
-        "model": "gamecraft:chinese-blue",
         "display_name": "Chinese Blue",
-        "icon": "gamecraft_chinese_blue",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_chinese_blue",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "chinese_green",
+        "bedrock_identifier": "gamecraft:chinese_green",
         "custom_model_data": 404,
-        "model": "gamecraft:chinese-green",
         "display_name": "Chinese Green",
-        "icon": "gamecraft_chinese_green",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_chinese_green",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "chinese_purple",
+        "bedrock_identifier": "gamecraft:chinese_purple",
         "custom_model_data": 405,
-        "model": "gamecraft:chinese-purple",
         "display_name": "Chinese Purple",
-        "icon": "gamecraft_chinese_purple",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_chinese_purple",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "chinese_orange",
+        "bedrock_identifier": "gamecraft:chinese_orange",
         "custom_model_data": 406,
-        "model": "gamecraft:chinese-orange",
         "display_name": "Chinese Orange",
-        "icon": "gamecraft_chinese_orange",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_chinese_orange",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "monopoly_house",
+        "bedrock_identifier": "gamecraft:monopoly_house",
         "custom_model_data": 501,
-        "model": "gamecraft:monopoly-house",
         "display_name": "Monopoly House",
-        "icon": "gamecraft_monopoly_house",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_monopoly_house",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "monopoly_hotel",
+        "bedrock_identifier": "gamecraft:monopoly_hotel",
         "custom_model_data": 505,
-        "model": "gamecraft:monopoly-hotel",
         "display_name": "Monopoly Hotel",
-        "icon": "gamecraft_monopoly_hotel",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_monopoly_hotel",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "monopoly_token_red",
+        "bedrock_identifier": "gamecraft:monopoly_token_red",
         "custom_model_data": 506,
-        "model": "gamecraft:monopoly-token-red",
         "display_name": "Monopoly Token Red",
-        "icon": "gamecraft_monopoly_token_red",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_monopoly_token_red",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "monopoly_token_yellow",
+        "bedrock_identifier": "gamecraft:monopoly_token_yellow",
         "custom_model_data": 507,
-        "model": "gamecraft:monopoly-token-yellow",
         "display_name": "Monopoly Token Yellow",
-        "icon": "gamecraft_monopoly_token_yellow",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_monopoly_token_yellow",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "monopoly_token_blue",
+        "bedrock_identifier": "gamecraft:monopoly_token_blue",
         "custom_model_data": 508,
-        "model": "gamecraft:monopoly-token-blue",
         "display_name": "Monopoly Token Blue",
-        "icon": "gamecraft_monopoly_token_blue",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_monopoly_token_blue",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "monopoly_token_green",
+        "bedrock_identifier": "gamecraft:monopoly_token_green",
         "custom_model_data": 509,
-        "model": "gamecraft:monopoly-token-green",
         "display_name": "Monopoly Token Green",
-        "icon": "gamecraft_monopoly_token_green",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_monopoly_token_green",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "monopoly_token_purple",
+        "bedrock_identifier": "gamecraft:monopoly_token_purple",
         "custom_model_data": 510,
-        "model": "gamecraft:monopoly-token-purple",
         "display_name": "Monopoly Token Purple",
-        "icon": "gamecraft_monopoly_token_purple",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_monopoly_token_purple",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "monopoly_token_white",
+        "bedrock_identifier": "gamecraft:monopoly_token_white",
         "custom_model_data": 511,
-        "model": "gamecraft:monopoly-token-white",
         "display_name": "Monopoly Token White",
-        "icon": "gamecraft_monopoly_token_white",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_monopoly_token_white",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_draw_pile",
+        "bedrock_identifier": "gamecraft:uno_draw_pile",
         "custom_model_data": 601,
-        "model": "gamecraft:uno-draw-pile",
-        "display_name": "UNO Draw Pile",
-        "icon": "gamecraft_uno_draw_pile",
-        "allow_offhand": true
+        "display_name": "Uno Draw Pile",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_draw_pile",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_0",
+        "bedrock_identifier": "gamecraft:uno_card_0",
         "custom_model_data": 602,
-        "model": "gamecraft:uno-card-0",
-        "display_name": "UNO Card 0",
-        "icon": "gamecraft_uno_card_0",
-        "allow_offhand": true
+        "display_name": "Uno Card 0",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_0",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_1",
+        "bedrock_identifier": "gamecraft:uno_card_1",
         "custom_model_data": 603,
-        "model": "gamecraft:uno-card-1",
-        "display_name": "UNO Card 1",
-        "icon": "gamecraft_uno_card_1",
-        "allow_offhand": true
+        "display_name": "Uno Card 1",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_1",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_2",
+        "bedrock_identifier": "gamecraft:uno_card_2",
         "custom_model_data": 604,
-        "model": "gamecraft:uno-card-2",
-        "display_name": "UNO Card 2",
-        "icon": "gamecraft_uno_card_2",
-        "allow_offhand": true
+        "display_name": "Uno Card 2",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_2",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_3",
+        "bedrock_identifier": "gamecraft:uno_card_3",
         "custom_model_data": 605,
-        "model": "gamecraft:uno-card-3",
-        "display_name": "UNO Card 3",
-        "icon": "gamecraft_uno_card_3",
-        "allow_offhand": true
+        "display_name": "Uno Card 3",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_3",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_4",
+        "bedrock_identifier": "gamecraft:uno_card_4",
         "custom_model_data": 606,
-        "model": "gamecraft:uno-card-4",
-        "display_name": "UNO Card 4",
-        "icon": "gamecraft_uno_card_4",
-        "allow_offhand": true
+        "display_name": "Uno Card 4",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_4",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_5",
+        "bedrock_identifier": "gamecraft:uno_card_5",
         "custom_model_data": 607,
-        "model": "gamecraft:uno-card-5",
-        "display_name": "UNO Card 5",
-        "icon": "gamecraft_uno_card_5",
-        "allow_offhand": true
+        "display_name": "Uno Card 5",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_5",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_6",
+        "bedrock_identifier": "gamecraft:uno_card_6",
         "custom_model_data": 608,
-        "model": "gamecraft:uno-card-6",
-        "display_name": "UNO Card 6",
-        "icon": "gamecraft_uno_card_6",
-        "allow_offhand": true
+        "display_name": "Uno Card 6",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_6",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_7",
+        "bedrock_identifier": "gamecraft:uno_card_7",
         "custom_model_data": 609,
-        "model": "gamecraft:uno-card-7",
-        "display_name": "UNO Card 7",
-        "icon": "gamecraft_uno_card_7",
-        "allow_offhand": true
+        "display_name": "Uno Card 7",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_7",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_8",
+        "bedrock_identifier": "gamecraft:uno_card_8",
         "custom_model_data": 610,
-        "model": "gamecraft:uno-card-8",
-        "display_name": "UNO Card 8",
-        "icon": "gamecraft_uno_card_8",
-        "allow_offhand": true
+        "display_name": "Uno Card 8",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_8",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_9",
+        "bedrock_identifier": "gamecraft:uno_card_9",
         "custom_model_data": 611,
-        "model": "gamecraft:uno-card-9",
-        "display_name": "UNO Card 9",
-        "icon": "gamecraft_uno_card_9",
-        "allow_offhand": true
+        "display_name": "Uno Card 9",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_9",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_10",
+        "bedrock_identifier": "gamecraft:uno_card_10",
         "custom_model_data": 612,
-        "model": "gamecraft:uno-card-10",
-        "display_name": "UNO Card 10",
-        "icon": "gamecraft_uno_card_10",
-        "allow_offhand": true
+        "display_name": "Uno Card 10",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_10",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_11",
+        "bedrock_identifier": "gamecraft:uno_card_11",
         "custom_model_data": 613,
-        "model": "gamecraft:uno-card-11",
-        "display_name": "UNO Card 11",
-        "icon": "gamecraft_uno_card_11",
-        "allow_offhand": true
+        "display_name": "Uno Card 11",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_11",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_12",
+        "bedrock_identifier": "gamecraft:uno_card_12",
         "custom_model_data": 614,
-        "model": "gamecraft:uno-card-12",
-        "display_name": "UNO Card 12",
-        "icon": "gamecraft_uno_card_12",
-        "allow_offhand": true
+        "display_name": "Uno Card 12",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_12",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_13",
+        "bedrock_identifier": "gamecraft:uno_card_13",
         "custom_model_data": 615,
-        "model": "gamecraft:uno-card-13",
-        "display_name": "UNO Card 13",
-        "icon": "gamecraft_uno_card_13",
-        "allow_offhand": true
+        "display_name": "Uno Card 13",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_13",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_14",
+        "bedrock_identifier": "gamecraft:uno_card_14",
         "custom_model_data": 616,
-        "model": "gamecraft:uno-card-14",
-        "display_name": "UNO Card 14",
-        "icon": "gamecraft_uno_card_14",
-        "allow_offhand": true
+        "display_name": "Uno Card 14",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_14",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_15",
+        "bedrock_identifier": "gamecraft:uno_card_15",
         "custom_model_data": 617,
-        "model": "gamecraft:uno-card-15",
-        "display_name": "UNO Card 15",
-        "icon": "gamecraft_uno_card_15",
-        "allow_offhand": true
+        "display_name": "Uno Card 15",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_15",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_16",
+        "bedrock_identifier": "gamecraft:uno_card_16",
         "custom_model_data": 618,
-        "model": "gamecraft:uno-card-16",
-        "display_name": "UNO Card 16",
-        "icon": "gamecraft_uno_card_16",
-        "allow_offhand": true
+        "display_name": "Uno Card 16",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_16",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_17",
+        "bedrock_identifier": "gamecraft:uno_card_17",
         "custom_model_data": 619,
-        "model": "gamecraft:uno-card-17",
-        "display_name": "UNO Card 17",
-        "icon": "gamecraft_uno_card_17",
-        "allow_offhand": true
+        "display_name": "Uno Card 17",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_17",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_18",
+        "bedrock_identifier": "gamecraft:uno_card_18",
         "custom_model_data": 620,
-        "model": "gamecraft:uno-card-18",
-        "display_name": "UNO Card 18",
-        "icon": "gamecraft_uno_card_18",
-        "allow_offhand": true
+        "display_name": "Uno Card 18",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_18",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_19",
+        "bedrock_identifier": "gamecraft:uno_card_19",
         "custom_model_data": 621,
-        "model": "gamecraft:uno-card-19",
-        "display_name": "UNO Card 19",
-        "icon": "gamecraft_uno_card_19",
-        "allow_offhand": true
+        "display_name": "Uno Card 19",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_19",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_20",
+        "bedrock_identifier": "gamecraft:uno_card_20",
         "custom_model_data": 622,
-        "model": "gamecraft:uno-card-20",
-        "display_name": "UNO Card 20",
-        "icon": "gamecraft_uno_card_20",
-        "allow_offhand": true
+        "display_name": "Uno Card 20",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_20",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_21",
+        "bedrock_identifier": "gamecraft:uno_card_21",
         "custom_model_data": 623,
-        "model": "gamecraft:uno-card-21",
-        "display_name": "UNO Card 21",
-        "icon": "gamecraft_uno_card_21",
-        "allow_offhand": true
+        "display_name": "Uno Card 21",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_21",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_22",
+        "bedrock_identifier": "gamecraft:uno_card_22",
         "custom_model_data": 624,
-        "model": "gamecraft:uno-card-22",
-        "display_name": "UNO Card 22",
-        "icon": "gamecraft_uno_card_22",
-        "allow_offhand": true
+        "display_name": "Uno Card 22",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_22",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_23",
+        "bedrock_identifier": "gamecraft:uno_card_23",
         "custom_model_data": 625,
-        "model": "gamecraft:uno-card-23",
-        "display_name": "UNO Card 23",
-        "icon": "gamecraft_uno_card_23",
-        "allow_offhand": true
+        "display_name": "Uno Card 23",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_23",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_24",
+        "bedrock_identifier": "gamecraft:uno_card_24",
         "custom_model_data": 626,
-        "model": "gamecraft:uno-card-24",
-        "display_name": "UNO Card 24",
-        "icon": "gamecraft_uno_card_24",
-        "allow_offhand": true
+        "display_name": "Uno Card 24",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_24",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_25",
+        "bedrock_identifier": "gamecraft:uno_card_25",
         "custom_model_data": 627,
-        "model": "gamecraft:uno-card-25",
-        "display_name": "UNO Card 25",
-        "icon": "gamecraft_uno_card_25",
-        "allow_offhand": true
+        "display_name": "Uno Card 25",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_25",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_26",
+        "bedrock_identifier": "gamecraft:uno_card_26",
         "custom_model_data": 628,
-        "model": "gamecraft:uno-card-26",
-        "display_name": "UNO Card 26",
-        "icon": "gamecraft_uno_card_26",
-        "allow_offhand": true
+        "display_name": "Uno Card 26",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_26",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_27",
+        "bedrock_identifier": "gamecraft:uno_card_27",
         "custom_model_data": 629,
-        "model": "gamecraft:uno-card-27",
-        "display_name": "UNO Card 27",
-        "icon": "gamecraft_uno_card_27",
-        "allow_offhand": true
+        "display_name": "Uno Card 27",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_27",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_28",
+        "bedrock_identifier": "gamecraft:uno_card_28",
         "custom_model_data": 630,
-        "model": "gamecraft:uno-card-28",
-        "display_name": "UNO Card 28",
-        "icon": "gamecraft_uno_card_28",
-        "allow_offhand": true
+        "display_name": "Uno Card 28",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_28",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_29",
+        "bedrock_identifier": "gamecraft:uno_card_29",
         "custom_model_data": 631,
-        "model": "gamecraft:uno-card-29",
-        "display_name": "UNO Card 29",
-        "icon": "gamecraft_uno_card_29",
-        "allow_offhand": true
+        "display_name": "Uno Card 29",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_29",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_30",
+        "bedrock_identifier": "gamecraft:uno_card_30",
         "custom_model_data": 632,
-        "model": "gamecraft:uno-card-30",
-        "display_name": "UNO Card 30",
-        "icon": "gamecraft_uno_card_30",
-        "allow_offhand": true
+        "display_name": "Uno Card 30",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_30",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_31",
+        "bedrock_identifier": "gamecraft:uno_card_31",
         "custom_model_data": 633,
-        "model": "gamecraft:uno-card-31",
-        "display_name": "UNO Card 31",
-        "icon": "gamecraft_uno_card_31",
-        "allow_offhand": true
+        "display_name": "Uno Card 31",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_31",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_32",
+        "bedrock_identifier": "gamecraft:uno_card_32",
         "custom_model_data": 634,
-        "model": "gamecraft:uno-card-32",
-        "display_name": "UNO Card 32",
-        "icon": "gamecraft_uno_card_32",
-        "allow_offhand": true
+        "display_name": "Uno Card 32",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_32",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_33",
+        "bedrock_identifier": "gamecraft:uno_card_33",
         "custom_model_data": 635,
-        "model": "gamecraft:uno-card-33",
-        "display_name": "UNO Card 33",
-        "icon": "gamecraft_uno_card_33",
-        "allow_offhand": true
+        "display_name": "Uno Card 33",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_33",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_34",
+        "bedrock_identifier": "gamecraft:uno_card_34",
         "custom_model_data": 636,
-        "model": "gamecraft:uno-card-34",
-        "display_name": "UNO Card 34",
-        "icon": "gamecraft_uno_card_34",
-        "allow_offhand": true
+        "display_name": "Uno Card 34",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_34",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_35",
+        "bedrock_identifier": "gamecraft:uno_card_35",
         "custom_model_data": 637,
-        "model": "gamecraft:uno-card-35",
-        "display_name": "UNO Card 35",
-        "icon": "gamecraft_uno_card_35",
-        "allow_offhand": true
+        "display_name": "Uno Card 35",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_35",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_36",
+        "bedrock_identifier": "gamecraft:uno_card_36",
         "custom_model_data": 638,
-        "model": "gamecraft:uno-card-36",
-        "display_name": "UNO Card 36",
-        "icon": "gamecraft_uno_card_36",
-        "allow_offhand": true
+        "display_name": "Uno Card 36",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_36",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_37",
+        "bedrock_identifier": "gamecraft:uno_card_37",
         "custom_model_data": 639,
-        "model": "gamecraft:uno-card-37",
-        "display_name": "UNO Card 37",
-        "icon": "gamecraft_uno_card_37",
-        "allow_offhand": true
+        "display_name": "Uno Card 37",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_37",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_38",
+        "bedrock_identifier": "gamecraft:uno_card_38",
         "custom_model_data": 640,
-        "model": "gamecraft:uno-card-38",
-        "display_name": "UNO Card 38",
-        "icon": "gamecraft_uno_card_38",
-        "allow_offhand": true
+        "display_name": "Uno Card 38",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_38",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_39",
+        "bedrock_identifier": "gamecraft:uno_card_39",
         "custom_model_data": 641,
-        "model": "gamecraft:uno-card-39",
-        "display_name": "UNO Card 39",
-        "icon": "gamecraft_uno_card_39",
-        "allow_offhand": true
+        "display_name": "Uno Card 39",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_39",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_40",
+        "bedrock_identifier": "gamecraft:uno_card_40",
         "custom_model_data": 642,
-        "model": "gamecraft:uno-card-40",
-        "display_name": "UNO Card 40",
-        "icon": "gamecraft_uno_card_40",
-        "allow_offhand": true
+        "display_name": "Uno Card 40",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_40",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_41",
+        "bedrock_identifier": "gamecraft:uno_card_41",
         "custom_model_data": 643,
-        "model": "gamecraft:uno-card-41",
-        "display_name": "UNO Card 41",
-        "icon": "gamecraft_uno_card_41",
-        "allow_offhand": true
+        "display_name": "Uno Card 41",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_41",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_42",
+        "bedrock_identifier": "gamecraft:uno_card_42",
         "custom_model_data": 644,
-        "model": "gamecraft:uno-card-42",
-        "display_name": "UNO Card 42",
-        "icon": "gamecraft_uno_card_42",
-        "allow_offhand": true
+        "display_name": "Uno Card 42",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_42",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_43",
+        "bedrock_identifier": "gamecraft:uno_card_43",
         "custom_model_data": 645,
-        "model": "gamecraft:uno-card-43",
-        "display_name": "UNO Card 43",
-        "icon": "gamecraft_uno_card_43",
-        "allow_offhand": true
+        "display_name": "Uno Card 43",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_43",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_44",
+        "bedrock_identifier": "gamecraft:uno_card_44",
         "custom_model_data": 646,
-        "model": "gamecraft:uno-card-44",
-        "display_name": "UNO Card 44",
-        "icon": "gamecraft_uno_card_44",
-        "allow_offhand": true
+        "display_name": "Uno Card 44",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_44",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_45",
+        "bedrock_identifier": "gamecraft:uno_card_45",
         "custom_model_data": 647,
-        "model": "gamecraft:uno-card-45",
-        "display_name": "UNO Card 45",
-        "icon": "gamecraft_uno_card_45",
-        "allow_offhand": true
+        "display_name": "Uno Card 45",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_45",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_46",
+        "bedrock_identifier": "gamecraft:uno_card_46",
         "custom_model_data": 648,
-        "model": "gamecraft:uno-card-46",
-        "display_name": "UNO Card 46",
-        "icon": "gamecraft_uno_card_46",
-        "allow_offhand": true
+        "display_name": "Uno Card 46",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_46",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_47",
+        "bedrock_identifier": "gamecraft:uno_card_47",
         "custom_model_data": 649,
-        "model": "gamecraft:uno-card-47",
-        "display_name": "UNO Card 47",
-        "icon": "gamecraft_uno_card_47",
-        "allow_offhand": true
+        "display_name": "Uno Card 47",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_47",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_48",
+        "bedrock_identifier": "gamecraft:uno_card_48",
         "custom_model_data": 650,
-        "model": "gamecraft:uno-card-48",
-        "display_name": "UNO Card 48",
-        "icon": "gamecraft_uno_card_48",
-        "allow_offhand": true
+        "display_name": "Uno Card 48",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_48",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_49",
+        "bedrock_identifier": "gamecraft:uno_card_49",
         "custom_model_data": 651,
-        "model": "gamecraft:uno-card-49",
-        "display_name": "UNO Card 49",
-        "icon": "gamecraft_uno_card_49",
-        "allow_offhand": true
+        "display_name": "Uno Card 49",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_49",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_50",
+        "bedrock_identifier": "gamecraft:uno_card_50",
         "custom_model_data": 652,
-        "model": "gamecraft:uno-card-50",
-        "display_name": "UNO Card 50",
-        "icon": "gamecraft_uno_card_50",
-        "allow_offhand": true
+        "display_name": "Uno Card 50",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_50",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_51",
+        "bedrock_identifier": "gamecraft:uno_card_51",
         "custom_model_data": 653,
-        "model": "gamecraft:uno-card-51",
-        "display_name": "UNO Card 51",
-        "icon": "gamecraft_uno_card_51",
-        "allow_offhand": true
+        "display_name": "Uno Card 51",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_51",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_52",
+        "bedrock_identifier": "gamecraft:uno_card_52",
         "custom_model_data": 654,
-        "model": "gamecraft:uno-card-52",
-        "display_name": "UNO Card 52",
-        "icon": "gamecraft_uno_card_52",
-        "allow_offhand": true
+        "display_name": "Uno Card 52",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_52",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_card_53",
+        "bedrock_identifier": "gamecraft:uno_card_53",
         "custom_model_data": 655,
-        "model": "gamecraft:uno-card-53",
-        "display_name": "UNO Card 53",
-        "icon": "gamecraft_uno_card_53",
-        "allow_offhand": true
+        "display_name": "Uno Card 53",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_card_53",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_call",
+        "bedrock_identifier": "gamecraft:uno_call",
         "custom_model_data": 658,
-        "model": "gamecraft:uno-call",
-        "display_name": "UNO Call",
-        "icon": "gamecraft_uno_call",
-        "allow_offhand": true
+        "display_name": "Uno Call",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_call",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_pass",
+        "bedrock_identifier": "gamecraft:uno_pass",
         "custom_model_data": 659,
-        "model": "gamecraft:uno-pass",
-        "display_name": "UNO Pass",
-        "icon": "gamecraft_uno_pass",
-        "allow_offhand": true
+        "display_name": "Uno Pass",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_pass",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "table_wood",
+        "bedrock_identifier": "gamecraft:table_wood",
         "custom_model_data": 660,
-        "model": "gamecraft:table-wood",
         "display_name": "Table Wood",
-        "icon": "gamecraft_table_wood",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_table_wood",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_wild_red",
+        "bedrock_identifier": "gamecraft:uno_wild_red",
         "custom_model_data": 661,
-        "model": "gamecraft:uno-wild-red",
-        "display_name": "UNO Wild Red",
-        "icon": "gamecraft_uno_wild_red",
-        "allow_offhand": true
+        "display_name": "Uno Wild Red",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_wild_red",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_wild_yellow",
+        "bedrock_identifier": "gamecraft:uno_wild_yellow",
         "custom_model_data": 662,
-        "model": "gamecraft:uno-wild-yellow",
-        "display_name": "UNO Wild Yellow",
-        "icon": "gamecraft_uno_wild_yellow",
-        "allow_offhand": true
+        "display_name": "Uno Wild Yellow",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_wild_yellow",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_wild_green",
+        "bedrock_identifier": "gamecraft:uno_wild_green",
         "custom_model_data": 663,
-        "model": "gamecraft:uno-wild-green",
-        "display_name": "UNO Wild Green",
-        "icon": "gamecraft_uno_wild_green",
-        "allow_offhand": true
+        "display_name": "Uno Wild Green",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_wild_green",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "uno_wild_blue",
+        "bedrock_identifier": "gamecraft:uno_wild_blue",
         "custom_model_data": 664,
-        "model": "gamecraft:uno-wild-blue",
-        "display_name": "UNO Wild Blue",
-        "icon": "gamecraft_uno_wild_blue",
-        "allow_offhand": true
+        "display_name": "Uno Wild Blue",
+        "bedrock_options": {
+          "icon": "gamecraft_uno_wild_blue",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "table_leg",
+        "bedrock_identifier": "gamecraft:table_leg",
         "custom_model_data": 665,
-        "model": "gamecraft:table-leg",
         "display_name": "Table Leg",
-        "icon": "gamecraft_table_leg",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_table_leg",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "card_edge",
+        "bedrock_identifier": "gamecraft:card_edge",
         "custom_model_data": 666,
-        "model": "gamecraft:card-edge",
         "display_name": "Card Edge",
-        "icon": "gamecraft_card_edge",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_card_edge",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_slot",
+        "bedrock_identifier": "gamecraft:solitaire_slot",
         "custom_model_data": 700,
-        "model": "gamecraft:solitaire-slot",
         "display_name": "Solitaire Slot",
-        "icon": "gamecraft_solitaire_slot",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_slot",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_deck",
+        "bedrock_identifier": "gamecraft:solitaire_deck",
         "custom_model_data": 701,
-        "model": "gamecraft:solitaire-deck",
         "display_name": "Solitaire Deck",
-        "icon": "gamecraft_solitaire_deck",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_deck",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_0",
+        "bedrock_identifier": "gamecraft:solitaire_card_0",
         "custom_model_data": 702,
-        "model": "gamecraft:solitaire-card-0",
         "display_name": "Solitaire Card 0",
-        "icon": "gamecraft_solitaire_card_0",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_0",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_1",
+        "bedrock_identifier": "gamecraft:solitaire_card_1",
         "custom_model_data": 703,
-        "model": "gamecraft:solitaire-card-1",
         "display_name": "Solitaire Card 1",
-        "icon": "gamecraft_solitaire_card_1",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_1",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_2",
+        "bedrock_identifier": "gamecraft:solitaire_card_2",
         "custom_model_data": 704,
-        "model": "gamecraft:solitaire-card-2",
         "display_name": "Solitaire Card 2",
-        "icon": "gamecraft_solitaire_card_2",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_2",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_3",
+        "bedrock_identifier": "gamecraft:solitaire_card_3",
         "custom_model_data": 705,
-        "model": "gamecraft:solitaire-card-3",
         "display_name": "Solitaire Card 3",
-        "icon": "gamecraft_solitaire_card_3",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_3",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_4",
+        "bedrock_identifier": "gamecraft:solitaire_card_4",
         "custom_model_data": 706,
-        "model": "gamecraft:solitaire-card-4",
         "display_name": "Solitaire Card 4",
-        "icon": "gamecraft_solitaire_card_4",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_4",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_5",
+        "bedrock_identifier": "gamecraft:solitaire_card_5",
         "custom_model_data": 707,
-        "model": "gamecraft:solitaire-card-5",
         "display_name": "Solitaire Card 5",
-        "icon": "gamecraft_solitaire_card_5",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_5",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_6",
+        "bedrock_identifier": "gamecraft:solitaire_card_6",
         "custom_model_data": 708,
-        "model": "gamecraft:solitaire-card-6",
         "display_name": "Solitaire Card 6",
-        "icon": "gamecraft_solitaire_card_6",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_6",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_7",
+        "bedrock_identifier": "gamecraft:solitaire_card_7",
         "custom_model_data": 709,
-        "model": "gamecraft:solitaire-card-7",
         "display_name": "Solitaire Card 7",
-        "icon": "gamecraft_solitaire_card_7",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_7",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_8",
+        "bedrock_identifier": "gamecraft:solitaire_card_8",
         "custom_model_data": 710,
-        "model": "gamecraft:solitaire-card-8",
         "display_name": "Solitaire Card 8",
-        "icon": "gamecraft_solitaire_card_8",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_8",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_9",
+        "bedrock_identifier": "gamecraft:solitaire_card_9",
         "custom_model_data": 711,
-        "model": "gamecraft:solitaire-card-9",
         "display_name": "Solitaire Card 9",
-        "icon": "gamecraft_solitaire_card_9",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_9",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_10",
+        "bedrock_identifier": "gamecraft:solitaire_card_10",
         "custom_model_data": 712,
-        "model": "gamecraft:solitaire-card-10",
         "display_name": "Solitaire Card 10",
-        "icon": "gamecraft_solitaire_card_10",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_10",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_11",
+        "bedrock_identifier": "gamecraft:solitaire_card_11",
         "custom_model_data": 713,
-        "model": "gamecraft:solitaire-card-11",
         "display_name": "Solitaire Card 11",
-        "icon": "gamecraft_solitaire_card_11",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_11",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_12",
+        "bedrock_identifier": "gamecraft:solitaire_card_12",
         "custom_model_data": 714,
-        "model": "gamecraft:solitaire-card-12",
         "display_name": "Solitaire Card 12",
-        "icon": "gamecraft_solitaire_card_12",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_12",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_13",
+        "bedrock_identifier": "gamecraft:solitaire_card_13",
         "custom_model_data": 715,
-        "model": "gamecraft:solitaire-card-13",
         "display_name": "Solitaire Card 13",
-        "icon": "gamecraft_solitaire_card_13",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_13",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_14",
+        "bedrock_identifier": "gamecraft:solitaire_card_14",
         "custom_model_data": 716,
-        "model": "gamecraft:solitaire-card-14",
         "display_name": "Solitaire Card 14",
-        "icon": "gamecraft_solitaire_card_14",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_14",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_15",
+        "bedrock_identifier": "gamecraft:solitaire_card_15",
         "custom_model_data": 717,
-        "model": "gamecraft:solitaire-card-15",
         "display_name": "Solitaire Card 15",
-        "icon": "gamecraft_solitaire_card_15",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_15",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_16",
+        "bedrock_identifier": "gamecraft:solitaire_card_16",
         "custom_model_data": 718,
-        "model": "gamecraft:solitaire-card-16",
         "display_name": "Solitaire Card 16",
-        "icon": "gamecraft_solitaire_card_16",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_16",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_17",
+        "bedrock_identifier": "gamecraft:solitaire_card_17",
         "custom_model_data": 719,
-        "model": "gamecraft:solitaire-card-17",
         "display_name": "Solitaire Card 17",
-        "icon": "gamecraft_solitaire_card_17",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_17",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_18",
+        "bedrock_identifier": "gamecraft:solitaire_card_18",
         "custom_model_data": 720,
-        "model": "gamecraft:solitaire-card-18",
         "display_name": "Solitaire Card 18",
-        "icon": "gamecraft_solitaire_card_18",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_18",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_19",
+        "bedrock_identifier": "gamecraft:solitaire_card_19",
         "custom_model_data": 721,
-        "model": "gamecraft:solitaire-card-19",
         "display_name": "Solitaire Card 19",
-        "icon": "gamecraft_solitaire_card_19",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_19",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_20",
+        "bedrock_identifier": "gamecraft:solitaire_card_20",
         "custom_model_data": 722,
-        "model": "gamecraft:solitaire-card-20",
         "display_name": "Solitaire Card 20",
-        "icon": "gamecraft_solitaire_card_20",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_20",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_21",
+        "bedrock_identifier": "gamecraft:solitaire_card_21",
         "custom_model_data": 723,
-        "model": "gamecraft:solitaire-card-21",
         "display_name": "Solitaire Card 21",
-        "icon": "gamecraft_solitaire_card_21",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_21",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_22",
+        "bedrock_identifier": "gamecraft:solitaire_card_22",
         "custom_model_data": 724,
-        "model": "gamecraft:solitaire-card-22",
         "display_name": "Solitaire Card 22",
-        "icon": "gamecraft_solitaire_card_22",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_22",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_23",
+        "bedrock_identifier": "gamecraft:solitaire_card_23",
         "custom_model_data": 725,
-        "model": "gamecraft:solitaire-card-23",
         "display_name": "Solitaire Card 23",
-        "icon": "gamecraft_solitaire_card_23",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_23",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_24",
+        "bedrock_identifier": "gamecraft:solitaire_card_24",
         "custom_model_data": 726,
-        "model": "gamecraft:solitaire-card-24",
         "display_name": "Solitaire Card 24",
-        "icon": "gamecraft_solitaire_card_24",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_24",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_25",
+        "bedrock_identifier": "gamecraft:solitaire_card_25",
         "custom_model_data": 727,
-        "model": "gamecraft:solitaire-card-25",
         "display_name": "Solitaire Card 25",
-        "icon": "gamecraft_solitaire_card_25",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_25",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_26",
+        "bedrock_identifier": "gamecraft:solitaire_card_26",
         "custom_model_data": 728,
-        "model": "gamecraft:solitaire-card-26",
         "display_name": "Solitaire Card 26",
-        "icon": "gamecraft_solitaire_card_26",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_26",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_27",
+        "bedrock_identifier": "gamecraft:solitaire_card_27",
         "custom_model_data": 729,
-        "model": "gamecraft:solitaire-card-27",
         "display_name": "Solitaire Card 27",
-        "icon": "gamecraft_solitaire_card_27",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_27",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_28",
+        "bedrock_identifier": "gamecraft:solitaire_card_28",
         "custom_model_data": 730,
-        "model": "gamecraft:solitaire-card-28",
         "display_name": "Solitaire Card 28",
-        "icon": "gamecraft_solitaire_card_28",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_28",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_29",
+        "bedrock_identifier": "gamecraft:solitaire_card_29",
         "custom_model_data": 731,
-        "model": "gamecraft:solitaire-card-29",
         "display_name": "Solitaire Card 29",
-        "icon": "gamecraft_solitaire_card_29",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_29",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_30",
+        "bedrock_identifier": "gamecraft:solitaire_card_30",
         "custom_model_data": 732,
-        "model": "gamecraft:solitaire-card-30",
         "display_name": "Solitaire Card 30",
-        "icon": "gamecraft_solitaire_card_30",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_30",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_31",
+        "bedrock_identifier": "gamecraft:solitaire_card_31",
         "custom_model_data": 733,
-        "model": "gamecraft:solitaire-card-31",
         "display_name": "Solitaire Card 31",
-        "icon": "gamecraft_solitaire_card_31",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_31",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_32",
+        "bedrock_identifier": "gamecraft:solitaire_card_32",
         "custom_model_data": 734,
-        "model": "gamecraft:solitaire-card-32",
         "display_name": "Solitaire Card 32",
-        "icon": "gamecraft_solitaire_card_32",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_32",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_33",
+        "bedrock_identifier": "gamecraft:solitaire_card_33",
         "custom_model_data": 735,
-        "model": "gamecraft:solitaire-card-33",
         "display_name": "Solitaire Card 33",
-        "icon": "gamecraft_solitaire_card_33",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_33",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_34",
+        "bedrock_identifier": "gamecraft:solitaire_card_34",
         "custom_model_data": 736,
-        "model": "gamecraft:solitaire-card-34",
         "display_name": "Solitaire Card 34",
-        "icon": "gamecraft_solitaire_card_34",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_34",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_35",
+        "bedrock_identifier": "gamecraft:solitaire_card_35",
         "custom_model_data": 737,
-        "model": "gamecraft:solitaire-card-35",
         "display_name": "Solitaire Card 35",
-        "icon": "gamecraft_solitaire_card_35",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_35",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_36",
+        "bedrock_identifier": "gamecraft:solitaire_card_36",
         "custom_model_data": 738,
-        "model": "gamecraft:solitaire-card-36",
         "display_name": "Solitaire Card 36",
-        "icon": "gamecraft_solitaire_card_36",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_36",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_37",
+        "bedrock_identifier": "gamecraft:solitaire_card_37",
         "custom_model_data": 739,
-        "model": "gamecraft:solitaire-card-37",
         "display_name": "Solitaire Card 37",
-        "icon": "gamecraft_solitaire_card_37",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_37",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_38",
+        "bedrock_identifier": "gamecraft:solitaire_card_38",
         "custom_model_data": 740,
-        "model": "gamecraft:solitaire-card-38",
         "display_name": "Solitaire Card 38",
-        "icon": "gamecraft_solitaire_card_38",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_38",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_39",
+        "bedrock_identifier": "gamecraft:solitaire_card_39",
         "custom_model_data": 741,
-        "model": "gamecraft:solitaire-card-39",
         "display_name": "Solitaire Card 39",
-        "icon": "gamecraft_solitaire_card_39",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_39",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_40",
+        "bedrock_identifier": "gamecraft:solitaire_card_40",
         "custom_model_data": 742,
-        "model": "gamecraft:solitaire-card-40",
         "display_name": "Solitaire Card 40",
-        "icon": "gamecraft_solitaire_card_40",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_40",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_41",
+        "bedrock_identifier": "gamecraft:solitaire_card_41",
         "custom_model_data": 743,
-        "model": "gamecraft:solitaire-card-41",
         "display_name": "Solitaire Card 41",
-        "icon": "gamecraft_solitaire_card_41",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_41",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_42",
+        "bedrock_identifier": "gamecraft:solitaire_card_42",
         "custom_model_data": 744,
-        "model": "gamecraft:solitaire-card-42",
         "display_name": "Solitaire Card 42",
-        "icon": "gamecraft_solitaire_card_42",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_42",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_43",
+        "bedrock_identifier": "gamecraft:solitaire_card_43",
         "custom_model_data": 745,
-        "model": "gamecraft:solitaire-card-43",
         "display_name": "Solitaire Card 43",
-        "icon": "gamecraft_solitaire_card_43",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_43",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_44",
+        "bedrock_identifier": "gamecraft:solitaire_card_44",
         "custom_model_data": 746,
-        "model": "gamecraft:solitaire-card-44",
         "display_name": "Solitaire Card 44",
-        "icon": "gamecraft_solitaire_card_44",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_44",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_45",
+        "bedrock_identifier": "gamecraft:solitaire_card_45",
         "custom_model_data": 747,
-        "model": "gamecraft:solitaire-card-45",
         "display_name": "Solitaire Card 45",
-        "icon": "gamecraft_solitaire_card_45",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_45",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_46",
+        "bedrock_identifier": "gamecraft:solitaire_card_46",
         "custom_model_data": 748,
-        "model": "gamecraft:solitaire-card-46",
         "display_name": "Solitaire Card 46",
-        "icon": "gamecraft_solitaire_card_46",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_46",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_47",
+        "bedrock_identifier": "gamecraft:solitaire_card_47",
         "custom_model_data": 749,
-        "model": "gamecraft:solitaire-card-47",
         "display_name": "Solitaire Card 47",
-        "icon": "gamecraft_solitaire_card_47",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_47",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_48",
+        "bedrock_identifier": "gamecraft:solitaire_card_48",
         "custom_model_data": 750,
-        "model": "gamecraft:solitaire-card-48",
         "display_name": "Solitaire Card 48",
-        "icon": "gamecraft_solitaire_card_48",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_48",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_49",
+        "bedrock_identifier": "gamecraft:solitaire_card_49",
         "custom_model_data": 751,
-        "model": "gamecraft:solitaire-card-49",
         "display_name": "Solitaire Card 49",
-        "icon": "gamecraft_solitaire_card_49",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_49",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_50",
+        "bedrock_identifier": "gamecraft:solitaire_card_50",
         "custom_model_data": 752,
-        "model": "gamecraft:solitaire-card-50",
         "display_name": "Solitaire Card 50",
-        "icon": "gamecraft_solitaire_card_50",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_50",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "solitaire_card_51",
+        "bedrock_identifier": "gamecraft:solitaire_card_51",
         "custom_model_data": 753,
-        "model": "gamecraft:solitaire-card-51",
         "display_name": "Solitaire Card 51",
-        "icon": "gamecraft_solitaire_card_51",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_solitaire_card_51",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "sudoku_1",
+        "bedrock_identifier": "gamecraft:sudoku_1",
         "custom_model_data": 801,
-        "model": "gamecraft:sudoku-1",
         "display_name": "Sudoku 1",
-        "icon": "gamecraft_sudoku_1",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_sudoku_1",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "sudoku_2",
+        "bedrock_identifier": "gamecraft:sudoku_2",
         "custom_model_data": 802,
-        "model": "gamecraft:sudoku-2",
         "display_name": "Sudoku 2",
-        "icon": "gamecraft_sudoku_2",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_sudoku_2",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "sudoku_3",
+        "bedrock_identifier": "gamecraft:sudoku_3",
         "custom_model_data": 803,
-        "model": "gamecraft:sudoku-3",
         "display_name": "Sudoku 3",
-        "icon": "gamecraft_sudoku_3",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_sudoku_3",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "sudoku_4",
+        "bedrock_identifier": "gamecraft:sudoku_4",
         "custom_model_data": 804,
-        "model": "gamecraft:sudoku-4",
         "display_name": "Sudoku 4",
-        "icon": "gamecraft_sudoku_4",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_sudoku_4",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "sudoku_5",
+        "bedrock_identifier": "gamecraft:sudoku_5",
         "custom_model_data": 805,
-        "model": "gamecraft:sudoku-5",
         "display_name": "Sudoku 5",
-        "icon": "gamecraft_sudoku_5",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_sudoku_5",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "sudoku_6",
+        "bedrock_identifier": "gamecraft:sudoku_6",
         "custom_model_data": 806,
-        "model": "gamecraft:sudoku-6",
         "display_name": "Sudoku 6",
-        "icon": "gamecraft_sudoku_6",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_sudoku_6",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "sudoku_7",
+        "bedrock_identifier": "gamecraft:sudoku_7",
         "custom_model_data": 807,
-        "model": "gamecraft:sudoku-7",
         "display_name": "Sudoku 7",
-        "icon": "gamecraft_sudoku_7",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_sudoku_7",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "sudoku_8",
+        "bedrock_identifier": "gamecraft:sudoku_8",
         "custom_model_data": 808,
-        "model": "gamecraft:sudoku-8",
         "display_name": "Sudoku 8",
-        "icon": "gamecraft_sudoku_8",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_sudoku_8",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "sudoku_9",
+        "bedrock_identifier": "gamecraft:sudoku_9",
         "custom_model_data": 809,
-        "model": "gamecraft:sudoku-9",
         "display_name": "Sudoku 9",
-        "icon": "gamecraft_sudoku_9",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_sudoku_9",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "sudoku_clue_1",
+        "bedrock_identifier": "gamecraft:sudoku_clue_1",
         "custom_model_data": 811,
-        "model": "gamecraft:sudoku-clue-1",
         "display_name": "Sudoku Clue 1",
-        "icon": "gamecraft_sudoku_clue_1",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_sudoku_clue_1",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "sudoku_clue_2",
+        "bedrock_identifier": "gamecraft:sudoku_clue_2",
         "custom_model_data": 812,
-        "model": "gamecraft:sudoku-clue-2",
         "display_name": "Sudoku Clue 2",
-        "icon": "gamecraft_sudoku_clue_2",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_sudoku_clue_2",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "sudoku_clue_3",
+        "bedrock_identifier": "gamecraft:sudoku_clue_3",
         "custom_model_data": 813,
-        "model": "gamecraft:sudoku-clue-3",
         "display_name": "Sudoku Clue 3",
-        "icon": "gamecraft_sudoku_clue_3",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_sudoku_clue_3",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "sudoku_clue_4",
+        "bedrock_identifier": "gamecraft:sudoku_clue_4",
         "custom_model_data": 814,
-        "model": "gamecraft:sudoku-clue-4",
         "display_name": "Sudoku Clue 4",
-        "icon": "gamecraft_sudoku_clue_4",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_sudoku_clue_4",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "sudoku_clue_5",
+        "bedrock_identifier": "gamecraft:sudoku_clue_5",
         "custom_model_data": 815,
-        "model": "gamecraft:sudoku-clue-5",
         "display_name": "Sudoku Clue 5",
-        "icon": "gamecraft_sudoku_clue_5",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_sudoku_clue_5",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "sudoku_clue_6",
+        "bedrock_identifier": "gamecraft:sudoku_clue_6",
         "custom_model_data": 816,
-        "model": "gamecraft:sudoku-clue-6",
         "display_name": "Sudoku Clue 6",
-        "icon": "gamecraft_sudoku_clue_6",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_sudoku_clue_6",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "sudoku_clue_7",
+        "bedrock_identifier": "gamecraft:sudoku_clue_7",
         "custom_model_data": 817,
-        "model": "gamecraft:sudoku-clue-7",
         "display_name": "Sudoku Clue 7",
-        "icon": "gamecraft_sudoku_clue_7",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_sudoku_clue_7",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "sudoku_clue_8",
+        "bedrock_identifier": "gamecraft:sudoku_clue_8",
         "custom_model_data": 818,
-        "model": "gamecraft:sudoku-clue-8",
         "display_name": "Sudoku Clue 8",
-        "icon": "gamecraft_sudoku_clue_8",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_sudoku_clue_8",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "sudoku_clue_9",
+        "bedrock_identifier": "gamecraft:sudoku_clue_9",
         "custom_model_data": 819,
-        "model": "gamecraft:sudoku-clue-9",
         "display_name": "Sudoku Clue 9",
-        "icon": "gamecraft_sudoku_clue_9",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_sudoku_clue_9",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "gamecraft_control",
+        "bedrock_identifier": "gamecraft:gamecraft_control",
         "custom_model_data": 900,
-        "model": "gamecraft:gamecraft-control",
         "display_name": "Gamecraft Control",
-        "icon": "gamecraft_gamecraft_control",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_gamecraft_control",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "dice",
+        "bedrock_identifier": "gamecraft:dice",
         "custom_model_data": 901,
-        "model": "gamecraft:dice",
         "display_name": "Dice",
-        "icon": "gamecraft_dice",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_dice",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "chess_move_marker",
+        "bedrock_identifier": "gamecraft:chess_move_marker",
         "custom_model_data": 902,
-        "model": "gamecraft:chess-move-marker",
         "display_name": "Chess Move Marker",
-        "icon": "gamecraft_chess_move_marker",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_chess_move_marker",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "chess_selected_marker",
+        "bedrock_identifier": "gamecraft:chess_selected_marker",
         "custom_model_data": 903,
-        "model": "gamecraft:chess-selected-marker",
         "display_name": "Chess Selected Marker",
-        "icon": "gamecraft_chess_selected_marker",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_chess_selected_marker",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "action_buy",
+        "bedrock_identifier": "gamecraft:action_buy",
         "custom_model_data": 904,
-        "model": "gamecraft:action-buy",
         "display_name": "Action Buy",
-        "icon": "gamecraft_action_buy",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_action_buy",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "action_skip",
+        "bedrock_identifier": "gamecraft:action_skip",
         "custom_model_data": 905,
-        "model": "gamecraft:action-skip",
         "display_name": "Action Skip",
-        "icon": "gamecraft_action_skip",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_action_skip",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "action_end",
+        "bedrock_identifier": "gamecraft:action_end",
         "custom_model_data": 906,
-        "model": "gamecraft:action-end",
         "display_name": "Action End",
-        "icon": "gamecraft_action_end",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_action_end",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "action_cancel",
+        "bedrock_identifier": "gamecraft:action_cancel",
         "custom_model_data": 907,
-        "model": "gamecraft:action-cancel",
         "display_name": "Action Cancel",
-        "icon": "gamecraft_action_cancel",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_action_cancel",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "table_chess",
+        "bedrock_identifier": "gamecraft:table_chess",
         "custom_model_data": 910,
-        "model": "gamecraft:table-chess",
         "display_name": "Table Chess",
-        "icon": "gamecraft_table_chess",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_table_chess",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "table_ludo",
+        "bedrock_identifier": "gamecraft:table_ludo",
         "custom_model_data": 911,
-        "model": "gamecraft:table-ludo",
         "display_name": "Table Ludo",
-        "icon": "gamecraft_table_ludo",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_table_ludo",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "table_chinese_checkers",
+        "bedrock_identifier": "gamecraft:table_chinese_checkers",
         "custom_model_data": 912,
-        "model": "gamecraft:table-chinese-checkers",
         "display_name": "Table Chinese Checkers",
-        "icon": "gamecraft_table_chinese_checkers",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_table_chinese_checkers",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "table_checkers",
+        "bedrock_identifier": "gamecraft:table_checkers",
         "custom_model_data": 913,
-        "model": "gamecraft:table-checkers",
         "display_name": "Table Checkers",
-        "icon": "gamecraft_table_checkers",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_table_checkers",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "table_monopoly",
+        "bedrock_identifier": "gamecraft:table_monopoly",
         "custom_model_data": 914,
-        "model": "gamecraft:table-monopoly",
         "display_name": "Table Monopoly",
-        "icon": "gamecraft_table_monopoly",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_table_monopoly",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "table_uno",
+        "bedrock_identifier": "gamecraft:table_uno",
         "custom_model_data": 915,
-        "model": "gamecraft:table-uno",
-        "display_name": "Table UNO",
-        "icon": "gamecraft_table_uno",
-        "allow_offhand": true
+        "display_name": "Table Uno",
+        "bedrock_options": {
+          "icon": "gamecraft_table_uno",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "table_solitaire",
+        "bedrock_identifier": "gamecraft:table_solitaire",
         "custom_model_data": 916,
-        "model": "gamecraft:table-solitaire",
         "display_name": "Table Solitaire",
-        "icon": "gamecraft_table_solitaire",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_table_solitaire",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "table_sudoku",
+        "bedrock_identifier": "gamecraft:table_sudoku",
         "custom_model_data": 917,
-        "model": "gamecraft:table-sudoku",
         "display_name": "Table Sudoku",
-        "icon": "gamecraft_table_sudoku",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_table_sudoku",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
+        "name": "table_blackjack",
+        "bedrock_identifier": "gamecraft:table_blackjack",
+        "custom_model_data": 918,
+        "display_name": "Table Blackjack",
+        "bedrock_options": {
+          "icon": "gamecraft_table_blackjack",
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "name": "table_generic",
+        "bedrock_identifier": "gamecraft:table_generic",
+        "custom_model_data": 919,
+        "display_name": "Table Generic",
+        "bedrock_options": {
+          "icon": "gamecraft_table_generic",
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
         "name": "chair_chess",
+        "bedrock_identifier": "gamecraft:chair_chess",
         "custom_model_data": 920,
-        "model": "gamecraft:chair-chess",
         "display_name": "Chair Chess",
-        "icon": "gamecraft_chair_chess",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_chair_chess",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "chair_ludo",
+        "bedrock_identifier": "gamecraft:chair_ludo",
         "custom_model_data": 921,
-        "model": "gamecraft:chair-ludo",
         "display_name": "Chair Ludo",
-        "icon": "gamecraft_chair_ludo",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_chair_ludo",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "chair_chinese_checkers",
+        "bedrock_identifier": "gamecraft:chair_chinese_checkers",
         "custom_model_data": 922,
-        "model": "gamecraft:chair-chinese-checkers",
         "display_name": "Chair Chinese Checkers",
-        "icon": "gamecraft_chair_chinese_checkers",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_chair_chinese_checkers",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "chair_checkers",
+        "bedrock_identifier": "gamecraft:chair_checkers",
         "custom_model_data": 923,
-        "model": "gamecraft:chair-checkers",
         "display_name": "Chair Checkers",
-        "icon": "gamecraft_chair_checkers",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_chair_checkers",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "chair_monopoly",
+        "bedrock_identifier": "gamecraft:chair_monopoly",
         "custom_model_data": 924,
-        "model": "gamecraft:chair-monopoly",
         "display_name": "Chair Monopoly",
-        "icon": "gamecraft_chair_monopoly",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_chair_monopoly",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "chair_uno",
+        "bedrock_identifier": "gamecraft:chair_uno",
         "custom_model_data": 925,
-        "model": "gamecraft:chair-uno",
-        "display_name": "Chair UNO",
-        "icon": "gamecraft_chair_uno",
-        "allow_offhand": true
+        "display_name": "Chair Uno",
+        "bedrock_options": {
+          "icon": "gamecraft_chair_uno",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "chair_solitaire",
+        "bedrock_identifier": "gamecraft:chair_solitaire",
         "custom_model_data": 926,
-        "model": "gamecraft:chair-solitaire",
         "display_name": "Chair Solitaire",
-        "icon": "gamecraft_chair_solitaire",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_chair_solitaire",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "chair_sudoku",
+        "bedrock_identifier": "gamecraft:chair_sudoku",
         "custom_model_data": 927,
-        "model": "gamecraft:chair-sudoku",
         "display_name": "Chair Sudoku",
-        "icon": "gamecraft_chair_sudoku",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_chair_sudoku",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
+        "name": "chair_blackjack",
+        "bedrock_identifier": "gamecraft:chair_blackjack",
+        "custom_model_data": 928,
+        "display_name": "Chair Blackjack",
+        "bedrock_options": {
+          "icon": "gamecraft_chair_blackjack",
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "name": "chair_generic",
+        "bedrock_identifier": "gamecraft:chair_generic",
+        "custom_model_data": 929,
+        "display_name": "Chair Generic",
+        "bedrock_options": {
+          "icon": "gamecraft_chair_generic",
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
         "name": "dice_1",
+        "bedrock_identifier": "gamecraft:dice_1",
         "custom_model_data": 931,
-        "model": "gamecraft:dice-1",
         "display_name": "Dice 1",
-        "icon": "gamecraft_dice_1",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_dice_1",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "dice_2",
+        "bedrock_identifier": "gamecraft:dice_2",
         "custom_model_data": 932,
-        "model": "gamecraft:dice-2",
         "display_name": "Dice 2",
-        "icon": "gamecraft_dice_2",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_dice_2",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "dice_3",
+        "bedrock_identifier": "gamecraft:dice_3",
         "custom_model_data": 933,
-        "model": "gamecraft:dice-3",
         "display_name": "Dice 3",
-        "icon": "gamecraft_dice_3",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_dice_3",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "dice_4",
+        "bedrock_identifier": "gamecraft:dice_4",
         "custom_model_data": 934,
-        "model": "gamecraft:dice-4",
         "display_name": "Dice 4",
-        "icon": "gamecraft_dice_4",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_dice_4",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "dice_5",
+        "bedrock_identifier": "gamecraft:dice_5",
         "custom_model_data": 935,
-        "model": "gamecraft:dice-5",
         "display_name": "Dice 5",
-        "icon": "gamecraft_dice_5",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_dice_5",
+          "allow_offhand": false
+        }
       },
       {
+        "type": "definition",
         "name": "dice_6",
+        "bedrock_identifier": "gamecraft:dice_6",
         "custom_model_data": 936,
-        "model": "gamecraft:dice-6",
         "display_name": "Dice 6",
-        "icon": "gamecraft_dice_6",
-        "allow_offhand": true
+        "bedrock_options": {
+          "icon": "gamecraft_dice_6",
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "name": "blackjack_chip_10",
+        "bedrock_identifier": "gamecraft:blackjack_chip_10",
+        "custom_model_data": 1000,
+        "display_name": "Blackjack Chip 10",
+        "bedrock_options": {
+          "icon": "gamecraft_blackjack_chip_10",
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "name": "blackjack_chip_25",
+        "bedrock_identifier": "gamecraft:blackjack_chip_25",
+        "custom_model_data": 1001,
+        "display_name": "Blackjack Chip 25",
+        "bedrock_options": {
+          "icon": "gamecraft_blackjack_chip_25",
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "name": "blackjack_chip_50",
+        "bedrock_identifier": "gamecraft:blackjack_chip_50",
+        "custom_model_data": 1002,
+        "display_name": "Blackjack Chip 50",
+        "bedrock_options": {
+          "icon": "gamecraft_blackjack_chip_50",
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "name": "blackjack_chip_100",
+        "bedrock_identifier": "gamecraft:blackjack_chip_100",
+        "custom_model_data": 1003,
+        "display_name": "Blackjack Chip 100",
+        "bedrock_options": {
+          "icon": "gamecraft_blackjack_chip_100",
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "name": "blackjack_chip_250",
+        "bedrock_identifier": "gamecraft:blackjack_chip_250",
+        "custom_model_data": 1004,
+        "display_name": "Blackjack Chip 250",
+        "bedrock_options": {
+          "icon": "gamecraft_blackjack_chip_250",
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "name": "blackjack_shoe",
+        "bedrock_identifier": "gamecraft:blackjack_shoe",
+        "custom_model_data": 1005,
+        "display_name": "Blackjack Shoe",
+        "bedrock_options": {
+          "icon": "gamecraft_blackjack_shoe",
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "name": "action_hit",
+        "bedrock_identifier": "gamecraft:action_hit",
+        "custom_model_data": 1010,
+        "display_name": "Action Hit",
+        "bedrock_options": {
+          "icon": "gamecraft_action_hit",
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "name": "action_stand",
+        "bedrock_identifier": "gamecraft:action_stand",
+        "custom_model_data": 1011,
+        "display_name": "Action Stand",
+        "bedrock_options": {
+          "icon": "gamecraft_action_stand",
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "name": "action_double",
+        "bedrock_identifier": "gamecraft:action_double",
+        "custom_model_data": 1012,
+        "display_name": "Action Double",
+        "bedrock_options": {
+          "icon": "gamecraft_action_double",
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "name": "action_split",
+        "bedrock_identifier": "gamecraft:action_split",
+        "custom_model_data": 1013,
+        "display_name": "Action Split",
+        "bedrock_options": {
+          "icon": "gamecraft_action_split",
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "name": "action_deal",
+        "bedrock_identifier": "gamecraft:action_deal",
+        "custom_model_data": 1014,
+        "display_name": "Action Deal",
+        "bedrock_options": {
+          "icon": "gamecraft_action_deal",
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "name": "action_insurance",
+        "bedrock_identifier": "gamecraft:action_insurance",
+        "custom_model_data": 1015,
+        "display_name": "Action Insurance",
+        "bedrock_options": {
+          "icon": "gamecraft_action_insurance",
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "name": "action_surrender",
+        "bedrock_identifier": "gamecraft:action_surrender",
+        "custom_model_data": 1016,
+        "display_name": "Action Surrender",
+        "bedrock_options": {
+          "icon": "gamecraft_action_surrender",
+          "allow_offhand": false
+        }
       }
     ]
   }

@@ -6,7 +6,7 @@
 
 ### **Turn Any Minecraft Server or World Into a Living Tabletop Arcade**
 
-*Play **8 modular board, card & puzzle games** in **zero-mod 2D interactive Dialogs** or **animated 3D tabletops** — seamlessly across **Paper / Folia**, **Fabric**, **NeoForge**, **Velocity / BungeeCord**, and **Geyser / Bedrock**.*
+*Play **9 modular board, card, casino & puzzle games** in **zero-mod 2D interactive Dialogs** or **animated 3D tabletops** — with **64 custom pixel-art UI icons**, **opt-in 3rd-party game module support**, and seamless cross-play across **Paper / Folia**, **Fabric**, **NeoForge**, **Velocity / BungeeCord**, and **Geyser / Bedrock**.*
 
 <p>
   <a href="https://github.com/TIS199/GameCraft/releases"><img src="https://img.shields.io/badge/Minecraft-1.21.11%20%E2%80%93%2026.3-2ecc71?style=for-the-badge&logo=minecraft&logoColor=white" alt="Minecraft 1.21.11 - 26.3"></a>
@@ -19,7 +19,7 @@
   <img src="https://img.shields.io/badge/Made%20in-Bangladesh-006a4e?style=for-the-badge&labelColor=f42a41" alt="Made in Bangladesh">
 </p>
 
-**[Visual Showcase](#-visual-showcase)** · **[The 8 Games](#-8-modular-games--pick-only-what-you-want)** · **[Why GameCraft](#-what-makes-gamecraft-different)** · **[Quick Start](#-quick-start)** · **[Commands & Perms](#-commands--permissions)** · **[Integrations](#-modern-ecosystem-integrations)** · **[Build](#-building-from-source)**
+**[Visual Showcase](#-visual-showcase)** · **[The 9 Games](#-9-modular-games--pick-only-what-you-want)** · **[Why GameCraft](#-what-makes-gamecraft-different)** · **[Quick Start](#-quick-start)** · **[Commands & Perms](#-commands--permissions)** · **[Integrations](#-modern-ecosystem-integrations)** · **[Build](#-building-from-source)**
 
 </div>
 
@@ -30,9 +30,10 @@
 Most Minecraft minigame plugins force an awkward compromise: clunky chest GUIs, or mandatory client mods that lock out vanilla & Bedrock friends. **GameCraft breaks that wall.**
 
 - **🎮 Zero-Mod 2D Interactive Dialogs (Vanilla Java)** — Unmodded players join, accept the unified resource pack, run `/gc play`, and click crisp bitmap-font boards, cards, and pieces directly inside **native Minecraft Dialogs** (*zero chest GUIs!*).
-- **🧊 Animated 3D Tabletops (Optional Fabric & NeoForge Mod)** — Players with the optional universal mod see sculpted wooden 3×3 tables, auto-facing chairs, animated 3D pieces, fanned UNO hands, and custom headerless Toasts — and can **hot-swap between 2D and 3D mid-match** (`/gc mode 2d|3d|auto`)!
+- **🧊 Animated 3D Tabletops (Optional Fabric & NeoForge Mod)** — Players with the optional universal mod see sculpted wooden 3×3 tables, auto-facing chairs, animated 3D pieces, fanned UNO hands, Blackjack casino shoes & chips, and custom headerless Toasts — working across **Client + Server**, **Dedicated Server-Only**, **Singleplayer**, and **Open to LAN**, with live mid-match 2D/3D switching (`/gc mode 2d|3d|auto`)!
+- **🎨 64 Custom Pixel-Art Emoji Textures (`gamecraft:icons`)** — Every emoji and UI badge in GameCraft chat, Dialogs, BossBars, TabLists, and Toasts renders with crisp bundled 16×16 pixel-art textures instead of broken Minecraft tofu squares, with automatic clean fallbacks for Bedrock, `<1.16` clients, or declined resource packs.
 - **📱 True Bedrock Cross-Play (Geyser + Floodgate)** — Bedrock players sit right beside 2D and 3D Java players via custom `.mcpack` icons, 3D tables, and native **Cumulus Forms** served automatically by `gc-geyser-addon.jar`.
-- **🧩 100% Modular Pure-Java Game JARs** — Not a single game is hardcoded into the core. Paper, Folia, Fabric, and NeoForge all load the **exact same 8 game module JARs** via `ServiceLoader`. Install all 8, or drop in just Chess and UNO.
+- **🧩 100% Modular Pure-Java Game JARs + 3rd-Party Module Support** — Not a single game is hardcoded into the core. Paper, Folia, Fabric, and NeoForge all load the **exact same 9 official game JARs** via `ServiceLoader`, plus opt-in **3rd-party modules** (`modules.third-party.enabled: false` by default, managed via `config.yml` and `/gc thirdparty`).
 
 ---
 
@@ -44,7 +45,7 @@ Most Minecraft minigame plugins force an awkward compromise: clunky chest GUIs, 
   <tr>
     <td align="center" width="50%">
       <img src="docs/assets/lobby-menu.png" alt="GameCraft Native Dialog Lobby" width="100%">
-      <br><sub><b>Native Minecraft Dialog Lobby</b> — Country flag badge, live 2D/3D switcher, invites, leaderboards &amp; all 8 modules</sub>
+      <br><sub><b>Native Minecraft Dialog Lobby</b> — Country flag badge, live 2D/3D switcher, invites, leaderboards &amp; all 9 official modules (+ 3rd-party)</sub>
     </td>
     <td align="center" width="50%">
       <img src="docs/assets/uno-setup-dialog.png" alt="GameCraft Match Setup Dialog" width="100%">
@@ -125,7 +126,7 @@ Play seamlessly side-by-side, or switch views anytime with one click!
 
 ---
 
-## 🎲 8 Modular Games — Pick Only What You Want
+## 🎲 9 Modular Games — Pick Only What You Want
 
 Every game ships as an independent, pure-Java module JAR (`build/distributions/<game>.jar`) that works identically on **Paper/Folia**, **Fabric**, and **NeoForge**.
 
@@ -133,14 +134,16 @@ Every game ships as an independent, pure-Java module JAR (`build/distributions/<
 | :--- | :--- | :---: | :--- | :--- |
 | **♟️ Chess** | `chess.jar` | 1–2 | **Stockfish UCI** (4 difficulties) | Full legal rules via Chesslib, promotions, castling, en passant, draw offers & Staunton 2D/3D sets |
 | **🔴 Checkers** | `checkers.jar` | 1–2 | Built-in AI (4 difficulties) | Classic 8×8 board, forced captures, multi-jumps & automatic kinging |
-| **🎲 Ludo** | `ludo.jar` | 2–4 | Built-in AI + bots | Classic race-to-home Ludo with optional **2v2 team mode** & animated 3D dice |
+| **🎲 Ludo** | `ludo.jar` | 2–4 | Built-in AI + bots | Classic race-to-home Ludo with optional **2v2 team mode**, animated 3D dice & **paced 2-step bot turns (`ludo.yml`)** |
 | **⭐ Chinese Checkers** | `chinese-checkers.jar` | 2–6 | Built-in AI + bots | Six-pointed star hexagram board with multi-hop marble chains |
-| **🎩 Monopoly** | `monopoly.jar` | 2–6 | Built-in AI + bots | Properties, rent, houses, hotels, jail, auctions, bankruptcy & live TabList net-worth HUD |
-| **🃏 UNO** | `uno.jar` | 2–10 | Built-in AI + bots | Wilds, +2/+4, Skip, Reverse, UNO calls, 2D playable-card highlights & 3D fanned hands |
+| **🎩 Monopoly** | `monopoly.jar` | 2–6 | Built-in AI + bots | Properties, rent, houses, hotels, jail, auctions, bankruptcy, live TabList HUD & **paced multi-step bot turns (`monopoly.yml`)** |
+| **🃏 UNO** | `uno.jar` | 2–10 | Built-in AI + bots | Wilds, +2/+4, Skip, Reverse, UNO calls, **paced bot turns (`1500ms`)**, **clear who-played-which-card Toasts/HUD**, 2D playable highlights & 3D fanned hands |
 | **♠️ Solitaire** | `solitaire.jar` | Solo | Built-in rules | Classic Klondike Solitaire with **Draw-1** and **Draw-3** modes & cascade hover previews |
 | **🔢 Sudoku** | `sudoku.jar` | 1–9 | Puzzle generator | Solo puzzle solver or **multiplayer 9×9 speed race** with live solved counters |
+| **🎰 Blackjack** | `blackjack.jar` | 1–6 | Casino Dealer + bots | Solo / vs Computer / Multiplayer table; Hit, Stand, Double Down, Split, Insurance & Late Surrender; **host-customizable rounds, bankroll, S17/H17, shoe decks & surrender** |
 
-> **Stockfish Note:** Chess requires an external [Stockfish](https://github.com/official-stockfish/Stockfish) binary (Stockfish 16 by default, never bundled) configured via path or SHA-256 verified HTTPS download in `games/chess.yml`. All other 7 games are 100% self-contained!
+> **Stockfish Note:** Chess requires an external [Stockfish](https://github.com/official-stockfish/Stockfish) binary (Stockfish 16 by default, never bundled) configured via path or SHA-256 verified HTTPS download in `games/chess.yml`. All other 8 games are 100% self-contained!
+> **3rd-Party Game Modules:** Build custom games against `gamecraft-api` and place them in `modules/third-party/`. For security, 3rd-party modules default to **`modules.third-party.enabled: false`** in `config.yml` and can be enabled, allowlisted, or blocklisted with `/gc thirdparty`.
 
 ---
 
@@ -207,17 +210,17 @@ Every game ships as an independent, pure-Java module JAR (`build/distributions/<
 
 ## 🌐 Cross-Platform Matrix
 
-All server platforms and client mods speak the exact same **Protocol v1** (`gamecraft:client`, `gamecraft:scene`, `gamecraft:furniture`) and load the **exact same 8 game module JARs**.
+All server platforms and client mods speak the exact same **Protocol v1** (`gamecraft:client`, `gamecraft:scene`, `gamecraft:furniture`) and load the **exact same 9 official game module JARs** (plus opt-in 3rd-party modules).
 
 | Platform | Artifact | Versions | Role & Capabilities |
 | :--- | :--- | :--- | :--- |
-| **Paper / Folia** | `GameCraft.jar` | `1.21.11` – `26.3` | Full core plugin, 2D Dialogs, 3D bridge, Bedrock bridge, SQLite/MariaDB, all plugin hooks, bStats `#35705` |
-| **Fabric** *(Universal)* | `gamecraft-fabric-<mc>-*.jar` | `1.21.11`, `26.1.2`, `26.2`, `26.3` | Dedicated server **+** 3D client (joins Paper/Fabric/NeoForge) **+** Singleplayer/LAN, zero mixins |
-| **NeoForge** *(Universal)* | `gamecraft-neoforge-<mc>-*.jar` | `1.21.11`, `26.1.2`, `26.2`, `26.3` | Dedicated server **+** 3D client (optional channels, joins Paper/Fabric/NeoForge) **+** Singleplayer/LAN |
-| **Velocity** | `gc-velocity.jar` | `3.4+` / `4.x` | Cross-server invites, auto-switch into waiting rooms & `/gcnetwork` |
-| **BungeeCord / Waterfall** | `gc-bungeecord.jar` | `1.21+` | Cross-server invites, auto-switch into waiting rooms & `/gcnetwork` |
-| **Geyser / Bedrock** | `gc-geyser-addon.jar` | Geyser `2.11.2+` | Auto-serves `gamecraft-bedrock.mcpack` & registers all 200 v2 custom item icons |
-| **Legacy Java** *(ViaVersion)* | Automatic fallback | `1.8.x` – `1.21.5` | Clickable chat Lobby & Board menus, legacy-safe items, emoji flags & ActionBar notifications |
+| **Paper / Folia** | `GameCraft.jar` | `1.21.11` – `26.3` | Full core plugin, 2D Dialogs, 3D bridge, 64 custom icons, 3rd-party module support, Bedrock bridge, SQLite/MariaDB, all plugin hooks, bStats `#35705` |
+| **Fabric** *(Universal)* | `gamecraft-fabric-<mc>-*.jar` | `1.21.11`, `26.1.2`, `26.2`, `26.3` | Works in all 4 modes: **Client+Server**, **Dedicated Server-Only**, **Singleplayer**, and **Open to LAN** (zero mixins) |
+| **NeoForge** *(Universal)* | `gamecraft-neoforge-<mc>-*.jar` | `1.21.11`, `26.1.2`, `26.2`, `26.3` | Works in all 4 modes: **Client+Server**, **Dedicated Server-Only**, **Singleplayer**, and **Open to LAN** (strictly isolated client entrypoint, `.optional()` channels) |
+| **Velocity** | `gc-velocity.jar` | `3.4+` / `4.x` | Cross-server invites, auto-switch into waiting rooms, optional HMAC signing & `/gcnetwork` |
+| **BungeeCord / Waterfall** | `gc-bungeecord.jar` | `1.21+` | Cross-server invites, auto-switch into waiting rooms, optional HMAC signing & `/gcnetwork` |
+| **Geyser / Bedrock** | `gc-geyser-addon.jar` | Geyser `2.11.2+` | Auto-serves `gamecraft-bedrock.mcpack` & registers all **217** v2 custom item icons (+ optional `third-party/` `.mcpack`) |
+| **Legacy Java** *(ViaVersion)* | Automatic fallback | `1.8.x` – `1.21.5` | Clickable chat Lobby & Board menus, legacy-safe items, safe text icon fallbacks & ActionBar notifications |
 
 ---
 
@@ -227,7 +230,7 @@ All server platforms and client mods speak the exact same **Protocol v1** (`game
 <summary><b>📄 Paper / Folia Server</b></summary>
 
 1. Drop `GameCraft.jar` into your server's `plugins/` folder and start once.
-2. Drop your chosen game module JARs (`chess.jar`, `uno.jar`, `ludo.jar`, etc.) into `plugins/GameCraft/modules/` *(or download them in-game with `/gc update module all`)*.
+2. Drop your chosen game module JARs (`chess.jar`, `uno.jar`, `blackjack.jar`, etc.) into `plugins/GameCraft/modules/` *(or download them in-game with `/gc update module all`)*.
 3. Enable them in `plugins/GameCraft/config.yml`:
    ```yaml
    modules:
@@ -240,6 +243,9 @@ All server platforms and client mods speak the exact same **Protocol v1** (`game
        - uno
        - solitaire
        - sudoku
+       - blackjack
+     third-party:
+       enabled: false   # Opt-in! Set true or run /gc thirdparty enable to load modules/third-party/*.jar
    ```
 4. Restart the server and run **`/gc play`**!
    - **Vanilla Java players** immediately play in **2D Dialogs** once they accept the automatic resource pack prompt.
@@ -250,13 +256,14 @@ All server platforms and client mods speak the exact same **Protocol v1** (`game
 </details>
 
 <details>
-<summary><b>🧵 Fabric &amp; NeoForge (Server, Client &amp; Singleplayer / LAN)</b></summary>
+<summary><b>🧵 Fabric &amp; NeoForge (Client+Server, Dedicated Server-Only, Singleplayer &amp; LAN)</b></summary>
 
 1. Drop the matching universal JAR (`gamecraft-fabric-<mc>-*.jar` or `gamecraft-neoforge-<mc>-*.jar`) into `mods/`.
-   - *Fabric requires Fabric Loader + Fabric API for your MC version.*
+   - *Fabric requires Fabric Loader (`>=0.18.4`) + Fabric API for your MC version.*
 2. Start once to generate `config/gamecraft/`.
-3. Copy any of the **8 game module JARs** into `config/gamecraft/modules/` and enable them in `config/gamecraft/config.yml` (or via `/gc enable <module>`).
-4. Run **`/gc play`** in Singleplayer, LAN, or Multiplayer!
+3. Copy any of the **9 official game module JARs** into `config/gamecraft/modules/` and enable them in `config/gamecraft/config.yml` (or via `/gc enable <module>`).
+   - *To allow 3rd-party module JARs in `config/gamecraft/modules/third-party/`, set `modules.third-party.enabled: true` or run `/gc thirdparty enable`.*
+4. Run **`/gc play`** in **Singleplayer**, **Open to LAN**, **Dedicated Server-Only** (vanilla clients play in 2D!), or **Client + Server** (3D tabletops)!
 
 👉 Full guide: **[docs/fabric-and-neoforge.md](docs/fabric-and-neoforge.md)**
 
@@ -265,7 +272,7 @@ All server platforms and client mods speak the exact same **Protocol v1** (`game
 <details>
 <summary><b>🌉 Velocity, BungeeCord &amp; Geyser / Bedrock</b></summary>
 
-- **Bedrock Cross-Play:** Drop `gc-geyser-addon.jar` into Geyser's `extensions/` directory (works on Geyser-Spigot, Geyser-Velocity, Geyser-BungeeCord, and Geyser Standalone) and restart. `gamecraft-bedrock.mcpack` and all 200 custom item mappings are extracted and registered automatically!
+- **Bedrock Cross-Play:** Drop `gc-geyser-addon.jar` into Geyser's `extensions/` directory (works on Geyser-Spigot, Geyser-Velocity, Geyser-BungeeCord, and Geyser Standalone) and restart. `gamecraft-bedrock.mcpack` and all **217** custom item mappings are extracted and registered automatically!
 - **Velocity / BungeeCord:** Drop `gc-velocity.jar` or `gc-bungeecord.jar` into the proxy's `plugins/` folder and set `proxy.type: velocity` (or `bungeecord`) in each Paper backend's `plugins/GameCraft/config.yml`.
 
 👉 Full guide: **[docs/proxy-and-geyser.md](docs/proxy-and-geyser.md)**
@@ -292,7 +299,9 @@ All server platforms and client mods speak the exact same **Protocol v1** (`game
 | `/gc forfeit` | Forfeit your current match and restore inventory | `gamecraft.use` |
 | `/gc sit` / `/gc stand` | Sit in or stand up from a nearby GameCraft chair | *none* |
 | `/gc news` / `/gc pack` / `/gc clientmod` | Show announcements, re-send resource pack, or get 3D mod links | *none* |
-| `/gc status` / `/gc modules` / `/gc worlds` | Inspect detected hooks, loaded modules & world policies | *none* / `gamecraft.use` |
+| `/gc status` / `/gc worlds` | Inspect detected hooks, active client mode & world policies | *none* / `gamecraft.use` |
+| `/gc modules [list\|official\|thirdparty\|info <id>\|reload]` | List official & 3rd-party modules, inspect metadata, or reload modules | *none* / `gamecraft.admin` (`reload`) |
+| `/gc thirdparty [status\|list\|enable\|disable\|allow\|block\|unblock\|reload]` | Enable/disable 3rd-party modules (`false` by default) & manage allowlist/blocklist | `gamecraft.admin` |
 | `/gc update [check\|core\|module <id\|all>]` | Check `manifest.xml` and stage core or module updates | `gamecraft.admin` |
 | `/gc furniture table\|chair\|give\|remove` | Place, give, or remove permanent 3×3 tables & auto-facing chairs | `gamecraft.admin` |
 | `/gc enable <id>` / `/gc disable <id>` / `/gc reload` | Toggle game modules or reload config & manifest | `gamecraft.admin` |
@@ -318,7 +327,7 @@ GameCraft hooks modern server plugins via **pure reflection** (zero GPL code bun
 | **DiscordSRV** | Styled match result & win-streak milestone embeds, optional linked-account mentions & guaranteed zero Match Chat leaks |
 | **VentureChat** | Switches players into isolated Match Chat and restores their prior VentureChat channel on match end |
 | **BetterChat** | Reads each player's existing BetterChat country flag automatically with zero double-prompting |
-| **Geyser & Floodgate** | Auto-detects Bedrock players, skips Java `.zip` packs & serves native Cumulus `SimpleForm` UIs with 200 custom icons |
+| **Geyser & Floodgate** | Auto-detects Bedrock players, skips Java `.zip` packs & serves native Cumulus `SimpleForm` UIs with 217 custom icons |
 
 <details>
 <summary><b>📊 PlaceholderAPI Reference (click to expand)</b></summary>
@@ -341,19 +350,19 @@ Requires **JDK 25** (server, module, proxy & Geyser sources target Java 21 bytec
 ./gradlew check assembleDistribution --max-workers=1
 ```
 
-All **24** installable release artifacts are collected in `build/distributions/`.
+All **25** installable release artifacts are collected in `build/distributions/`.
 
 <details>
 <summary><b>📁 Project Modules &amp; Documentation Links</b></summary>
 
 | Directory | Purpose |
 | :--- | :--- |
-| `paper-core/` | Paper / Folia core plugin (`GameCraft.jar`), Dialogs, 2D/3D orchestration, Bedrock bridge, plugin hooks & bStats `#35705` |
-| `mod-common/` | Shared pure-Java engine (YAML config, `ServiceLoader` modules, Rhea 2D renderer, flags, SQLite/JSON stats, `manifest.xml` client, furniture & HUDs) |
+| `paper-core/` | Paper / Folia core plugin (`GameCraft.jar`), Dialogs, 2D/3D orchestration, custom emoji icons, 3rd-party module loader, Bedrock bridge, plugin hooks & bStats `#35705` |
+| `mod-common/` | Shared pure-Java engine (YAML config, `ServiceLoader` modules + 3rd-party security gate, Rhea 2D renderer, 64 custom icons, flags, SQLite/JSON stats, `manifest.xml` client, furniture & HUDs) |
 | `client-mods/fabric-*/` | Universal Fabric server + client mods (`1.21.11`, `26.1.2`, `26.2`, `26.3`) |
 | `neoforge-mods/neoforge-*/` | Universal NeoForge server + client mods (`1.21.11`, `26.1.2`, `26.2`, `26.3`) |
 | `gamecraft-api/` | Pure-Java stable SPI for third-party game module developers |
-| `games/` | The 8 standalone game modules (`gc-chess`, `gc-checkers`, `gc-ludo`, `gc-chinese-checkers`, `gc-monopoly`, `gc-uno`, `gc-solitaire`, `gc-sudoku`) |
+| `games/` | The 9 standalone official game modules (`gc-chess`, `gc-checkers`, `gc-ludo`, `gc-chinese-checkers`, `gc-monopoly`, `gc-uno`, `gc-solitaire`, `gc-sudoku`, `gc-blackjack`) |
 | `proxy-velocity/` & `proxy-bungeecord/` | Multi-server cross-lobby proxy companions (`gc-velocity.jar`, `gc-bungeecord.jar`) |
 | `geyser-addon/` | Geyser 2.11+ extension (`gc-geyser-addon.jar`) with embedded `gamecraft-bedrock.mcpack` |
 | `resource-packs/` | Single-step asset generator & unified Java + Bedrock pack compiler |

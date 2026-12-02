@@ -1,6 +1,7 @@
 package io.github.tis199.gamecraft.monopoly;
 
 import io.github.tis199.gamecraft.api.GameAction;
+import io.github.tis199.gamecraft.api.GameModuleContext;
 import io.github.tis199.gamecraft.api.GameModuleDescriptor;
 import io.github.tis199.gamecraft.api.GameSession;
 import io.github.tis199.gamecraft.api.MatchTimerConfig;
@@ -16,8 +17,10 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 
-/** Turn-based Monopoly with personalized player/bot names, token color badges, live HUD, and toasts. */
+/** Turn-based Monopoly with paced multi-step bot turns, clear attribution, personalized names, HUD, and toasts. */
 public final class MonopolyModule extends AbstractGameModule {
+    private static final long DEFAULT_BOT_DELAY_MS = 1500L;
+    private static final long DEFAULT_BOT_STEP_DELAY_MS = 1200L;
     // Matches GameBoardRenderer.addMonopoly token model order 1:1!
     private static final String[] TOKEN_COLORS = {"Red", "Blue", "Yellow", "Green", "White", "Purple"};
     private static final String[] TOKEN_BADGES = {"🎩 Red", "🎩 Blue", "🎩 Yellow", "🎩 Green", "🎩 White", "🎩 Purple"};
@@ -25,6 +28,17 @@ public final class MonopolyModule extends AbstractGameModule {
 
     private final Map<UUID, MonopolyGame> games = new ConcurrentHashMap<>();
     private static final Space[] BOARD = makeBoard();
+    private volatile long botDelayMs = DEFAULT_BOT_DELAY_MS;
+    private volatile long botStepDelayMs = DEFAULT_BOT_STEP_DELAY_MS;
+
+    @Override
+    public void onLoad(GameModuleContext context) {
+        super.onLoad(context);
+        long configuredDelay = context.configuration().getLong("bot-delay-ms", DEFAULT_BOT_DELAY_MS);
+        long configuredStep = context.configuration().getLong("bot-step-delay-ms", DEFAULT_BOT_STEP_DELAY_MS);
+        this.botDelayMs = Math.max(0L, Math.min(10_000L, configuredDelay));
+        this.botStepDelayMs = Math.max(0L, Math.min(10_000L, configuredStep));
+    }
 
     @Override public GameModuleDescriptor descriptor() {
         return new GameModuleDescriptor("monopoly", "Monopoly", "0.1.0", 1,
@@ -34,6 +48,29 @@ public final class MonopolyModule extends AbstractGameModule {
     @Override public int maxPlayers() { return 6; }
     @Override public List<String> supportedDifficulties() { return List.of("easy", "medium", "hard", "expert"); }
     @Override public boolean supportsComputer() { return true; }
+
+    @Override
+    public boolean onPlayerForfeit(GameSession session, UUID playerId) {
+        MonopolyGame game = games.get(session.sessionId());
+        if (game == null || session.totalPlayers() <= 2) return false;
+        boolean reprompt = false;
+        synchronized (game) {
+            if (isInactive(session)) return true;
+            int seat = findSeat(session, playerId);
+            if (seat < 0 || game.bankrupt[seat]) return false;
+            recordLastAction(game, seat, "forfeited (bankrupt)");
+            broadcastPersonalized(session, viewer ->
+                    "<#FF8787>🏳</#FF8787> " + coloredActor(session, seat, viewer, TOKEN_BADGES[seat], TOKEN_HEX[seat])
+                            + " <#ADB5BD>forfeited and declared bankruptcy.</#ADB5BD>");
+            bankrupt(session, game, seat, -1);
+            if (!isInactive(session) && game.turn == seat) {
+                nextTurn(session, game);
+                reprompt = true;
+            }
+        }
+        if (reprompt && !isInactive(session)) prompt(session);
+        return true;
+    }
 
     @Override
     public void onSessionStart(GameSession session) {
@@ -89,6 +126,7 @@ public final class MonopolyModule extends AbstractGameModule {
                 game.phase = Phase.END;
                 changed = true;
             } else if (game.phase == Phase.BUY && choice.equals("skip")) {
+                skipProperty(session, game);
                 game.phase = Phase.END;
                 changed = true;
             } else if (game.phase == Phase.END && choice.equals("end")) {
@@ -110,60 +148,91 @@ public final class MonopolyModule extends AbstractGameModule {
     private void prompt(GameSession session) {
         MonopolyGame game = games.get(session.sessionId());
         if (game == null || isInactive(session)) return;
+        int turn;
+        int cash;
+        Phase phase;
+        String currentSpaceName;
+        int currentSpacePrice;
+        UUID activeHuman;
+        boolean notifyTurn;
+        boolean scheduleBot = false;
+        long delayToUse = botDelayMs;
+        String title = "";
+        List<String> botStandings = null;
+        List<MenuOption> options = new ArrayList<>();
+
         synchronized (game) {
             if (isInactive(session)) return;
             if (game.bankrupt[game.turn]) {
                 nextTurn(session, game);
                 if (isInactive(session)) return;
             }
-        }
-        UUID activeHuman = humanAt(session, game.turn);
-        updateHud(session, game, activeHuman);
+            turn = game.turn;
+            cash = game.cash[turn];
+            phase = game.phase;
+            Space curSpace = BOARD[game.position[turn]];
+            currentSpaceName = curSpace.name;
+            currentSpacePrice = curSpace.price;
+            activeHuman = humanAt(session, turn);
+            notifyTurn = activeHuman != null && game.lastNotifiedTurn != turn && game.turns > 0;
+            game.lastNotifiedTurn = turn;
+            updateHud(session, game, activeHuman);
 
-        if (activeHuman != null && game.lastNotifiedTurn != game.turn && game.turns > 0) {
-            game.lastNotifiedTurn = game.turn;
-            toast(session, activeHuman, "monopoly-token-" + TOKEN_COLORS[game.turn].toLowerCase(Locale.ROOT),
-                    "<#51CF66><bold>🎩 Your Turn ($" + game.cash[game.turn] + ")</bold></#51CF66>",
-                    "<#E9ECEF>You are " + TOKEN_COLORS[game.turn] + " • Click the dice to roll!</#E9ECEF>",
+            if (activeHuman == null) {
+                botStandings = standings(session, game, null);
+                if (!game.botPending) {
+                    game.botPending = true;
+                    scheduleBot = true;
+                    delayToUse = phase == Phase.ROLL ? botDelayMs : botStepDelayMs;
+                }
+            } else {
+                title = "Monopoly • " + TOKEN_COLORS[turn] + " • $" + cash;
+                List<String> status = standings(session, game, activeHuman);
+                status.add("Your Space: " + curSpace.name);
+                options.add(new MenuOption("status", title, status));
+                if (phase == Phase.ROLL) {
+                    if (game.inJail[turn]) {
+                        if (cash >= 50) {
+                            options.add(new MenuOption("bail", "Pay $50 Bail", List.of("Leave Jail and roll normally")));
+                        }
+                        options.add(new MenuOption("roll", "Roll for Doubles (Jail " + (game.jailTurns[turn] + 1) + "/3)",
+                                List.of("Roll doubles to escape Jail free")));
+                    } else {
+                        options.add(new MenuOption("roll", "Roll dice", List.of("Click the center die or use the hotbar")));
+                    }
+                } else if (phase == Phase.BUY) {
+                    options.add(new MenuOption("buy", "Buy " + curSpace.name + " • $" + curSpace.price,
+                            List.of("Click the left green Buy pad or use the hotbar")));
+                    options.add(new MenuOption("skip", "Pass on buying", List.of("Click the right Skip pad or use the hotbar")));
+                } else {
+                    options.add(new MenuOption("end", "End turn", List.of("Click the center End pad or use the hotbar")));
+                }
+            }
+        }
+
+        if (notifyTurn) {
+            String lastPlain = lastActionPlain(session, game, activeHuman);
+            toast(session, activeHuman, "monopoly-token-" + TOKEN_COLORS[turn].toLowerCase(Locale.ROOT),
+                    "<#51CF66><bold>🎩 Your Turn ($" + cash + ")</bold></#51CF66>",
+                    "<#E9ECEF>" + (lastPlain.isEmpty()
+                            ? "You are " + TOKEN_COLORS[turn] + " • Click the dice to roll!"
+                            : lastPlain + " • Roll the dice!") + "</#E9ECEF>",
                     "turn");
-        } else {
-            game.lastNotifiedTurn = game.turn;
         }
 
         if (activeHuman == null) {
-            String cpu = plainActorWithBadge(session, game.turn, null, TOKEN_COLORS[game.turn]);
-            renderScene(session, null, cpu + "'s turn", List.of(new MenuOption(
-                    "status", "Monopoly • " + cpu, standings(session, game, null))), "monopoly");
-            synchronized (game) {
-                if (!game.botPending) {
-                    game.botPending = true;
-                    runBot(() -> botTurn(session, game));
-                }
+            String cpu = plainActorWithBadge(session, turn, null, TOKEN_COLORS[turn]);
+            String botTitle = switch (phase) {
+                case ROLL -> "⏳ " + cpu + " is rolling the dice...";
+                case BUY -> "⏳ " + cpu + " is deciding on " + currentSpaceName + " ($" + currentSpacePrice + ")...";
+                case END -> "⏳ " + cpu + " finishing turn @ " + currentSpaceName + "...";
+            };
+            renderScene(session, null, botTitle, List.of(new MenuOption(
+                    "status", "Monopoly • " + cpu, botStandings)), "monopoly");
+            if (scheduleBot) {
+                scheduleDelayed(session, delayToUse, () -> botTurn(session, game));
             }
             return;
-        }
-        List<MenuOption> options = new ArrayList<>();
-        String title = "Monopoly • " + TOKEN_COLORS[game.turn] + " • $" + game.cash[game.turn];
-        List<String> status = standings(session, game, activeHuman);
-        status.add("Your Space: " + BOARD[game.position[game.turn]].name);
-        options.add(new MenuOption("status", title, status));
-        if (game.phase == Phase.ROLL) {
-            if (game.inJail[game.turn]) {
-                if (game.cash[game.turn] >= 50) {
-                    options.add(new MenuOption("bail", "Pay $50 Bail", List.of("Leave Jail and roll normally")));
-                }
-                options.add(new MenuOption("roll", "Roll for Doubles (Jail " + (game.jailTurns[game.turn] + 1) + "/3)",
-                        List.of("Roll doubles to escape Jail free")));
-            } else {
-                options.add(new MenuOption("roll", "Roll dice", List.of("Click the center die or use the hotbar")));
-            }
-        } else if (game.phase == Phase.BUY) {
-            Space landed = BOARD[game.position[game.turn]];
-            options.add(new MenuOption("buy", "Buy " + landed.name + " • $" + landed.price,
-                    List.of("Click the left green Buy pad or use the hotbar")));
-            options.add(new MenuOption("skip", "Pass on buying", List.of("Click the right Skip pad or use the hotbar")));
-        } else {
-            options.add(new MenuOption("end", "End turn", List.of("Click the center End pad or use the hotbar")));
         }
         openMenu(session, activeHuman, title, options, "monopoly");
     }
@@ -184,6 +253,7 @@ public final class MonopolyModule extends AbstractGameModule {
             if (isInactive(session) || game.turn != timedOutSeat || game.bankrupt[timedOutSeat]) return;
             MatchTimerConfig.TimeoutBehavior behavior = game.timer.config().timeoutBehavior();
             if (behavior == MatchTimerConfig.TimeoutBehavior.ELIMINATE) {
+                recordLastAction(game, timedOutSeat, "timed out (bankrupt)");
                 broadcastPersonalized(session, viewer ->
                         "<bold><#FF6B6B>⏱ Time's Up!</#FF6B6B></bold> "
                                 + coloredActor(session, timedOutSeat, viewer, TOKEN_BADGES[timedOutSeat], TOKEN_HEX[timedOutSeat])
@@ -194,6 +264,7 @@ public final class MonopolyModule extends AbstractGameModule {
                     reprompt = true;
                 }
             } else if (behavior == MatchTimerConfig.TimeoutBehavior.SKIP_TURN) {
+                recordLastAction(game, timedOutSeat, "timed out (turn skipped)");
                 broadcastPersonalized(session, viewer ->
                         "<#FFD43B>⏱ Time's up!</#FFD43B> "
                                 + coloredActor(session, timedOutSeat, viewer, TOKEN_BADGES[timedOutSeat], TOKEN_HEX[timedOutSeat])
@@ -224,19 +295,43 @@ public final class MonopolyModule extends AbstractGameModule {
 
     private void updateHud(GameSession session, MonopolyGame game, UUID activeHuman) {
         int turn = game.turn;
-        String phaseHint = switch (game.phase) {
-            case ROLL -> " <dark_gray>•</dark_gray> <#FFD43B>Roll Dice</#FFD43B>";
-            case BUY -> " <dark_gray>•</dark_gray> <#51CF66>Buy " + escapeMini(BOARD[game.position[turn]].name)
-                    + " ($" + BOARD[game.position[turn]].price + ")?</#51CF66>";
-            case END -> " <dark_gray>•</dark_gray> <#74C0FC>End Turn</#74C0FC>";
-        };
+        String phaseHint;
+        if (activeHuman == null) {
+            phaseHint = switch (game.phase) {
+                case ROLL -> " <dark_gray>•</dark_gray> <#FFD43B>Rolling Dice...</#FFD43B>";
+                case BUY -> " <dark_gray>•</dark_gray> <#51CF66>Deciding on " + escapeMini(BOARD[game.position[turn]].name)
+                        + " ($" + BOARD[game.position[turn]].price + ")...</#51CF66>";
+                case END -> " <dark_gray>•</dark_gray> <#74C0FC>Finishing Turn...</#74C0FC>";
+            };
+        } else {
+            phaseHint = switch (game.phase) {
+                case ROLL -> " <dark_gray>•</dark_gray> <#FFD43B>Roll Dice</#FFD43B>";
+                case BUY -> " <dark_gray>•</dark_gray> <#51CF66>Buy " + escapeMini(BOARD[game.position[turn]].name)
+                        + " ($" + BOARD[game.position[turn]].price + ")?</#51CF66>";
+                case END -> " <dark_gray>•</dark_gray> <#74C0FC>End Turn</#74C0FC>";
+            };
+        }
         String clockTag = game.timer.isEnabled() ? " <dark_gray>|</dark_gray> " + game.timer.formatHudBadge() : "";
+        int lastSeat = game.lastActorSeat;
+        String lastDesc = game.lastActionDesc;
         session.updateMatchHud(activeHuman, game.timer.activeProgress(), game.timer.isUrgent(),
-                viewer -> (viewer != null && viewer.equals(activeHuman)
-                        ? "<bold><#51CF66>▶ YOUR TURN</#51CF66></bold> <dark_gray>•</dark_gray> " + coloredActor(session, turn, viewer, TOKEN_BADGES[turn], TOKEN_HEX[turn])
-                        : "<#FFD43B>⏳ Turn:</#FFD43B> " + coloredActor(session, turn, viewer, TOKEN_BADGES[turn], TOKEN_HEX[turn])) + phaseHint + clockTag,
+                viewer -> {
+                    String lastTag = lastSeat >= 0 && lastDesc != null && !lastDesc.isBlank()
+                            ? " <dark_gray>|</dark_gray> <#ADB5BD>Last:</#ADB5BD> "
+                            + coloredActor(session, lastSeat, viewer, null, TOKEN_HEX[lastSeat])
+                            + " <#E9ECEF>" + escapeMini(lastDesc) + "</#E9ECEF>"
+                            : "";
+                    return (viewer != null && viewer.equals(activeHuman)
+                            ? "<bold><#51CF66>▶ YOUR TURN</#51CF66></bold> <dark_gray>•</dark_gray> " + coloredActor(session, turn, viewer, TOKEN_BADGES[turn], TOKEN_HEX[turn])
+                            : "<#FFD43B>⏳ Turn:</#FFD43B> " + coloredActor(session, turn, viewer, TOKEN_BADGES[turn], TOKEN_HEX[turn]))
+                            + phaseHint + lastTag + clockTag;
+                },
                 viewer -> {
                     List<String> lines = new ArrayList<>();
+                    if (lastSeat >= 0 && lastDesc != null && !lastDesc.isBlank()) {
+                        lines.add("<#FFD43B>🎩 Last:</#FFD43B> " + coloredActor(session, lastSeat, viewer, TOKEN_BADGES[lastSeat], TOKEN_HEX[lastSeat])
+                                + " <#E9ECEF>" + escapeMini(lastDesc) + "</#E9ECEF>");
+                    }
                     for (int s = 0; s < session.totalPlayers(); s++) {
                         String prefix = s == turn ? "<#51CF66>▶ </#51CF66>" : "<dark_gray>• </dark_gray>";
                         int propsOwned = game.countOwned(s);
@@ -253,18 +348,23 @@ public final class MonopolyModule extends AbstractGameModule {
                 });
     }
 
+    /**
+     * Paced 3-phase bot turn (one phase per scheduled delay so players can watch every roll, landing, purchase, and turn handoff):
+     * 1. {@code Phase.ROLL}: optionally pays bail and rolls dice, moving token onto landed space.
+     * 2. {@code Phase.BUY}: decides whether to buy or pass on the unowned property.
+     * 3. {@code Phase.END}: hands control to the next player.
+     */
     private void botTurn(GameSession session, MonopolyGame game) {
         synchronized (game) {
             game.botPending = false;
             if (isInactive(session)) return;
+            if (humanAt(session, game.turn) != null || game.bankrupt[game.turn]) return;
             if (game.phase == Phase.ROLL) {
                 if (game.inJail[game.turn] && game.cash[game.turn] >= 200) {
                     payBail(session, game, game.turn);
                 }
                 roll(session, game);
-            }
-            if (isInactive(session)) return;
-            if (game.phase == Phase.BUY) {
+            } else if (game.phase == Phase.BUY) {
                 int available = game.cash[game.turn] - BOARD[game.position[game.turn]].price;
                 boolean buy = switch (session.difficulty()) {
                     case "easy" -> available > 350;
@@ -272,10 +372,15 @@ public final class MonopolyModule extends AbstractGameModule {
                     case "hard" -> available > 150;
                     default -> available > 250;
                 };
-                if (buy) buyProperty(session, game);
+                if (buy) {
+                    buyProperty(session, game);
+                } else {
+                    skipProperty(session, game);
+                }
                 game.phase = Phase.END;
+            } else {
+                nextTurn(session, game);
             }
-            if (!isInactive(session) && game.phase == Phase.END) nextTurn(session, game);
         }
         if (!isInactive(session)) prompt(session);
     }
@@ -284,9 +389,12 @@ public final class MonopolyModule extends AbstractGameModule {
         game.cash[seat] -= 50;
         game.inJail[seat] = false;
         game.jailTurns[seat] = 0;
+        recordLastAction(game, seat, "paid $50 bail");
+        session.playSound(null, "minecraft:entity.experience_orb.pickup", 0.7f, 1.0f);
         broadcastPersonalized(session, viewer ->
                 "<#FFD43B>🔓</#FFD43B> " + coloredActor(session, seat, viewer, TOKEN_BADGES[seat], TOKEN_HEX[seat])
                         + " <#63E6BE>paid <bold>$50 bail</bold> and left Jail!</#63E6BE>");
+        notifyActionBar(session, seat, "paid $50 bail and left Jail");
     }
 
     private void roll(GameSession session, MonopolyGame game) {
@@ -296,8 +404,8 @@ public final class MonopolyModule extends AbstractGameModule {
         int dice = game.die1 + game.die2;
         int d1 = game.die1;
         int d2 = game.die2;
+        session.playSound(null, "minecraft:block.wood.place", 0.8f, 1.1f);
         if (game.inJail[mover]) {
-            game.turns++;
             if (d1 == d2) {
                 game.inJail[mover] = false;
                 game.jailTurns[mover] = 0;
@@ -310,12 +418,18 @@ public final class MonopolyModule extends AbstractGameModule {
                     game.inJail[mover] = false;
                     game.jailTurns[mover] = 0;
                     payBank(session, game, mover, 50, "Jail bail (3rd turn)");
-                    if (game.bankrupt[mover] || isInactive(session)) return;
+                    if (game.bankrupt[mover] || isInactive(session)) {
+                        game.phase = Phase.END;
+                        return;
+                    }
                 } else {
+                    game.turns++;
                     int attempt = game.jailTurns[mover];
+                    recordLastAction(game, mover, "rolled " + d1 + "+" + d2 + " (stayed in Jail " + attempt + "/3)");
                     broadcastPersonalized(session, viewer ->
                             "<#FFD43B>🚔</#FFD43B> " + coloredActor(session, mover, viewer, TOKEN_BADGES[mover], TOKEN_HEX[mover])
                                     + " <#ADB5BD>rolled " + d1 + "+" + d2 + " — stays in Jail (" + attempt + "/3).</#ADB5BD>");
+                    notifyActionBar(session, mover, "stayed in Jail (" + attempt + "/3)");
                     game.phase = Phase.END;
                     return;
                 }
@@ -338,10 +452,16 @@ public final class MonopolyModule extends AbstractGameModule {
         game.position[mover] = next;
         game.turns++;
         Space space = BOARD[next];
+        recordLastAction(game, mover, "rolled " + dice + " (" + d1 + "+" + d2 + ") → " + space.name);
         broadcastPersonalized(session, viewer ->
                 "🎲 " + coloredActor(session, mover, viewer, TOKEN_BADGES[mover], TOKEN_HEX[mover])
                         + " <#ADB5BD>rolled</#ADB5BD> <#FFD43B><bold>" + dice + "</bold></#FFD43B> <dark_gray>(" + d1 + "+" + d2 + ")</dark_gray> "
                         + "<#ADB5BD>→</#ADB5BD> <#74C0FC><bold>" + escapeMini(space.name) + "</bold></#74C0FC>");
+        notifyActionBar(session, mover, "rolled " + dice + " → " + space.name);
+        toastOthers(session, mover, "monopoly-token-" + TOKEN_COLORS[mover].toLowerCase(Locale.ROOT),
+                viewer -> "<#FFD43B><bold>🎲 Rolled " + dice + "</bold></#FFD43B>",
+                viewer -> plainActorWithBadge(session, mover, viewer, TOKEN_COLORS[mover]) + " → " + space.name,
+                "turn");
         if (space.kind == Kind.PROPERTY) {
             int owner = game.owner[next];
             if (owner == -1) game.phase = game.cash[mover] >= space.price ? Phase.BUY : Phase.END;
@@ -361,6 +481,7 @@ public final class MonopolyModule extends AbstractGameModule {
             game.inJail[mover] = true;
             game.jailTurns[mover] = 0;
             game.phase = Phase.END;
+            recordLastAction(game, mover, "sent to Jail!");
             broadcastPersonalized(session, viewer ->
                     "<#FF6B6B>🚔</#FF6B6B> " + coloredActor(session, mover, viewer, TOKEN_BADGES[mover], TOKEN_HEX[mover])
                             + " <#FF6B6B>was sent directly to <bold>Jail</bold>!</#FF6B6B>");
@@ -381,18 +502,33 @@ public final class MonopolyModule extends AbstractGameModule {
         if (space.kind != Kind.PROPERTY || game.owner[square] != -1 || game.cash[buyer] < space.price) return;
         game.cash[buyer] -= space.price;
         game.owner[square] = buyer;
+        recordLastAction(game, buyer, "bought " + space.name + " ($" + space.price + ")");
+        session.playSound(null, "minecraft:entity.experience_orb.pickup", 0.8f, 1.25f);
         broadcastPersonalized(session, viewer ->
                 "<#63E6BE>🏠</#63E6BE> " + coloredActor(session, buyer, viewer, TOKEN_BADGES[buyer], TOKEN_HEX[buyer])
                         + " <#63E6BE>bought <bold>" + escapeMini(space.name) + "</bold></#63E6BE> "
                         + "<#FFD43B>($" + space.price + ")</#FFD43B>");
+        notifyActionBar(session, buyer, "bought " + space.name + " ($" + space.price + ")");
         toastPersonalized(session, "monopoly-house",
                 viewer -> "<#63E6BE><bold>🏠 Property Purchased</bold></#63E6BE>",
-                viewer -> plainActor(session, buyer, viewer) + " bought " + space.name + " ($" + space.price + ")",
+                viewer -> plainActorWithBadge(session, buyer, viewer, TOKEN_COLORS[buyer]) + " bought " + space.name + " ($" + space.price + ")",
                 "info");
+    }
+
+    private void skipProperty(GameSession session, MonopolyGame game) {
+        int actor = game.turn;
+        Space space = BOARD[game.position[actor]];
+        recordLastAction(game, actor, "passed on " + space.name);
+        session.playSound(null, "minecraft:block.wooden_button.click_off", 0.65f, 0.95f);
+        broadcastPersonalized(session, viewer ->
+                "<#ADB5BD>⏭</#ADB5BD> " + coloredActor(session, actor, viewer, TOKEN_BADGES[actor], TOKEN_HEX[actor])
+                        + " <#ADB5BD>passed on buying</#ADB5BD> <#E9ECEF>" + escapeMini(space.name) + "</#E9ECEF>.");
+        notifyActionBar(session, actor, "passed on " + space.name);
     }
 
     private void payBank(GameSession session, MonopolyGame game, int debtor, int amount, String reason) {
         game.cash[debtor] -= amount;
+        recordLastAction(game, debtor, "paid $" + amount + " (" + reason + ")");
         broadcastPersonalized(session, viewer ->
                 "<#FFD43B>💸</#FFD43B> " + coloredActor(session, debtor, viewer, TOKEN_BADGES[debtor], TOKEN_HEX[debtor])
                         + " <#ADB5BD>paid</#ADB5BD> <#FF6B6B>$" + amount + "</#FF6B6B> <#ADB5BD>(" + escapeMini(reason) + ").</#ADB5BD>");
@@ -403,6 +539,7 @@ public final class MonopolyModule extends AbstractGameModule {
         int paid = Math.min(game.cash[debtor], amount);
         game.cash[debtor] -= paid;
         game.cash[creditor] += paid;
+        recordLastAction(game, debtor, "paid $" + paid + " rent at " + propName);
         broadcastPersonalized(session, viewer ->
                 "<#FFD43B>💰</#FFD43B> " + coloredActor(session, debtor, viewer, TOKEN_BADGES[debtor], TOKEN_HEX[debtor])
                         + " <#ADB5BD>paid</#ADB5BD> <#FFD43B><bold>$" + paid + "</bold></#FFD43B> <#ADB5BD>rent to</#ADB5BD> "
@@ -429,6 +566,7 @@ public final class MonopolyModule extends AbstractGameModule {
         for (int square = 0; square < game.owner.length; square++) {
             if (game.owner[square] == seat) game.owner[square] = creditor;
         }
+        recordLastAction(game, seat, "went BANKRUPT!");
         broadcastPersonalized(session, viewer ->
                 "<bold><#FF6B6B>💥 BANKRUPT!</#FF6B6B></bold> "
                         + coloredActor(session, seat, viewer, TOKEN_BADGES[seat], TOKEN_HEX[seat])
@@ -447,11 +585,13 @@ public final class MonopolyModule extends AbstractGameModule {
             case 0 -> {
                 game.position[actor] = 0;
                 game.cash[actor] += 200;
+                recordLastAction(game, actor, deck + ": advanced to GO (+$200)");
                 broadcastPersonalized(session, viewer -> "<#FFD43B>🃏 " + deck + ":</#FFD43B> "
                         + coloredActor(session, actor, viewer, null, null) + " <#51CF66>advanced to GO (+$200)!</#51CF66>");
             }
             case 1 -> {
                 game.cash[actor] += 50;
+                recordLastAction(game, actor, deck + ": +$50 dividend");
                 broadcastPersonalized(session, viewer -> "<#FFD43B>🃏 " + deck + ":</#FFD43B> "
                         + coloredActor(session, actor, viewer, null, null) + " <#51CF66>collected a $50 dividend!</#51CF66>");
             }
@@ -460,24 +600,61 @@ public final class MonopolyModule extends AbstractGameModule {
                 game.position[actor] = 10;
                 game.inJail[actor] = true;
                 game.jailTurns[actor] = 0;
+                recordLastAction(game, actor, deck + ": sent to Jail");
                 broadcastPersonalized(session, viewer -> "<#FFD43B>🃏 " + deck + ":</#FFD43B> "
                         + coloredActor(session, actor, viewer, null, null) + " <#FF6B6B>was sent directly to Jail!</#FF6B6B>");
             }
             case 4 -> payBank(session, game, actor, 25, deck + " repair");
             default -> {
                 game.cash[actor] += 100;
+                recordLastAction(game, actor, deck + ": won $100 prize");
                 broadcastPersonalized(session, viewer -> "<#FFD43B>🃏 " + deck + ":</#FFD43B> "
                         + coloredActor(session, actor, viewer, null, null) + " <#51CF66>won $100 prize money!</#51CF66>");
             }
         }
     }
 
+    private void recordLastAction(MonopolyGame game, int seat, String desc) {
+        game.lastActorSeat = seat;
+        game.lastActionDesc = desc;
+    }
+
+    private void notifyActionBar(GameSession session, int actorSeat, String desc) {
+        for (UUID viewerId : session.players()) {
+            session.sendActionBar(viewerId,
+                    "🎩 " + coloredActor(session, actorSeat, viewerId, TOKEN_BADGES[actorSeat], TOKEN_HEX[actorSeat])
+                            + " <#E9ECEF>" + escapeMini(desc) + "</#E9ECEF>");
+        }
+    }
+
+    private void toastOthers(GameSession session, int actorSeat, String iconModel,
+                             java.util.function.Function<UUID, String> titleFn,
+                             java.util.function.Function<UUID, String> subFn,
+                             String frame) {
+        UUID actorHuman = humanAt(session, actorSeat);
+        for (UUID viewerId : session.players()) {
+            if (actorHuman != null && actorHuman.equals(viewerId)) continue;
+            session.notifyToast(viewerId, iconModel, titleFn.apply(viewerId), subFn.apply(viewerId), frame);
+        }
+    }
+
+    private String lastActionPlain(GameSession session, MonopolyGame game, UUID viewerId) {
+        if (game.lastActorSeat < 0 || game.lastActionDesc == null || game.lastActionDesc.isBlank()) return "";
+        return plainActorWithBadge(session, game.lastActorSeat, viewerId, TOKEN_COLORS[game.lastActorSeat])
+                + " " + game.lastActionDesc;
+    }
+
     private void nextTurn(GameSession session, MonopolyGame game) {
         game.timer.onMoveCompleted(game.turn, System.nanoTime());
         if (game.turns >= 300) {
             int winnerSeat = richest(game);
-            UUID winner = humanAt(session, winnerSeat);
-            session.end(winner, plainActorWithBadge(session, winnerSeat, null, TOKEN_COLORS[winnerSeat]));
+            if (winnerSeat < 0) {
+                session.broadcastMessage("<#FFD43B><bold>½ Monopoly Draw!</bold></#FFD43B> <#ADB5BD>Turn limit reached with tied net worth.</#ADB5BD>");
+                session.end(null);
+            } else {
+                UUID winner = humanAt(session, winnerSeat);
+                session.end(winner, plainActorWithBadge(session, winnerSeat, null, TOKEN_COLORS[winnerSeat]));
+            }
             return;
         }
         game.phase = Phase.ROLL;
@@ -510,15 +687,17 @@ public final class MonopolyModule extends AbstractGameModule {
     }
 
     private static int richest(MonopolyGame game) {
-        int best = 0;
+        int best = -1;
         int bestWorth = Integer.MIN_VALUE;
+        boolean tied = false;
         for (int seat = 0; seat < game.cash.length; seat++) {
             if (game.bankrupt[seat]) continue;
             int worth = game.cash[seat];
             for (int square = 0; square < game.owner.length; square++) if (game.owner[square] == seat) worth += BOARD[square].price;
-            if (worth > bestWorth) { bestWorth = worth; best = seat; }
+            if (worth > bestWorth) { bestWorth = worth; best = seat; tied = false; }
+            else if (worth == bestWorth) { tied = true; }
         }
-        return best;
+        return tied ? -1 : best;
     }
 
     // Preserves "Seat X ... [#pos]", "Owned:", and "Dice:" for GameBoardRenderer & MonopolyModuleTest!
@@ -528,7 +707,7 @@ public final class MonopolyModule extends AbstractGameModule {
             String position = BOARD[game.position[seat]].name;
             String who = plainActorWithBadge(session, seat, viewerId, TOKEN_COLORS[seat]);
             lines.add("Seat " + (seat + 1) + " • " + who
-                    + (game.bankrupt[seat] ? " • bankrupt" : " • $" + game.cash[seat])
+                    + (game.bankrupt[seat] ? " • [BANKRUPT]" : " • $" + game.cash[seat])
                     + " • " + position + " [#" + game.position[seat] + "]");
         }
         StringBuilder owned = new StringBuilder("Owned:");
@@ -537,6 +716,10 @@ public final class MonopolyModule extends AbstractGameModule {
         }
         lines.add(owned.toString());
         lines.add("Dice: " + game.die1 + "+" + game.die2);
+        String lastPlain = lastActionPlain(session, game, viewerId);
+        if (!lastPlain.isEmpty()) {
+            lines.add("Last: " + lastPlain);
+        }
         return lines;
     }
 
@@ -589,6 +772,8 @@ public final class MonopolyModule extends AbstractGameModule {
         int turn;
         int turns;
         int lastNotifiedTurn = -1;
+        int lastActorSeat = -1;
+        String lastActionDesc = "";
         int die1 = 3;
         int die2 = 4;
         Phase phase = Phase.ROLL;

@@ -7,6 +7,7 @@ import java.util.List;
 /** Rules model for classic four-token Ludo on a 52-square shared track. */
 public final class LudoBoard {
     public static final int TRACK_LENGTH = 52;
+    public static final int HOME_ENTRY = 51;
     public static final int FINISH_PROGRESS = 56;
     private static final int[] SAFE = {0, 8, 13, 21, 26, 34, 39, 47};
     private final int playerCount;
@@ -42,11 +43,15 @@ public final class LudoBoard {
         int value = progress[player][token];
         if (value < 0) return LudoToken.IN_BASE;
         if (value >= FINISH_PROGRESS) return LudoToken.FINISHED;
-        if (value >= TRACK_LENGTH) return LudoToken.IN_HOME_COLUMN;
+        if (value >= HOME_ENTRY) return LudoToken.IN_HOME_COLUMN;
         return LudoToken.ON_BOARD;
     }
     public int getTokenPosition(int player, int token) { return progress[player][token]; }
-    public int startSquare(int player) { return player * TRACK_LENGTH / playerCount; }
+    /** Quadrant-aligned starting square: 2P -> {0, 26}, 3P -> {0, 13, 26}, 4P -> {0, 13, 26, 39}. */
+    public int startSquare(int player) {
+        if (playerCount == 2) return player == 0 ? 0 : 26;
+        return Math.floorMod(player * 13, TRACK_LENGTH);
+    }
     public int trackSquare(int player, int token) { return (startSquare(player) + progress[player][token]) % TRACK_LENGTH; }
 
     public List<Integer> legalTokens(int player, int dice) {
@@ -69,8 +74,7 @@ public final class LudoBoard {
             return captureAt(player, startSquare(player));
         }
         progress[player][token] = current + dice;
-        if (progress[player][token] >= FINISH_PROGRESS) return 0;
-        if (progress[player][token] >= TRACK_LENGTH) return 0;
+        if (progress[player][token] >= HOME_ENTRY) return 0;
         return captureAt(player, trackSquare(player, token));
     }
 
@@ -86,7 +90,7 @@ public final class LudoBoard {
         for (int other = 0; other < playerCount; other++) {
             if (other == player || areTeammates(player, other)) continue;
             for (int token = 0; token < 4; token++) {
-                if (progress[other][token] >= 0 && progress[other][token] < TRACK_LENGTH
+                if (progress[other][token] >= 0 && progress[other][token] < HOME_ENTRY
                         && trackSquare(other, token) == square) {
                     progress[other][token] = -1;
                     captured++;
@@ -97,9 +101,19 @@ public final class LudoBoard {
     }
 
     public boolean hasPlayerWon(int player) {
+        return hasPlayerWon(player, null);
+    }
+
+    /** Team-aware win check that avoids deadlocking 2v2 matches if one teammate is eliminated. */
+    public boolean hasPlayerWon(int player, boolean[] eliminated) {
         if (teamMode) {
             int partner = (player + 2) % 4;
-            return finishedTokens(player) + finishedTokens(partner) == 8;
+            boolean pOut = eliminated != null && player < eliminated.length && eliminated[player];
+            boolean partnerOut = eliminated != null && partner < eliminated.length && eliminated[partner];
+            if (pOut && partnerOut) return false;
+            boolean pDone = pOut || finishedTokens(player) == 4;
+            boolean partnerDone = partnerOut || finishedTokens(partner) == 4;
+            return pDone && partnerDone;
         }
         return finishedTokens(player) == 4;
     }

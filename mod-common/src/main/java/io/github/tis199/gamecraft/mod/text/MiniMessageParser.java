@@ -59,6 +59,10 @@ public final class MiniMessageParser {
     }
 
     public static List<Span> parse(String input) {
+        return parse(input, false);
+    }
+
+    public static List<Span> parse(String input, boolean useCustomIcons) {
         if (input == null || input.isEmpty()) return List.of();
         List<Span> out = new ArrayList<>();
         Deque<StyleFrame> stack = new ArrayDeque<>();
@@ -95,7 +99,12 @@ public final class MiniMessageParser {
             i++;
         }
         flush(out, buf, stack.peek());
-        return out;
+        return useCustomIcons ? GameCraftIcons.expandSpans(out, true) : out;
+    }
+
+    /** Parses MiniMessage and normalizes emojis either into {@code gamecraft:icons} glyphs or safe fallbacks. */
+    public static List<Span> parseForDisplay(String input, boolean useCustomIcons) {
+        return GameCraftIcons.expandSpans(parse(input, false), useCustomIcons);
     }
 
     private static boolean isRecognizedTag(String rawTag) {
@@ -107,7 +116,8 @@ public final class MiniMessageParser {
                     || closing.startsWith("#") || NAMED_COLORS.containsKey(closing);
         }
         String lower = rawTag.toLowerCase(Locale.ROOT);
-        if (lower.equals("bold") || lower.equals("b") || lower.equals("italic") || lower.equals("i")
+        if (lower.equals("bold") || lower.equals("b") || lower.equals("bold:false") || lower.equals("!bold")
+                || lower.equals("italic") || lower.equals("i") || lower.equals("italic:false") || lower.equals("!italic")
                 || lower.equals("reset") || lower.equals("newline") || lower.equals("br")) {
             return true;
         }
@@ -133,8 +143,12 @@ public final class MiniMessageParser {
         }
         if (lower.equals("bold") || lower.equals("b")) {
             stack.push(new StyleFrame("bold", cur.rgb(), true, cur.italic(), cur.gradStart(), cur.gradEnd(), cur.font()));
+        } else if (lower.equals("bold:false") || lower.equals("!bold")) {
+            stack.push(new StyleFrame("bold", cur.rgb(), false, cur.italic(), cur.gradStart(), cur.gradEnd(), cur.font()));
         } else if (lower.equals("italic") || lower.equals("i")) {
             stack.push(new StyleFrame("italic", cur.rgb(), cur.bold(), true, cur.gradStart(), cur.gradEnd(), cur.font()));
+        } else if (lower.equals("italic:false") || lower.equals("!italic")) {
+            stack.push(new StyleFrame("italic", cur.rgb(), cur.bold(), false, cur.gradStart(), cur.gradEnd(), cur.font()));
         } else if (lower.startsWith("font:")) {
             String fontKey = rawTag.substring("font:".length()).trim();
             stack.push(new StyleFrame("font", cur.rgb(), cur.bold(), cur.italic(), cur.gradStart(), cur.gradEnd(),

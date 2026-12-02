@@ -34,6 +34,38 @@ public final class ChineseCheckersModule extends AbstractGameModule {
     @Override public boolean supportsComputer() { return true; }
 
     @Override
+    public boolean onPlayerForfeit(GameSession session, UUID playerId) {
+        StarGame game = games.get(session.sessionId());
+        if (game == null || session.totalPlayers() <= 2) return false;
+        boolean reprompt = false;
+        synchronized (game) {
+            if (isInactive(session)) return true;
+            int seat = findSeat(session, playerId);
+            if (seat < 0 || game.eliminated[seat]) return false;
+            game.eliminated[seat] = true;
+            game.board.removePlayer(seat);
+            broadcastPersonalized(session, viewer ->
+                    "<#FF8787>🏳</#FF8787> " + coloredActor(session, seat, viewer, BADGES[seat], HEX[seat])
+                            + " <#ADB5BD>forfeited and left Chinese Checkers.</#ADB5BD>");
+            int remaining = 0, survivor = -1;
+            for (int s = 0; s < game.eliminated.length; s++) {
+                if (!game.eliminated[s]) { remaining++; survivor = s; }
+            }
+            if (remaining <= 1) {
+                session.end(survivor >= 0 ? humanAt(session, survivor) : null,
+                        survivor >= 0 ? plainActorWithBadge(session, survivor, null, COLORS[survivor]) : "");
+                return true;
+            }
+            if (game.turn == seat) {
+                nextTurn(session, game);
+                reprompt = true;
+            }
+        }
+        if (reprompt && !isInactive(session)) prompt(session);
+        return true;
+    }
+
+    @Override
     public void onSessionStart(GameSession session) {
         StarGame game = new StarGame(session.totalPlayers(), createMatchTimer(session));
         games.put(session.sessionId(), game);
@@ -124,57 +156,73 @@ public final class ChineseCheckersModule extends AbstractGameModule {
     private void prompt(GameSession session) {
         StarGame game = games.get(session.sessionId());
         if (game == null || isInactive(session)) return;
-        UUID activeHuman = humanAt(session, game.turn);
-        updateHud(session, game, activeHuman);
+        int turn;
+        UUID activeHuman;
+        boolean notifyTurn;
+        boolean scheduleBot = false;
+        boolean hasSelection;
+        List<String> summaryLines;
+        List<MenuOption> options = new ArrayList<>();
 
-        if (activeHuman != null && game.lastNotifiedTurn != game.turn && game.movesPlayed > 0) {
-            game.lastNotifiedTurn = game.turn;
-            toast(session, activeHuman, "chinese-" + COLORS[game.turn].toLowerCase(Locale.ROOT),
-                    "<#51CF66><bold>★ Your Turn (" + COLORS[game.turn] + ")</bold></#51CF66>",
-                    "<#E9ECEF>Click a " + COLORS[game.turn] + " marble to hop</#E9ECEF>",
+        synchronized (game) {
+            if (isInactive(session)) return;
+            turn = game.turn;
+            activeHuman = humanAt(session, turn);
+            notifyTurn = activeHuman != null && game.lastNotifiedTurn != turn && game.movesPlayed > 0;
+            game.lastNotifiedTurn = turn;
+            hasSelection = game.selected != null;
+            summaryLines = boardSummary(session, game.board, activeHuman);
+            updateHud(session, game, activeHuman);
+
+            if (activeHuman == null) {
+                if (!game.botPending) {
+                    game.botPending = true;
+                    scheduleBot = true;
+                }
+            } else {
+                options.add(new MenuOption("status",
+                        "Chinese Checkers • " + plainActorWithBadge(session, turn, activeHuman, COLORS[turn]),
+                        summaryLines));
+
+                if (game.selected != null) {
+                    options.add(new MenuOption("selected:" + encode(game.selected),
+                            "Selected " + encode(game.selected), List.of()));
+                    options.add(new MenuOption("back", "Deselect marble", List.of("Choose another piece")));
+                    for (HexPosition destination : game.board.legalDestinations(game.selected, turn)) {
+                        options.add(new MenuOption("to:" + encode(destination), "Hop to " + encode(destination), List.of()));
+                    }
+                }
+                for (Map.Entry<HexPosition, Integer> piece : game.board.pieces().entrySet()) {
+                    if (piece.getValue() == turn) {
+                        options.add(new MenuOption("piece:" + encode(piece.getKey()),
+                                COLORS[turn] + " marble at " + encode(piece.getKey()), List.of("Select marble")));
+                    }
+                }
+                if (game.board.legalMoves(turn).isEmpty()) {
+                    options.add(new MenuOption("pass", "No moves • Pass turn", List.of()));
+                }
+            }
+        }
+
+        if (notifyTurn) {
+            toast(session, activeHuman, "chinese-" + COLORS[turn].toLowerCase(Locale.ROOT),
+                    "<#51CF66><bold>★ Your Turn (" + COLORS[turn] + ")</bold></#51CF66>",
+                    "<#E9ECEF>Click a " + COLORS[turn] + " marble to hop</#E9ECEF>",
                     "turn");
-        } else {
-            game.lastNotifiedTurn = game.turn;
         }
 
         if (activeHuman == null) {
-            String cpu = plainActorWithBadge(session, game.turn, null, COLORS[game.turn]);
+            String cpu = plainActorWithBadge(session, turn, null, COLORS[turn]);
             renderScene(session, null, cpu + " is thinking...",
-                    List.of(new MenuOption("status", "Chinese Checkers • " + cpu,
-                            boardSummary(session, game.board, null))), "chinese-checkers");
-            synchronized (game) {
-                if (!game.botPending) {
-                    game.botPending = true;
-                    runBot(() -> botTurn(session, game));
-                }
+                    List.of(new MenuOption("status", "Chinese Checkers • " + cpu, summaryLines)), "chinese-checkers");
+            if (scheduleBot) {
+                scheduleDelayed(session, 750L, () -> botTurn(session, game));
             }
             return;
         }
-        List<MenuOption> options = new ArrayList<>();
-        options.add(new MenuOption("status",
-                "Chinese Checkers • " + plainActorWithBadge(session, game.turn, activeHuman, COLORS[game.turn]),
-                boardSummary(session, game.board, activeHuman)));
-
-        if (game.selected != null) {
-            options.add(new MenuOption("selected:" + encode(game.selected),
-                    "Selected " + encode(game.selected), List.of()));
-            options.add(new MenuOption("back", "Deselect marble", List.of("Choose another piece")));
-            for (HexPosition destination : game.board.legalDestinations(game.selected, game.turn)) {
-                options.add(new MenuOption("to:" + encode(destination), "Hop to " + encode(destination), List.of()));
-            }
-        }
-        for (Map.Entry<HexPosition, Integer> piece : game.board.pieces().entrySet()) {
-            if (piece.getValue() == game.turn) {
-                options.add(new MenuOption("piece:" + encode(piece.getKey()),
-                        COLORS[game.turn] + " marble at " + encode(piece.getKey()), List.of("Select marble")));
-            }
-        }
-        if (game.board.legalMoves(game.turn).isEmpty()) {
-            options.add(new MenuOption("pass", "No moves • Pass turn", List.of()));
-        }
-        openMenu(session, activeHuman, game.selected == null
-                        ? COLORS[game.turn] + " to move"
-                        : "Choose landing hole (" + COLORS[game.turn] + ")",
+        openMenu(session, activeHuman, !hasSelection
+                        ? COLORS[turn] + " to move"
+                        : "Choose landing hole (" + COLORS[turn] + ")",
                 options, "chinese-checkers");
     }
 

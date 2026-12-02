@@ -69,6 +69,7 @@ public final class UciEngine implements LocalEngine, AutoCloseable {
                 throw new IOException("Engine executable not found at " + binary + " and no download URL is configured");
             }
             download(binary);
+            if (closed.get()) throw new IOException("Engine closed during download");
         }
         if (!Files.isRegularFile(binary)) throw new IOException("Engine download did not produce a file");
         try {
@@ -113,15 +114,33 @@ public final class UciEngine implements LocalEngine, AutoCloseable {
 
     @Override
     public CompletionStage<String> compute(String position, String options) {
+        return compute(position, options, Map.of(), false);
+    }
+
+    public CompletionStage<String> compute(String position, String options,
+                                           Map<String, String> searchOptions, boolean newGame) {
         if (position == null || position.isBlank() || position.contains("\n") || position.contains("\r")) {
             return CompletableFuture.failedFuture(new IllegalArgumentException("Invalid engine position"));
         }
         if (options == null || !options.matches("go (depth [1-9][0-9]?|movetime [1-9][0-9]{0,6}|nodes [1-9][0-9]{0,8})")) {
             return CompletableFuture.failedFuture(new IllegalArgumentException("Invalid UCI search limit"));
         }
+        Map<String, String> optsCopy = searchOptions == null ? Map.of() : Map.copyOf(searchOptions);
         return CompletableFuture.supplyAsync(() -> {
             try {
                 ensureRunning();
+                output.clear();
+                if (newGame) {
+                    send("ucinewgame");
+                }
+                for (Map.Entry<String, String> opt : optsCopy.entrySet()) {
+                    validateLimit(opt.getKey(), opt.getValue());
+                    send("setoption name " + safeOptionName(opt.getKey()) + " value " + safeToken(opt.getValue()));
+                }
+                if (newGame || !optsCopy.isEmpty()) {
+                    send("isready");
+                    await("readyok");
+                }
                 send("position fen " + position);
                 send(options);
                 long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(config.timeoutMs());
@@ -196,17 +215,19 @@ public final class UciEngine implements LocalEngine, AutoCloseable {
 
     private void await(String expected) throws IOException {
         long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(config.timeoutMs());
-        while (System.nanoTime() < deadline) {
+        while (!closed.get() && System.nanoTime() < deadline) {
             String line;
             try {
-                line = output.poll(Math.max(1, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
+                long remaining = Math.max(1L, deadline - System.nanoTime());
+                line = output.poll(Math.min(remaining, TimeUnit.MILLISECONDS.toNanos(250)), TimeUnit.NANOSECONDS);
             } catch (InterruptedException exception) {
                 Thread.currentThread().interrupt();
                 throw new IOException("Interrupted waiting for UCI engine", exception);
             }
             if (expected.equals(line)) return;
             if (line != null && line.startsWith("id name ")) engineName = line.substring("id name ".length()).trim();
-            if (process == null || !process.isAlive()) throw new IOException("Engine exited during " + expected + " handshake");
+            Process running = process;
+            if (running == null || !running.isAlive()) throw new IOException("Engine exited during " + expected + " handshake");
         }
         throw new IOException("Timed out waiting for UCI engine " + expected);
     }
@@ -296,13 +317,16 @@ public final class UciEngine implements LocalEngine, AutoCloseable {
         if (!closed.compareAndSet(false, true)) return;
         try { if (writer != null) send("quit"); }
         catch (IOException ignored) { }
-        if (process != null) {
-            process.destroy();
+        Process running = process;
+        process = null;
+        writer = null;
+        if (running != null) {
+            running.destroy();
             try {
-                if (!process.waitFor(750, TimeUnit.MILLISECONDS)) process.destroyForcibly();
+                if (!running.waitFor(750, TimeUnit.MILLISECONDS)) running.destroyForcibly();
             } catch (InterruptedException exception) {
                 Thread.currentThread().interrupt();
-                process.destroyForcibly();
+                running.destroyForcibly();
             }
         }
         engineExecutor.shutdownNow();

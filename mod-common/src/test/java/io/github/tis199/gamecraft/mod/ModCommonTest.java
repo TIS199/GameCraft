@@ -14,10 +14,12 @@ import io.github.tis199.gamecraft.mod.compat.WorldPolicyRules;
 import io.github.tis199.gamecraft.mod.config.ModConfig;
 import io.github.tis199.gamecraft.mod.config.YamlModuleConfiguration;
 import io.github.tis199.gamecraft.mod.flag.CountryCatalog;
+import io.github.tis199.gamecraft.mod.furniture.ModFurnitureManager;
 import io.github.tis199.gamecraft.mod.manifest.ManifestData;
 import io.github.tis199.gamecraft.mod.manifest.ManifestService;
 import io.github.tis199.gamecraft.mod.stats.ModDatabaseStore;
 import io.github.tis199.gamecraft.mod.stats.ProfileStatsStore;
+import io.github.tis199.gamecraft.mod.text.GameCraftIcons;
 import io.github.tis199.gamecraft.mod.text.MiniMessageParser;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -73,6 +75,18 @@ class ModCommonTest {
         assertTrue(cfg.toastsEnabled());
         assertTrue(cfg.tablistEnabled());
         assertTrue(cfg.bossbarEnabled());
+        assertTrue(cfg.customEmojiTexturesEnabled());
+        assertFalse(cfg.thirdPartyEnabled(), "3rd-party modules must default to false");
+        assertEquals("third-party", cfg.thirdPartyDirectory());
+
+        cfg.setThirdPartyEnabled(true);
+        assertTrue(cfg.thirdPartyEnabled());
+        cfg.setThirdPartyAllowed("connect-four", true);
+        assertTrue(cfg.thirdPartyAllowedIds().contains("connect-four"));
+        cfg.setThirdPartyBlocked("bad-mod", true);
+        assertTrue(cfg.thirdPartyBlockedIds().contains("bad-mod"));
+        cfg.setThirdPartyBlocked("bad-mod", false);
+        assertFalse(cfg.thirdPartyBlockedIds().contains("bad-mod"));
 
         cfg.setModuleEnabled("chess", false);
         assertTrue(cfg.disabledGames().contains("chess"));
@@ -122,7 +136,7 @@ class ModCommonTest {
         ManifestData data = ManifestService.parseXml(xml);
         assertNotNull(data);
         assertFalse(data.latestCoreVersion().isBlank());
-        assertEquals(8, data.modules().size(), "manifest.xml should list all 8 game modules");
+        assertEquals(9, data.modules().size(), "manifest.xml should list all 9 official game modules");
         assertFalse(data.clientMods().isEmpty(), "manifest.xml should list client mods");
         assertNotNull(data.javaResourcePack());
         assertNotNull(data.bedrockResourcePack());
@@ -409,7 +423,7 @@ class ModCommonTest {
         assertEquals(unlimited, MatchTimerConfig.fromProperties(java.util.Map.of(), "chess"));
 
         // Every game offers Unlimited first and Brigadier-word-safe preset IDs that round-trip cleanly
-        List<String> games = List.of("chess", "checkers", "uno", "ludo", "chinese-checkers", "monopoly", "sudoku", "solitaire");
+        List<String> games = List.of("chess", "checkers", "uno", "ludo", "chinese-checkers", "monopoly", "sudoku", "solitaire", "blackjack");
         for (String game : games) {
             List<MatchTimerConfig.Preset> presets = MatchTimerConfig.presetsForGame(game);
             assertFalse(presets.isEmpty(), "Missing presets for " + game);
@@ -581,5 +595,54 @@ class ModCommonTest {
         assertEquals("8 | r n b k q b n r |", flippedText.get(7));
         assertTrue(flippedText.get(8).startsWith("Files: h g f e d c b a"));
         assertEquals("Clocks: White 5:00 • Black 5:00 (+3s)", flippedText.get(9));
+    }
+
+    @Test
+    void customEmojiIconsConvertToBitmapFontAndFallbackCleanly() {
+        assertEquals(64, GameCraftIcons.allIcons().size());
+        String custom = GameCraftIcons.toMiniMessage("<gold>🏆 Victory! ★</gold>", true);
+        assertTrue(custom.contains("<white><font:gamecraft:icons>\uE700</font></white>"));
+        // Tintable star keeps surrounding color without forcing <white>
+        assertTrue(custom.contains("<font:gamecraft:icons>\uE73C</font>"));
+        assertFalse(custom.contains("<white><font:gamecraft:icons>\uE73C"));
+
+        String fallback = GameCraftIcons.toMiniMessage("<gold>🏆 Victory! 🎰</gold>", false);
+        assertEquals("<gold>[WIN] Victory! [BJ]</gold>", fallback);
+
+        // Must never rewrite glyphs already inside gamecraft:board2d or gamecraft:flags spans
+        String preserved = GameCraftIcons.toMiniMessage("<font:gamecraft:flags>\uE6FF</font> 🎲", true);
+        assertTrue(preserved.startsWith("<font:gamecraft:flags>\uE6FF</font> "));
+        assertTrue(preserved.contains("\uE702"));
+
+        // Span-level expansion for Fabric/NeoForge MiniMessageParser
+        List<MiniMessageParser.Span> spans = MiniMessageParser.parseForDisplay("<#FF6B6B>⚠ Alert ★</#FF6B6B>", true);
+        assertTrue(spans.stream().anyMatch(s -> "\uE707".equals(s.text()) && "gamecraft:icons".equals(s.font()) && s.rgb() == 0xFFFFFF));
+        assertTrue(spans.stream().anyMatch(s -> "\uE73C".equals(s.text()) && "gamecraft:icons".equals(s.font()) && s.rgb() == 0xFF6B6B));
+    }
+
+    @Test
+    void blackjack2DBoardAndGenericThirdPartyFurnitureModelsWork() {
+        UUID sid = UUID.randomUUID();
+        Board2DPage bj = Rhea2DBoardEngine.render(sid, "blackjack", "Your Hand • Round 1/5", List.of(
+                new MenuOption("status", "Blackjack • Round 1/5 • Chips: $950 • Phase: PLAYER_TURN", List.of(
+                        "Rules: 5R • $1000 • S17 • 6D • Surrender",
+                        "Dealer: [A♠, ??] (11+)",
+                        "Last: You wagered $50",
+                        "> Seat 1 • You • $950 • *Bet $50 [K♥, 9♦] (19)"
+                )),
+                new MenuOption("hit", "Hit (+1 Card)", List.of("Draw card")),
+                new MenuOption("stand", "Stand (19)", List.of("Hold")),
+                new MenuOption("double", "Double Down (+$50)", List.of("Double"))
+        ), "blackjack", true, false, "");
+        assertFalse(bj.boardRows().isEmpty());
+        assertTrue(bj.boardRows().stream().flatMap(List::stream)
+                .anyMatch(s -> ("/gc _choice " + sid + " blackjack hit").equals(s.clickCommand())));
+        assertTrue(bj.actionButtons().stream().anyMatch(b -> ("/gc _choice " + sid + " blackjack stand").equals(b.command())));
+
+        assertEquals("table-blackjack", ModFurnitureManager.tableModelFor("blackjack"));
+        assertEquals("chair-blackjack", ModFurnitureManager.chairModelFor("blackjack"));
+        assertEquals("connect-four", ModFurnitureManager.requireSupportedGame("connect-four"));
+        assertEquals("table-generic", ModFurnitureManager.tableModelFor("connect-four"));
+        assertEquals("chair-generic", ModFurnitureManager.chairModelFor("connect-four"));
     }
 }
