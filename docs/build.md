@@ -18,7 +18,7 @@ This compiles, tests, and collects all **25** release artifacts into `build/dist
 - `GameCraft.jar` — Paper/Folia core plugin (`paper-plugin.yml`, Paper 1.21.11+ / 26.x), with `packs/gamecraft-resource-pack.zip` embedded inside.
 - `gamecraft-fabric-<minecraft-version>-3.3.2+<minecraft-version>.jar` — Universal **Fabric server + client** mod (4 builds: `1.21.11`, `26.1.2`, `26.2`, `26.3`), bundling `mod-common`, `gamecraft-api`, `snakeyaml`, 217 3D models, 64 custom pixel-art icons, 249 flags & 16 2D board sheets via JiJ.
 - `gamecraft-neoforge-<minecraft-version>-3.3.2+<minecraft-version>.jar` — Universal **NeoForge server + client** mod (4 builds: `1.21.11`, `26.1.2`, `26.2`, `26.3`), bundling `mod-common`, `gamecraft-api`, `snakeyaml`, and all assets via Jar-in-Jar (`FMLModType: GAMELIBRARY`).
-- `gamecraft-api-<version>.jar` — compile-time pure-Java SPI JAR for third-party game module developers (do not place in `plugins/` or `mods/`).
+- `gamecraft-api-<version>.jar` — compile-time pure-Java SPI JAR for third-party game module developers (declare as `compileOnly` in your module project; do **not** place in `plugins/` or `mods/`). See the [3rd-Party Quickstart Tutorial](game-development/quickstart-tutorial.md).
 - `chess.jar`, `ludo.jar`, `chinese-checkers.jar`, `checkers.jar`, `monopoly.jar`, `uno.jar`, `solitaire.jar`, `sudoku.jar`, `blackjack.jar` — 9 standalone pure-Java official game modules placed in `plugins/GameCraft/modules/` (Paper) or `config/gamecraft/modules/` (Fabric & NeoForge).
 - `gc-velocity.jar` — Velocity 3.4+ / 4.x proxy plugin for cross-server invites, automatic server switching, optional HMAC signing, and `/gcnetwork`.
 - `gc-bungeecord.jar` — BungeeCord / Waterfall proxy plugin for cross-server invites, automatic server switching, optional HMAC signing, and `/gcnetwork`.
@@ -52,7 +52,7 @@ Per-project outputs are also written under each subproject's `build/libs/` direc
        enabled: false   # Opt-in for community modules in modules/third-party/
    ```
 
-4. Restart the server. GameCraft generates module defaults under `plugins/GameCraft/games/<id>.yml` (configure Stockfish in `games/chess.yml` before playing Chess).
+4. Restart the server (or run `/gc modules reload` when no matches are active). GameCraft generates module defaults under `plugins/GameCraft/games/<id>.yml` (configure Stockfish in `games/chess.yml` before playing Chess).
 5. **Java players (optional 3D)**: Vanilla Java players automatically play in 2D Dialogs! For 3D tabletops, install Fabric Loader + Fabric API + `gamecraft-fabric-<mc>-3.3.2+<mc>.jar` (or NeoForge + `gamecraft-neoforge-<mc>-3.3.2+<mc>.jar`) in `.minecraft/mods/`.
 6. **Bedrock players (optional)**: Drop `gc-geyser-addon.jar` into Geyser's `extensions/` directory. See [Proxy and Geyser setup](proxy-and-geyser.md) for Velocity, BungeeCord, Geyser, and Floodgate details.
 

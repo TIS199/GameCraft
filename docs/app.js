@@ -174,6 +174,7 @@ bedrock:
     { code: "/gc chat [match|global]", desc: "Toggle private multiplayer Match Chat vs. Global Chat (!msg sends once globally)", perm: "gamecraft.chat.toggle" },
     { code: "/gc invite <player>  •  /gc accept [host]", desc: "Invite local or cross-server players and auto-seat into waiting rooms", perm: "gamecraft.use" },
     { code: "/gc room  •  /gc start  •  /gc cancel", desc: "Manage your multiplayer waiting room before match start", perm: "gamecraft.use" },
+    { code: "/gc timer [spec] [behavior]", desc: "Set room match clocks (unlimited, 5+3, 30s, 5m + eliminate/auto-move/skip-turn/draw-card)", perm: "gamecraft.use" },
     { code: "/gc forfeit  •  /gc sit  •  /gc stand", desc: "Forfeit current match (restores inventory) or sit on nearby GameCraft chairs", perm: "gamecraft.use / none" },
     { code: "/gc pack  •  /gc clientmod  •  /gc news", desc: "Re-send Java resource pack prompt, get 3D mod links, or view manifest news", perm: "none" },
     { code: "/gc status  •  /gc worlds", desc: "Inspect active mode, detected plugin hooks, custom icon status & world policies", perm: "none / gamecraft.use" },

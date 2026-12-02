@@ -63,10 +63,11 @@ Verify that `build/distributions/` contains all **25** expected files:
 - [ ] **Custom Pixel-Art Emoji Textures (`gamecraft:icons`)**:
   - Open `/gc play`, `/gc lb`, `/gc status`, and finish a match — verify every badge (trophy, dice, playing card, casino chip, warning, clock, star, medal, checkmark) renders as a crisp custom 16×16 pixel-art icon with **zero missing-glyph tofu rectangles**.
   - Decline the resource pack on a vanilla client (or set `ui.custom-emoji-textures: false`) — verify clean readable fallbacks (`[WIN]`, `[BJ]`, `[!]`) appear with zero tofu boxes.
+- [ ] **Match Timers (`/gc timer` & Setup Dialog)**: Test configuring clocks via both the Match Setup Dialog and `/gc timer 5+3`, `/gc timer 30s auto-move`, and `/gc timer unlimited` inside a waiting room — verify BossBar countdown progress, urgency color shifts (`<= 10s`), low-time Toast warnings, and timeout behavior (`eliminate`, `auto-move`, `skip-turn`, `draw-card`).
 - [ ] **3rd-Party Module Gating**:
   - Place a 3rd-party `gamecraft-api` module JAR into `plugins/GameCraft/modules/third-party/` and run `/gc modules reload` while `modules.third-party.enabled: false` -> verify `/gc modules thirdparty` lists it as `BLOCKED` and it does **not** appear in `/gc play`.
-  - Run `/gc thirdparty enable` -> verify it loads cleanly, appears in `/gc play` and `/gc lb`, and spawns on a `table-generic` / `chair-generic` table.
-  - Test `/gc thirdparty block <id>`, `/gc thirdparty unblock <id>`, and `/gc thirdparty disable`.
+  - Run `/gc thirdparty enable` -> verify it loads cleanly, appears in `/gc play` and `/gc lb`, renders its 2D Dialog buttons, 3D clickable pads, and Bedrock Form, and spawns on a `table-generic` / `chair-generic` table.
+  - Test `/gc thirdparty allow <id>`, `/gc thirdparty block <id>`, `/gc thirdparty unblock <id>`, and `/gc thirdparty disable`.
 - [ ] During any match in Suite 3 below, verify:
   - Your own moves and prompts always call you **`You`** (with your piece/token color, e.g. `You (● Red)`), other humans show their **Minecraft username**, and every computer bot has a **unique name + color** (`Stockfish [Easy]` in Chess; `Bot Nova (Yellow)`, `Bot Orion (Blue)`, `Bot Vega (Green)`, etc. in multi-bot games) — never generic `"Seat 1"` or `"Player 1"`.
   - Pressing **TAB** shows the live **GameCraft Match Players & Seats** scoreboard in the Tab header/footer, and your original TabList restores cleanly as soon as the match ends.
@@ -185,9 +186,9 @@ Start each game via `/gc play` (test both **Play vs Computer** and **Create Mult
 ### Pass criteria (All 4 Modes for Both Fabric & NeoForge)
 - [ ] **Mode 1 — Dedicated Server-Only (Vanilla Java Guests)**: Both Fabric and NeoForge dedicated servers boot cleanly with zero client-classloading crashes (`NoClassDefFoundError`) and log all 9 loaded modules. An **unmodded vanilla Java client** joins, runs `/gc play`, and completes a match in 2D Rhea Dialogs!
 - [ ] **Mode 2 — Client + Server (Cross-Loader 3D)**: A **Fabric client** connects to a **NeoForge server** (and a **NeoForge client** connects to a **Paper** or **Fabric** server). `/gc status` shows `3D Mod Connected`, `/gc play` opens native Dialogs, 3D tabletop + TabList + BossBar + Toasts work, and `/gc mode 2d|3d` switches live.
-- [ ] **Mode 3 — Singleplayer (Cheats OFF & Cheats ON)**: Drop the Fabric or NeoForge JAR into `.minecraft/mods/` with modules in `.minecraft/config/gamecraft/modules/`. Create a new Singleplayer world with **Allow Cheats: OFF** -> verify `/gc play`, `/gc modules`, `/gc thirdparty status`, and `/gc furniture` work cleanly for the Singleplayer owner and the 3D handshake succeeds immediately on world join.
+- [ ] **Mode 3 — Singleplayer (Cheats OFF & Cheats ON)**: Drop the Fabric or NeoForge JAR into `.minecraft/mods/` with modules in `.minecraft/config/gamecraft/modules/`. Create a new Singleplayer world with **Allow Cheats: OFF** -> verify `/gc play`, `/gc timer`, `/gc modules`, `/gc thirdparty status`, and `/gc furniture` work cleanly for the Singleplayer owner, 3×3 temporary tables align cleanly on `SlabType.TOP` (`cy + 1.0`), GameCraft logs appear cleanly in `logs/latest.log`, and the 3D handshake succeeds immediately on world join.
 - [ ] **Mode 4 — Open to LAN**: From Singleplayer, click **Open to LAN**. Have both a **modded LAN client** (3D tabletop) and a **vanilla LAN client** (2D Dialog) join the LAN world and play a multiplayer Blackjack or UNO match together!
-- [ ] **Death & Restart Inventory Safety**: Die mid-match (or stop the server mid-match) -> verify saved inventory is cleanly restored on respawn or reconnect.
+- [ ] **Death & Restart Inventory Safety**: Die mid-match (or stop the server mid-match) -> verify saved inventory in `config/gamecraft/saved-inventories/` is cleanly restored on respawn or reconnect.
 
 ---
 
@@ -207,6 +208,6 @@ Start each game via `/gc play` (test both **Play vs Computer** and **Create Mult
 | 3rd-party module in `modules/third-party/` doesn't load | 3rd-party modules default to `modules.third-party.enabled: false` for safety. Run `/gc thirdparty enable` (or edit `config.yml`) and check `/gc modules thirdparty`. |
 | Vanilla Java player sees tofu boxes instead of custom icons | Ensure the player accepted `gamecraft-resource-pack.zip` (`/gc pack`), or set `ui.custom-emoji-textures: false` in `config.yml` for ASCII fallbacks. |
 | Java player wants 3D instead of 2D Dialogs | Install the matching universal mod (`gamecraft-fabric-<mc>-3.3.2+<mc>.jar` or `gamecraft-neoforge-<mc>-3.3.2+<mc>.jar`) in `.minecraft/mods/`. |
-| Bedrock player sees plain paper icons in hotbar | `gc-geyser-addon.jar` is not in Geyser's `extensions/` folder, or Geyser wasn't restarted after adding it. Check Geyser startup logs for `Registered 217 GameCraft custom item definitions`. |
+| Bedrock player sees plain paper icons in hotbar | `gc-geyser-addon.jar` is not in Geyser's `extensions/` folder, or Geyser wasn't restarted after adding it. Check Geyser startup logs for `GameCraft Geyser extension enabled (bedrockPack=true, customItemModels=217`. |
 | Bedrock player gets a 2-column Dialog instead of icon `SimpleForm` | Geyser is running on a proxy without `floodgate-spigot` on Paper. Both UIs are fully playable; install `floodgate-spigot` (with proxy `send-floodgate-data: true`) on Paper if you want Cumulus `SimpleForm` button icons. |
 | Cross-server `/gc invite` says player is offline | Verify `proxy.type` is set to `velocity` or `bungeecord` in `plugins/GameCraft/config.yml` on **every** Paper backend (and matching `proxy.secret` if enabled), and `gc-velocity.jar` / `gc-bungeecord.jar` is loaded on the proxy. |

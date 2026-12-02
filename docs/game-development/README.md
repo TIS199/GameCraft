@@ -1,118 +1,133 @@
-# Game module development
+# GameCraft 3rd-Party Game Module Developer Guide
 
-This guide covers the `gamecraft-api` SPI used by both the **9 official built-in modules** in `games/` and **community 3rd-party game modules**. Every game ships as a separate pure-Java JAR and works identically on **Paper/Folia**, **Fabric**, and **NeoForge**.
+Welcome to the complete developer documentation for building **3rd-party game modules** on **GameCraft** (`API v1`, GameCraft `3.3.2+`).
 
-## Official games
+GameCraft's core is deliberately game-agnostic: **not a single game is hardcoded into Paper, Fabric, or NeoForge**. All 9 official games (`chess`, `checkers`, `ludo`, `chinese-checkers`, `monopoly`, `uno`, `solitaire`, `sudoku`, `blackjack`) — and **your custom 3rd-party games** — run through the exact same pure-Java Service Provider Interface (`gamecraft-api`).
 
-| Module ID | Seats | Computer opponent | Current implementation |
-| --- | ---: | --- | --- |
-| `chess` | 2 | Yes | Chesslib generates and validates every legal move. Click a piece, then a glowing legal destination on the 3D board (or 2D Dialog / Bedrock Form). Stockfish UCI is mandatory. |
-| `ludo` | 2–4 | Yes | 15×15 cross board, four tokens per seat, optional 2v2 teams, dice, captures, safe stars, home lanes, exact finish rolls. |
-| `chinese-checkers` | 2–6 | Yes | 121-hole hexagram star board, single steps and chained hops, distance-heuristic bot. |
-| `checkers` | 2 | Yes | American checkers on dark squares, compulsory captures, multi-jumps, kings and promotion. |
-| `monopoly` | 2–6 | Yes | 24-space perimeter board, movement, property purchases, rent, taxes, Chance/Chest cards, and net-worth resolution. |
-| `uno` | 2–10 | Yes | Number/action cards, wild colors, skip/reverse/draw effects, paced bots (`bot-delay-ms: 1500`), clear card-play attribution, UNO calls/penalties, and private UNO hand screen. |
-| `solitaire` | 1 | No | Klondike draw-one or draw-three with stock recycling, partial/full tableau run moves, and foundation stacks. |
-| `sudoku` | 1–9 | No | Valid 9×9 generator, distinct immutable clue tiles vs player-placed tiles, digit eraser/cancel, and multiplayer co-op/race. |
-| `blackjack` | 1–6 | Yes | Casino Blackjack vs Dealer with Hit, Stand, Double Down, Split, Insurance, Late Surrender, and host-customizable rules (`bj-rounds`, `bj-bankroll`, `bj-soft17`, `bj-decks`, `bj-surrender`). |
+Write **one pure-Java JAR** with zero Bukkit, Paper, Spigot, Fabric, NeoForge, or NMS dependencies, and your game runs identically across:
 
-Each module calls `openMenu(...)` to publish the current board state and legal actions. GameCraft simultaneously:
-1. Renders an interactive **2D Dialog** (`Rhea2DBoardEngine`, including a generic button/status view for any 3rd-party game) for vanilla Java clients.
-2. Broadcasts the compact **3D board state** to nearby modded Java clients (`gamecraft:client`) so they render and click pieces directly in the world (with automatic `table-generic` / `chair-generic` 3D furniture and clickable action pads for 3rd-party games!).
-3. Formats and sends an interactive Cumulus `SimpleForm` (with custom `.mcpack` item icons) or Geyser-translated Paper Dialog to **Bedrock** participants via `BedrockBridge`.
+- **Paper & Folia** dedicated servers (`1.21.11` – `26.3`)
+- **Fabric** universal servers, clients, Singleplayer, and Open to LAN (`1.21.11`, `26.1.2`, `26.2`, `26.3`)
+- **NeoForge** universal servers, clients, Singleplayer, and Open to LAN (`1.21.11`, `26.1.2`, `26.2`, `26.3`)
+- **Vanilla Java Edition clients** (zero-mod interactive 2D Dialogs)
+- **Modded Java Edition clients** (3D tabletops with clickable tabletop pads & live 2D/3D switching)
+- **Bedrock Edition clients** via Geyser & Floodgate (Cumulus `SimpleForm` UIs & Geyser-translated Dialogs)
+- **Legacy Java Edition clients** (`1.8.x` – `1.21.5`) via ViaVersion / ViaBackwards / ViaRewind (clickable chat menus)
 
-Thus, a single pure-Java `GameModule` implementation automatically supports **2D Java, 3D Fabric/NeoForge, Legacy Chat (ViaVersion), and Bedrock cross-play**!
+---
 
-## Repository layout
+## Documentation Map — Choose Your Reading Path
+
+| Guide | What You Will Learn | Best For |
+| :--- | :--- | :--- |
+| **1. [Developer Hub & Architecture](README.md)** *(this page)* | How the GameCraft SPI works, module lifecycle, security gate, free platform features, and LGPL-3.0 licensing rules | Everyone starting out |
+| **2. [Step-by-Step Quickstart Tutorial](quickstart-tutorial.md)** | Full Gradle (Kotlin & Groovy) + Maven setup, `ServiceLoader` wiring, a complete production-quality **Connect Four** module (Solo vs AI + 2P PvP + Timers + Draw Offers + HUDs), JUnit 5 test suite, and live deployment on Paper & Fabric/NeoForge | Building your first working module right now |
+| **3. [Complete `gamecraft-api` Reference](api-reference.md)** | Exhaustive reference for all **27** classes, interfaces, records, and enums in `io.github.tis199.gamecraft.api`, exact platform parity rules (Paper vs Fabric/NeoForge), and `session.properties()` keys | Looking up exact signatures and contracts |
+| **4. [Rendering, UI, Icons, HUDs & Protocol](rendering-ui-and-protocol.md)** | How 3rd-party modules render across 2D Dialogs, 3D Tabletops, Bedrock Forms, and Legacy Chat; Hotbar slots & automatic icons; complete table of all **64** custom pixel-art emoji textures (`gamecraft:icons`); MiniMessage reference; BossBar/TabList/Toasts; Protocol v1 JSON; and custom Bedrock `.mcpack` assets | Polishing your game's visuals, UX, and cross-platform feel |
+| **5. [Advanced Patterns, Testing & Publishing](advanced-patterns-and-publishing.md)** | Thread safety & Folia scheduling, paced non-blocking bots, custom monotonic timers, 3+ player forfeit handling, `StorageService` persistence, anti-cheat validation, classloader hot-reload hygiene, troubleshooting table, and publishing/distribution checklists | Shipping a rock-solid, public-ready module |
+| **6. [AI Coding Agent Playbook](ai-agent-guide.md)** | Self-contained specification for AI coding agents (Antigravity, Claude Code, Codex, Cursor, Copilot) with 20 hard anti-hallucination invariants, verbatim API signatures, 8-phase autonomous execution workflow, drop-in `GameClock`, 10 mandatory tests & JAR/bytecode audits (ready to use as `AGENTS.md` / `CLAUDE.md`) | AI coding agents generating modules autonomously |
+
+---
+
+## What Your 3rd-Party Module Gets For Free
+
+When a server loads your `GameModule` JAR, GameCraft automatically integrates your game into the entire platform ecosystem — **with zero extra code from you**:
+
+1. **Lobby & Match Setup UI (`/gc play`)**: Your game appears automatically in the native Minecraft Dialog Lobby with its `displayName()`, `description()`, player count slider (`minPlayers()`..`maxPlayers()`), Solo / vs Computer / Multiplayer Room options, AI difficulty selector (`supportedDifficulties()`), and Match Timer presets.
+2. **Waiting Rooms & Cross-Server Invites**: Players can create rooms for your game, invite local or cross-server Velocity/BungeeCord players (`/gc invite`), configure timers (`/gc timer`), and start when ready.
+3. **Physical 3×3 Tables & Chairs**: GameCraft automatically binds nearby tables or spawns temporary protected 3×3 tables (`table-generic` / `chair-generic`) that revert cleanly on match end — and automatically switches to a virtual anchor inside WorldGuard-protected spawns.
+4. **4-Client Automatic Rendering**: Calling `services.boards().publish(...)` dispatches simultaneously to Vanilla Java 2D Dialogs, Modded 3D Tabletops (up to 12 clickable tabletop pads), Bedrock Cumulus Forms, and Legacy ViaVersion Chat — plus automatic Hotbar controls (Slots 1–8).
+5. **Inventory Protection & Match Safety**: GameCraft snapshots and clears player inventories on start (persisted crash-safely to PDC on Paper or `saved-inventories/` on Fabric/NeoForge), blocks griefing/dropping/combat/restricted commands mid-match, and restores inventories on win, forfeit, death, disconnect, or server stop.
+6. **Live HUDs, 64 Custom Pixel-Art Icons & 249 Country Flags**: Use `session.updateMatchHud(...)`, `session.notifyToast(...)`, `session.sendActionBar(...)`, `session.broadcastPersonalized(...)`, and standard Unicode emojis — GameCraft renders crisp 16×16 `gamecraft:icons` textures (with automatic safe fallbacks on Bedrock/legacy/console) and player country flags automatically.
+7. **ELO, Stats & Leaderboards (`/gc lb <your-id>`, `/gc stats`)**: Whenever you call `session.end(winnerUuid)` (or `session.end(null, "Bot Name")` / `session.end(null)`), GameCraft automatically calculates PvP ELO, updates wins/losses/draws/streaks in SQLite WAL, MariaDB, or `gamecraft-db.json`, and exposes your game on leaderboards.
+8. **Modern Paper Ecosystem Hooks**:
+   - **PlaceholderAPI**: `%gamecraft_elo_<your-id>%`, `%gamecraft_wins_<your-id>%`, `%gamecraft_winrate_<your-id>%`, `%gamecraft_top_<your-id>_1_name%`, `%gamecraft_current_game%` all work automatically!
+   - **LuckPerms**: Fine-grained `gamecraft.play.<your-id>` permission and live `gamecraft:game=<your-id>` context work automatically!
+   - **DiscordSRV**: Match completions and win-streak milestones post styled Discord embeds automatically!
+   - **Private Match Chat & VentureChat**: Multiplayer matches automatically isolate participants into private Match Chat with zero DiscordSRV leaks!
+   - **Per-Game World Restrictions**: Admins can restrict your game to specific worlds under `worlds.per-game-worlds.<your-id>` in Paper's `config.yml`.
+
+---
+
+## Architecture & Module Lifecycle
+
+Every GameCraft core (Paper/Folia, Fabric, and NeoForge) loads modules through an isolated `URLClassLoader` whose parent is `GameModule.class.getClassLoader()` and discovers implementations using Java's standard `java.util.ServiceLoader`.
+
+```mermaid
+flowchart TD
+    A["Server Startup or /gc modules reload"] --> B["Scan modules/ & modules/third-party/ for *.jar"]
+    B --> C{"Official ID or 3rd-Party?"}
+    C -->|3rd-Party| D{"Security Gate Checks<br/>1. enabled == true<br/>2. scan-main-modules-dir<br/>3. not in blocked-ids<br/>4. allowed-ids empty or contains id"}
+    D -->|Blocked| E["Record BLOCKED status<br/>Close URLClassLoader"]
+    C -->|Official| F{"Enabled in config?"}
+    F -->|Disabled| E
+    D -->|Allowed| G["Validate id regex & apiVersion <= 1"]
+    F -->|Enabled| G
+    G -->|Invalid / Duplicate| E
+    G -->|Valid| H["Extract gamecraft-defaults.yml -> games/<id>.yml<br/>Create data dir -> games/<id>/"]
+    H --> I["module.onLoad(GameModuleContext)"]
+    I --> J["module.onEnable()"]
+    J --> K["Module Live in /gc play, /gc lb, PAPI & LuckPerms"]
+    K --> L["Player Starts Match -> module.onSessionStart(session)"]
+    L --> M["Loop: publish() -> Player Click/Hotbar -> onPlayerAction(action)"]
+    M -->|3+P Player Leaves| N["module.onPlayerForfeit(session, playerId)"]
+    N -->|Returns true| M
+    N -->|Returns false| O["session.end(...)"]
+    M -->|Win / Draw / Timeout / Forfeit| O
+    O --> P["module.onSessionEnd(session) + Cleanup HUD/Table/Inventory"]
+    P --> K
+    K --> Q["Server Shutdown or /gc modules reload (0 active matches)"]
+    Q --> R["module.onDisable() & URLClassLoader.close()"]
+```
+
+### Key Architectural Rules
+
+1. **Zero Platform Dependencies**: Compile ONLY against `gamecraft-api-3.3.2.jar` (`compileOnly` in Gradle, `<scope>provided</scope>` in Maven) and standard Java 21 libraries. Never import `org.bukkit.*`, `io.papermc.*`, `net.minecraft.*`, `net.fabricmc.*`, or `net.neoforged.*`.
+2. **Never Shade `gamecraft-api`**: Packaging `io.github.tis199.gamecraft.api.*` inside your module JAR causes classloader split / `ClassCastException` errors when `ServiceLoader` instantiates your module.
+3. **Target Java 21 Bytecode (`--release 21`)**: Paper `1.21.11`, Fabric `1.21.11`, and NeoForge `1.21.11` run on Java 21, while `26.x` runs on Java 25. Compiling with `--release 21` guarantees your single JAR runs on **both** Java 21 and Java 25 servers.
+4. **Always Publish State via `GameBoardService`**: Use `services.boards().publish(...)` for gameplay state and actions — it is the single cross-platform rendering pipeline that works identically across Paper, Folia, Fabric, NeoForge, 2D Dialogs, 3D Tabletops, Bedrock Forms, and Legacy Chat.
+5. **Respect the Security Gate**: All 3rd-party modules are opt-in by design (`modules.third-party.enabled: false` by default). Tell server admins to place your JAR in `modules/third-party/` and run `/gc thirdparty enable`.
+
+---
+
+## How Server Admins Install & Manage Your 3rd-Party Module
+
+Knowing the admin experience helps you write clear installation instructions and debug faster:
+
+| Platform | Default 3rd-Party JAR Folder | Generated Config File | Module Data Folder |
+| :--- | :--- | :--- | :--- |
+| **Paper / Folia** | `plugins/GameCraft/modules/third-party/` | `plugins/GameCraft/games/<id>.yml` | `plugins/GameCraft/games/<id>/` |
+| **Fabric / NeoForge** *(Server, Singleplayer, LAN)* | `config/gamecraft/modules/third-party/` | `config/gamecraft/games/<id>.yml` | `config/gamecraft/games/<id>/` |
+
+Admin commands for testing and managing your module:
 
 ```text
-gamecraft-api/                 stable SPI consumed by official and 3rd-party module code
-games/game-engine-common/      shared module helpers and UCI adapter
-games/gc-chess/                chess.jar
-games/gc-ludo/                 ludo.jar
-games/gc-chinese-checkers/     chinese-checkers.jar
-games/gc-checkers/             checkers.jar
-games/gc-monopoly/             monopoly.jar
-games/gc-uno/                  uno.jar
-games/gc-solitaire/            solitaire.jar
-games/gc-sudoku/               sudoku.jar
-games/gc-blackjack/            blackjack.jar
+/gc thirdparty status              # Check whether 3rd-party loading is enabled + allow/block lists
+/gc thirdparty enable              # Enable 3rd-party modules (persists to config.yml & reloads)
+/gc thirdparty disable             # Disable 3rd-party modules
+/gc thirdparty allow <id>          # Add module ID to allowed-ids allowlist
+/gc thirdparty block <id>          # Add module ID to blocked-ids blocklist
+/gc thirdparty unblock <id>        # Remove module ID from blocked-ids
+/gc modules thirdparty             # List all discovered 3rd-party modules & their load status
+/gc modules info <id>              # Inspect version, author, origin, JAR filename & status note
+/gc modules reload                 # Hot-reload modules safely when 0 matches are active!
 ```
 
-Every module project (official or 3rd-party) contains a Gradle file, Java source, and:
+> **Hot-Reload Tip for Development:** Because `/gc modules reload` (and `/gc thirdparty reload`) cleanly calls `onDisable()`, closes your module's `URLClassLoader`, and reloads JARs from disk whenever zero matches are active, you can rebuild your JAR, overwrite it in `modules/third-party/`, and run `/gc modules reload` **without restarting your test server**! (Make sure your `onDisable()` shuts down any background threads you spawned so Windows releases the JAR file lock cleanly.)
 
-```text
-src/main/resources/META-INF/services/io.github.tis199.gamecraft.api.GameModule
-```
+---
 
-A module JAR must declare a unique ID matching `[a-z][a-z0-9-]{1,31}` matching its `GameModuleDescriptor`.
+## Licensing (LGPL-3.0)
 
-## Writing & Deploying a 3rd-Party Game Module
+GameCraft is licensed under the **[GNU Lesser General Public License v3.0 (LGPL-3.0)](../../LICENSE)**.
 
-1. Depend on `gamecraft-api-<version>.jar` with `compileOnly` (never shade `gamecraft-api` classes into your module JAR!).
-2. Implement `io.github.tis199.gamecraft.api.GameModule` (or extend `AbstractGameModule` if building in-repo) and register your implementation class in `META-INF/services/io.github.tis199.gamecraft.api.GameModule`.
-3. Optionally override the metadata and behavior hooks added to `GameModule`:
-   - `author()` — Displayed in `/gc modules` and `/gc modules info <id>`.
-   - `tableModelKey()` / `chairModelKey()` — Defaults to `"table-generic"` / `"chair-generic"` (already bundled in the Java/Bedrock packs and all 8 Fabric/NeoForge mods!).
-   - `hasPrivateHands()` — Return `true` if each player receives distinct private options (like card hands) so 3D scenes are sent per-viewer rather than broadcast identically.
-   - `supportsDrawOffer()` — Return `true` to display the Offer/Accept Draw hotbar control in 2-player PvP matches.
-   - `timerPresets()` — Return custom `MatchTimerConfig.Preset` entries for your game.
-   - `onPlayerForfeit(GameSession, UUID)` — Handle single-player forfeiture cleanly in 3+ player matches (return `true` if the match continues without the forfeited player).
-4. Optional custom assets:
-   - Use any of the 64 bundled Unicode emojis/symbols in your chat/menu text — GameCraft automatically renders them using custom 16×16 pixel-art textures (`gamecraft:icons`) with safe fallbacks for Bedrock/declined packs.
-   - For Bedrock custom icons, distribute a companion `.mcpack` and `.properties` file for Geyser's `extensions/gamecraft/third-party/` folder.
-5. Package your JAR and install it into:
-   - Paper/Folia: `plugins/GameCraft/modules/third-party/<your-game>.jar`
-   - Fabric/NeoForge: `config/gamecraft/modules/third-party/<your-game>.jar`
-6. Enable 3rd-party modules (disabled by default for security) via `/gc thirdparty enable` or `modules.third-party.enabled: true` in `config.yml`, then run `/gc modules reload` (or restart).
+Because your external module links only against the `gamecraft-api` interface at runtime (as a separate JAR loaded via `ServiceLoader`):
+- You may release your 3rd-party game module under **any license you choose** — MIT, Apache-2.0, BSD, GPL, or closed-source / proprietary.
+- If you bundle any third-party Java libraries inside your module JAR (via ShadowJar / Maven Shade), include their required `LICENSE` / `NOTICE` files inside your JAR's `META-INF/`.
+- You may **not** strip or misrepresent GameCraft's own notices if you redistribute GameCraft core binaries alongside your module.
 
-## Build and package a module
+---
 
-Build one module:
+## Next Step
 
-```sh
-./gradlew :games:gc-blackjack:jar
-```
-
-Build all installable artifacts and unified packs together:
-
-```sh
-./gradlew check assembleDistribution --max-workers=1
-```
-
-Modules declare `compileOnly(project(":gamecraft-api"))` so they do not duplicate API classes, and shade any module-private libraries into their own JAR.
-
-## SPI lifecycle
-
-Implement `io.github.tis199.gamecraft.api.GameModule` (or extend `AbstractGameModule`):
-
-1. `onLoad(GameModuleContext)` — receive configuration, data folder, and services.
-2. `onEnable()` — start module resources after load.
-3. `onSessionStart(GameSession)` — initialize match state and publish initial board options.
-4. `onPlayerAction(GameAction)` — validate and apply an action routed from a Java 2D/3D click, Bedrock Form button, or hotbar control.
-5. `onPlayerForfeit(GameSession, UUID)` — *(optional)* remove a single forfeiting player in multi-player games and return `true` if the match continues.
-6. `onSessionEnd(GameSession)` — clean up match state.
-7. `onDisable()` — release module-wide resources on shutdown.
-
-## Board state, actions, and unified packs
-
-Prepare a `List<MenuOption>` and call `openMenu(session, playerId, title, options, actionType)`. Keep action IDs concise (`roll`, `square:e2`, `destination:e4`, `hit`, `stand`, `draw`, `v5`) and always re-validate turn ownership and move legality inside `onPlayerAction` as untrusted input.
-
-All tables use a uniform `3×3` block footprint (`SPRUCE_SLAB` blocks on the server, `3.0m × 3.0m` custom 3D tabletop on modded Java clients with an inner wooden border at `±1.3125m`). Keep all rendered pieces, cards, and trays strictly within `[-1.3125, +1.3125]` on X and Z from `GameSession.origin()` — see `ResourcePackAndBoundsTest` in `paper-core` for automated border-bound assertions.
-
-All Java and Bedrock assets are generated together via `:resource-packs:generatePacks :resource-packs:buildPacks` (using `resource-packs/scripts/generate_java_packs.py` and pure-Java `SyncNewAssets.java`):
-- Emits:
-  - `java-modern/` -> `gamecraft-resource-pack.zip` (217 models, 64 custom emoji icons, 249 country flags, 16 Rhea 2D board sheets) and syncs all 8 Fabric/NeoForge mod asset trees
-  - `bedrock-compiled/` -> `gamecraft-bedrock.mcpack` (v1.2.0)
-  - `geyser-mappings/gamecraft-mappings.json` (Geyser v2 format)
-- When adding new custom item models, also add their `ModelSpec` to `GameCraftGeyserModels` in `geyser-addon` and `ModelIdCatalog` in the client mods so Java, Geyser, and Bedrock stay 100% synchronized (`GameCraftGeyserModelsTest` and `ResourcePackAndBoundsTest` enforce 1:1 parity).
-
-## Scheduler and Folia rules
-
-Use only `GameScheduler` methods to select the owning thread:
-- `runAsync` for CPU-bound bots, UCI engines, HTTP, and database I/O.
-- `runGlobal` for global non-regional state.
-- `runAt(GameLocation, ...)` / `runAtLater(...)` for world/block mutations.
-- `runForEntity(UUID, ...)` for player operations.
-
-Never touch mutable Bukkit `Player`, `World`, `Block`, or `Entity` instances from an async thread.
+Ready to build your first module? Jump straight into the **[Step-by-Step Quickstart Tutorial (Build Connect Four)](quickstart-tutorial.md)**!

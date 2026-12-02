@@ -35,11 +35,13 @@ From `build/distributions/`, pick the universal JAR that matches your Minecraft 
    config/gamecraft/
    ├── config.yml              <-- config-version: 4 (includes modules.third-party & ui settings)
    ├── furniture.json          <-- persistent placed tables & chairs
-   ├── inventories/            <-- crash-safe saved player inventories during active matches
+   ├── saved-inventories/      <-- crash-safe saved player inventories during active matches
+   ├── database/               <-- player profiles, country flags, ELO & leaderboards (gamecraft-db.json)
    ├── modules/                <-- drop chess.jar, uno.jar, blackjack.jar, ... here
    │   └── third-party/        <-- opt-in 3rd-party game module JARs (disabled by default)
-   ├── games/                  <-- per-game YAML configs (chess.yml, uno.yml, blackjack.yml, ...)
-   └── storage/                <-- persistent JSON key-value & ELO/leaderboard store
+   ├── games/                  <-- per-game YAML configs (chess.yml, uno.yml, ludo.yml, monopoly.yml, blackjack.yml, ...)
+   ├── storage/                <-- module-owned key-value JSON buckets (StorageService)
+   └── updates/                <-- staged core JAR downloads from /gc update core
    ```
 3. Copy any or all of the **9 identical official game module JARs** (`chess.jar`, `checkers.jar`, `ludo.jar`, `chinese-checkers.jar`, `monopoly.jar`, `uno.jar`, `solitaire.jar`, `sudoku.jar`, `blackjack.jar`) from `build/distributions/` into `config/gamecraft/modules/` (or run `/gc update module all` in-game).
 4. Configure `config/gamecraft/config.yml`:
@@ -47,22 +49,17 @@ From `build/distributions/`, pick the universal JAR that matches your Minecraft 
    config-version: 4
 
    modules:
-     enabled-games:
-       - chess
-       - checkers
-       - ludo
-       - chinese-checkers
-       - monopoly
-       - uno
-       - solitaire
-       - sudoku
-       - blackjack
+     auto-load-all: true
+     enabled-games: []
+     disabled-games: []
      third-party:
-       enabled: false             # Opt-in! Run /gc thirdparty enable to allow modules/third-party/*.jar
+       enabled: false                # Opt-in! Run /gc thirdparty enable to allow modules/third-party/*.jar
        directory: third-party
-       scan-main-directory: false
-       allowlist: []
-       blocklist: []
+       scan-main-modules-dir: true
+       allow-unverified-jars: true
+       allowed-ids: []
+       blocked-ids: []
+       extra-manifests: []
 
    ui:
      toasts: true
@@ -70,7 +67,7 @@ From `build/distributions/`, pick the universal JAR that matches your Minecraft 
      bossbar: true
      custom-emoji-textures: true
    ```
-   *(You can also run `/gc enable <module>`, `/gc disable <module>`, `/gc thirdparty enable|disable|allow|block`, and `/gc reload` in-game as a server operator or Singleplayer world owner.)*
+   *(With `auto-load-all: true` and `enabled-games: []`, every installed official JAR in `config/gamecraft/modules/` loads automatically unless listed in `disabled-games`. You can also run `/gc enable <module>`, `/gc disable <module>`, `/gc thirdparty enable|disable|allow|block`, `/gc modules reload`, and `/gc reload` in-game as a server operator or Singleplayer world owner. To build your own 3rd-party module, see the [3rd-Party Game Module Developer Guide](game-development/README.md).)*
 5. **Chess Stockfish setup**:
    - GameCraft Chess requires a real Stockfish UCI binary (no random fallback).
    - Install Stockfish (`sudo apt install stockfish` or place a Stockfish 16 binary at `config/gamecraft/games/chess/engines/stockfish-16` with `chmod +x`), then set `engine.path` in `config/gamecraft/games/chess.yml`.
@@ -97,7 +94,8 @@ NeoForge registers all custom payloads with `.optional()` so NeoForge clients ca
 `config/gamecraft/config.yml` on Fabric & NeoForge includes the same modern server controls as Paper:
 - **Per-dimension world policy (`worlds.*`)**: Set `worlds.mode: blacklist` or `whitelist` with dimension IDs (`minecraft:overworld`, `minecraft:the_nether`, `minecraft:the_end`, or modded dimensions), plus `allow-nether`, `allow-end`, and `end-match-on-world-change`.
 - **Match behavior controls (`behavior.*`)**: Configure `match-cooldown-seconds`, `max-concurrent-matches`, `max-matches-per-world`, and `prevent-combat-in-match`.
-- **Death & Crash-Safe Inventory Recovery**: Player inventories saved during active matches are persisted to `config/gamecraft/inventories/` and restored cleanly on match end, forfeit, death/respawn, disconnect, or server restart.
+- **Death & Crash-Safe Inventory Recovery**: Player inventories saved during active matches are persisted to `config/gamecraft/saved-inventories/` and restored cleanly on match end, forfeit, death/respawn, disconnect, or server restart.
+- **Unified `logs/latest.log` Logging & Table Placement**: All GameCraft server and module logs bridge cleanly into Minecraft's SLF4J `logs/latest.log`. Temporary 3×3 tables use `SlabType.TOP` aligned at `origin.y = cy + 1.0` (matching Paper identically), skip already-occupied tables, and automatically try nearby fallback offsets when the spot directly ahead is occupied.
 - **LuckPerms (Fabric/NeoForge)**: When LuckPerms is installed (`behavior.luckperms-enabled: true`), GameCraft reflects into LuckPerms' cached permissions for `gamecraft.use`, `gamecraft.play.<game>`, `gamecraft.bypass.world`, `gamecraft.bypass.cooldown`, and `gamecraft.admin` — falling back cleanly to vanilla operator levels (and Singleplayer world owner) when LuckPerms is absent.
 - **ViaFabric / ViaVersion**: When ViaVersion/ViaFabric is detected (`behavior.viaversion-enabled: true`), legacy `< 1.21.6` clients seamlessly receive clickable chat Lobby/Setup/Board menus instead of unsupported 1.21.6 Dialogs.
 
@@ -116,6 +114,7 @@ Commands are identical to Paper (`/gc` or `/gamecraft`):
   - `/gc chat [match|global]` — Toggle standalone private Match Chat vs. Global Chat during multiplayer matches (`!msg` escapes to global)
   - `/gc news`, `/gc pack`, `/gc clientmod` — Manifest announcements, Java resource pack re-prompt, and 3D client mod download links
   - `/gc room`, `/gc invite [player]`, `/gc accept [host]`, `/gc start`, `/gc cancel` — Multiplayer waiting room management
+  - `/gc timer [spec] [behavior]` — Configure room match clocks (e.g. `unlimited`, `5+3`, `30s`, `5m` with `eliminate`, `auto-move`, `skip-turn`, or `draw-card`)
   - `/gc sit`, `/gc stand`, `/gc forfeit`, `/gc status`, `/gc modules [list|official|thirdparty|info <id>]`, `/gc help`
 - **Admin commands** (requires operator / gamemaster permission level 2+, or Singleplayer world owner):
   - `/gc modules reload` — Reload official and enabled 3rd-party modules

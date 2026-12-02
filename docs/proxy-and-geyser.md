@@ -26,12 +26,10 @@ Works identically on **Geyser-Spigot**, **Geyser-Velocity**, **Geyser-BungeeCord
 2. Restart Geyser / the server.
 3. On startup, Geyser logs:
    ```text
-   Extracted embedded gamecraft-bedrock.mcpack to .../packs/gamecraft-bedrock.mcpack
-   Registered GameCraft Bedrock resource pack (...)
-   Registered 217 GameCraft custom item definitions for Bedrock clients.
+   GameCraft Geyser extension enabled (bedrockPack=true, customItemModels=217; Floodgate/Bedrock uses 3D tables + Cumulus Forms with bundled Bedrock pack).
    ```
    You do **not** need to copy `gamecraft-bedrock.mcpack` or `gamecraft-mappings.json` manually when using `gc-geyser-addon.jar`.
-4. *(Optional 3rd-party module Bedrock packs)*: Place any community `.mcpack` files (and optional `.properties` custom item definitions `<modelKey>=<customModelData>|<displayName>`) inside `extensions/gamecraft/third-party/` and restart Geyser.
+4. *(Optional 3rd-party module Bedrock packs)*: Place any community `.mcpack` or `.zip` resource packs — plus optional `.properties` custom item definitions using the format `<java-model-id>=<bedrock_icon_key>|<Display Name>` (see [Rendering, UI, Icons & Protocol Guide](game-development/rendering-ui-and-protocol.md#8-custom-bedrock-assets-for-3rd-party-modules-geyser-extension)) — inside `extensions/gamecraft/third-party/` and restart Geyser.
 
 ### Option B (Manual Geyser folders without the extension)
 
@@ -48,6 +46,7 @@ On each Paper backend server running `GameCraft.jar`, check `plugins/GameCraft/c
 bedrock:
   enabled: true
   auto-open-forms: true
+  require-resource-pack: true
 ```
 
 - **With Floodgate (`floodgate-spigot` on Paper, or `floodgate-velocity`/`floodgate-bungee` with `send-floodgate-data: true`) or `Geyser-Spigot` on Paper**:
