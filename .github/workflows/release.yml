@@ -124,30 +124,6 @@ jobs:
             echo "Manifests already up to date."
           fi
 
-      - name: Generate release notes
-        run: |
-          cat << 'EOF' > build/RELEASE_NOTES.md
-          ## GameCraft ${{ steps.ver.outputs.tag }}
-
-          ### Highlights
-          - **New Game — Blackjack (`blackjack.jar`)**: 1–6 player Casino Blackjack vs Dealer (Solo, vs Computer, Multiplayer Room) with Hit, Stand, Double Down, Split, Insurance, Late Surrender, and **host-customizable setup rules** (rounds, starting bankroll, S17/H17, shoe decks, late surrender).
-          - **3rd-Party Game Module Support**: Opt-in loader for community `gamecraft-api` modules in `modules/third-party/` (`modules.third-party.enabled: false` by default), generic 3D/2D/Bedrock tables & chairs (`table-generic` / `chair-generic`), and full `/gc modules` & `/gc thirdparty` management commands.
-          - **64 Custom Pixel-Art Emoji Textures (`gamecraft:icons`)**: Every UI emoji and badge renders crisply via bundled 16×16 bitmap font textures with automatic clean fallbacks for Bedrock, `<1.16` ViaVersion clients, or declined resource packs.
-          - **Paced Computer Turns & Clear Attribution (UNO, Ludo & Monopoly)**: Configurable non-blocking bot delays (`bot-delay-ms` & `bot-step-delay-ms` in `uno.yml`, `ludo.yml`, `monopoly.yml`) plus clear per-turn who-played-what attribution across chat, Toasts, ActionBar, BossBar, TabList, and 2D/3D headers.
-          - **Repaired Fabric & NeoForge Universal Mods (`1.21.11`, `26.1.2`, `26.2`, `26.3`)**: Fixed startup/packaging across all 4 deployment modes (**Client + Server**, **Dedicated Server-Only**, **Singleplayer**, and **Open to LAN**), including isolated NeoForge client entrypoint, `GAMELIBRARY` JiJ metadata, cheats-OFF singleplayer owner control, and crash-safe inventory recovery.
-          - **Full Codebase Bug Fixes & Security Hardening**: Paper/Folia core, proxies (debounced broadcasts + optional HMAC-SHA256 signing), Geyser v2 addon (217 models + Bedrock pack v1.2.0), and documentation fixes.
-
-          ### Included Artifacts (25 files + Checksums)
-          - **Paper / Folia Core**: `GameCraft.jar`
-          - **9 Official Game Modules**: `chess.jar`, `checkers.jar`, `ludo.jar`, `chinese-checkers.jar`, `monopoly.jar`, `uno.jar`, `solitaire.jar`, `sudoku.jar`, `blackjack.jar`
-          - **4 Fabric Universal Mods**: `gamecraft-fabric-{1.21.11,26.1.2,26.2,26.3}-${{ steps.ver.outputs.version }}+<mc>.jar`
-          - **4 NeoForge Universal Mods**: `gamecraft-neoforge-{1.21.11,26.1.2,26.2,26.3}-${{ steps.ver.outputs.version }}+<mc>.jar`
-          - **Proxies & Bedrock**: `gc-velocity.jar`, `gc-bungeecord.jar`, `gc-geyser-addon.jar`
-          - **Unified Resource Packs & Mappings**: `gamecraft-resource-pack.zip`, `gamecraft-bedrock.mcpack`, `gamecraft-mappings.json`
-          - **Developer SPI (compileOnly)**: `gamecraft-api-${{ steps.ver.outputs.version }}.jar`
-          - **Checksums**: `SHA256SUMS.txt`, `SHA1SUMS.txt`
-          EOF
-
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -160,17 +136,16 @@ jobs:
           fi
 
           if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release $TAG already exists — updating assets and notes..."
+            echo "Release $TAG already exists — updating assets..."
             gh release edit "$TAG" \
               --title "GameCraft $TAG" \
-              --notes-file build/RELEASE_NOTES.md \
               $PRERELEASE_FLAG
             gh release upload "$TAG" build/distributions/* --clobber
           else
             echo "Creating new GitHub Release $TAG..."
             gh release create "$TAG" build/distributions/* \
               --title "GameCraft $TAG" \
-              --notes-file build/RELEASE_NOTES.md \
+              --generate-notes \
               --target "${{ github.sha }}" \
               $PRERELEASE_FLAG
           fi

@@ -7,9 +7,47 @@ plugins {
 group = "io.github.tis199.gamecraft"
 version = providers.gradleProperty("gamecraftVersion").orElse("3.3.2").get()
 
+val netty42Patch = Regex("""4\.2\.(\d+)\.Final""")
+val minimumNetty42Patch = 19
+val nettySecurityFix = "Netty 4.2 security fixes, including CVE-2026-75595 (Dependabot alert #51)"
+
+fun patchedNetty42Version(group: String, version: String?): String? {
+    if (group != "io.netty") return null
+    val patch = netty42Patch.matchEntire(version.orEmpty())?.groupValues?.get(1)?.toIntOrNull()
+    return if (patch != null && patch < minimumNetty42Patch) "4.2.$minimumNetty42Patch.Final" else null
+}
+
+fun patchMinecraftNetty(dependency: DependencyMetadata<*>) {
+    val constraint = dependency.versionConstraint
+    val patched = patchedNetty42Version(dependency.group, constraint.strictVersion.ifEmpty { constraint.requiredVersion })
+        ?: return
+    dependency.version {
+        if (strictVersion.isNotEmpty()) strictly(patched) else require(patched)
+    }
+    dependency.because(nettySecurityFix)
+}
+
 subprojects {
     group = rootProject.group
     version = rootProject.version
+
+    // Minecraft's dependency metadata pins Netty, including the native transports.
+    configurations.configureEach {
+        resolutionStrategy.eachDependency {
+            patchedNetty42Version(requested.group, requested.version)?.let {
+                useVersion(it)
+                because(nettySecurityFix)
+            }
+        }
+    }
+
+    // NeoForge publishes strict Minecraft library constraints on each platform variant.
+    dependencies.components.withModule("net.neoforged:minecraft-dependencies") {
+        allVariants {
+            withDependencies { forEach(::patchMinecraftNetty) }
+            withDependencyConstraints { forEach(::patchMinecraftNetty) }
+        }
+    }
 
     plugins.withId("java") {
         extensions.configure<JavaPluginExtension> {
