@@ -335,14 +335,16 @@ bedrock:
   function loadEcoTab(key) {
     const t = ECO_TABS[key];
     if (!t) return;
-    ecoTitle.textContent = t.title;
-    ecoDesc.textContent = t.desc;
-    ecoBullets.innerHTML = t.bullets.map((b) => `<li><span>${b}</span></li>`).join("");
-    ecoDownloadBtn.href = t.downloadUrl;
-    ecoDownloadBtn.textContent = t.downloadLabel;
-    ecoCodeTitle.textContent = t.codeTitle;
-    ecoCode.textContent = t.code;
-    ecoCallout.textContent = t.callout;
+    if (ecoTitle) ecoTitle.textContent = t.title;
+    if (ecoDesc) ecoDesc.textContent = t.desc;
+    if (ecoBullets) ecoBullets.innerHTML = t.bullets.map((b) => `<li><span>${b}</span></li>`).join("");
+    if (ecoDownloadBtn) {
+      ecoDownloadBtn.href = t.downloadUrl;
+      ecoDownloadBtn.textContent = t.downloadLabel;
+    }
+    if (ecoCodeTitle) ecoCodeTitle.textContent = t.codeTitle;
+    if (ecoCode) ecoCode.textContent = t.code;
+    if (ecoCallout) ecoCallout.textContent = t.callout;
     currentEcoCode = t.code;
   }
 
