@@ -21,7 +21,7 @@ public final class ModelIdCatalog {
             "ludo-blue", "ludo-green", "ludo-red", "ludo-yellow",
             "monopoly-hotel", "monopoly-house", "monopoly-token-blue", "monopoly-token-green", "monopoly-token-purple", "monopoly-token-red", "monopoly-token-white", "monopoly-token-yellow",
             "solitaire-deck", "solitaire-slot",
-            "table-blackjack", "table-checkers", "table-chess", "table-chinese-checkers", "table-generic", "table-leg", "table-ludo", "table-monopoly", "table-solitaire", "table-sudoku", "table-uno", "table-wood",
+            "table-blackjack", "table-checkers", "table-chess", "table-chinese-checkers", "table-generic", "table-leg", "table-ludo", "table-monopoly", "table-solitaire", "table-sudoku", "table-uno", "table-wood", "table-roulette", "chair-roulette", "roulette-wheel", "roulette-ball",
             "uno-call", "uno-draw-pile", "uno-pass", "uno-wild-blue", "uno-wild-green", "uno-wild-red", "uno-wild-yellow"
     };
 

@@ -215,3 +215,7 @@ item.gamecraft:action_split.name=Action Split
 item.gamecraft:action_deal.name=Action Deal
 item.gamecraft:action_insurance.name=Action Insurance
 item.gamecraft:action_surrender.name=Action Surrender
+item.gamecraft:table_roulette.name=Table Roulette
+item.gamecraft:chair_roulette.name=Chair Roulette
+item.gamecraft:roulette_wheel.name=Roulette Wheel
+item.gamecraft:roulette_ball.name=Roulette Ball

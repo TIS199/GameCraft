@@ -652,6 +652,18 @@
     },
     "gamecraft_action_surrender": {
       "textures": "textures/items/gamecraft_action_surrender"
+    },
+    "gamecraft_table_roulette": {
+      "textures": "textures/items/gamecraft_table_roulette"
+    },
+    "gamecraft_chair_roulette": {
+      "textures": "textures/items/gamecraft_chair_roulette"
+    },
+    "gamecraft_roulette_wheel": {
+      "textures": "textures/items/gamecraft_roulette_wheel"
+    },
+    "gamecraft_roulette_ball": {
+      "textures": "textures/items/gamecraft_roulette_ball"
     }
   }
 }

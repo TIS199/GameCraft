@@ -148,6 +148,7 @@ public final class FurnitureManager implements FurnitureService, Listener, AutoC
             case "uno" -> "UNO";
             case "chinese-checkers" -> "Chinese Checkers";
             case "blackjack" -> "Blackjack";
+            case "roulette" -> "Roulette";
             default -> {
                 String[] parts = id.split("-");
                 StringBuilder sb = new StringBuilder();

@@ -17,6 +17,10 @@ import sys
 import xml.etree.ElementTree as ET
 
 
+def roulette_release_url(version: str) -> str:
+    return f"https://github.com/TIS199/GameCraft/releases/download/v{version}/roulette.jar"
+
+
 def digest_file(path: pathlib.Path) -> tuple[str, str]:
     h256 = hashlib.sha256()
     h1 = hashlib.sha1()
@@ -43,6 +47,19 @@ def update_manifest_xml(manifest_path: pathlib.Path, hashes: dict[str, tuple[str
     text = manifest_path.read_text(encoding="utf-8")
     now_iso = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     text = re.sub(r'updatedAt="[^"]+"', f'updatedAt="{now_iso}"', text, count=1)
+
+    if version and "roulette.jar" in hashes and ET.fromstring(text).find("./modules/module[@id='roulette']") is None:
+        sha256_hex, sha1_hex = hashes["roulette.jar"]
+        entry = (
+            '        <module id="roulette" name="Roulette" latest="0.1.0" '
+            'description="Single-zero roulette with an automated dealer, bots, and host settings">\n'
+            '            <version id="0.1.0" apiVersion="1"\n'
+            f'                     url="{roulette_release_url(version)}"\n'
+            f'                     sha256="{sha256_hex}"\n'
+            f'                     sha1="{sha1_hex}"/>\n'
+            '        </module>\n'
+        )
+        text = text.replace("    </modules>", entry + "    </modules>", 1)
 
     updated = 0
     tag_re = re.compile(r"<([A-Za-z][A-Za-z0-9]*)\b([^>]*?)/>", re.DOTALL)
@@ -77,8 +94,16 @@ def update_manifest_xml(manifest_path: pathlib.Path, hashes: dict[str, tuple[str
 
 def update_modules_json(json_path: pathlib.Path, hashes: dict[str, tuple[str, str]], version: str) -> int:
     data = json.loads(json_path.read_text(encoding="utf-8"))
+    modules = data.get("modules", [])
+    if version and "roulette.jar" in hashes and not any(module.get("id") == "roulette" for module in modules):
+        modules.append({
+            "id": "roulette",
+            "version": "0.1.0",
+            "url": roulette_release_url(version),
+            "sha256": hashes["roulette.jar"][0],
+        })
     updated = 0
-    for mod in data.get("modules", []):
+    for mod in modules:
         url = mod.get("url", "")
         filename = url.rsplit("/", 1)[-1]
         if version:

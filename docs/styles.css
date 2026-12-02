@@ -1089,6 +1089,67 @@ section.section {
   color: #051b0e;
 }
 
+.hero-lead a, .section-header p a {
+  color: var(--gold);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+#roulette {
+  scroll-margin-top: 5.5rem;
+}
+
+.roulette-guide ol, .roulette-guide ul {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+  color: var(--text-muted);
+  font-size: 0.88rem;
+}
+
+.roulette-guide li + li {
+  margin-top: 0.42rem;
+}
+
+.roulette-guide details {
+  border-top: 1px solid var(--border);
+  padding-top: 0.75rem;
+}
+
+.roulette-guide summary {
+  cursor: pointer;
+  color: var(--gold);
+  font-weight: 700;
+}
+
+.roulette-guide details[open] summary, .roulette-guide details ul {
+  margin-bottom: 0.65rem;
+}
+
+.roulette-guide pre {
+  margin: 0;
+  padding: 0.85rem;
+  overflow-x: auto;
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.24);
+}
+
+.roulette-preview {
+  margin: 0;
+  align-items: center;
+  justify-content: center;
+}
+
+.roulette-preview img {
+  max-width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+}
+
+.roulette-preview figcaption {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
 /* Footer */
 footer {
   border-top: 1px solid var(--border);

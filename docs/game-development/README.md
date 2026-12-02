@@ -2,7 +2,7 @@
 
 Welcome to the complete developer documentation for building **3rd-party game modules** on **GameCraft** (`API v1`, GameCraft `3.3.2+`).
 
-GameCraft's core is deliberately game-agnostic: **not a single game is hardcoded into Paper, Fabric, or NeoForge**. All 9 official games (`chess`, `checkers`, `ludo`, `chinese-checkers`, `monopoly`, `uno`, `solitaire`, `sudoku`, `blackjack`) — and **your custom 3rd-party games** — run through the exact same pure-Java Service Provider Interface (`gamecraft-api`).
+Paper, Fabric, and NeoForge load all 10 official games and custom third-party games through the same pure-Java Service Provider Interface (`gamecraft-api`). [Roulette](../../games/gc-roulette) is a source example of a round-based game with host settings and bot seats.
 
 Write **one pure-Java JAR** with zero Bukkit, Paper, Spigot, Fabric, NeoForge, or NMS dependencies, and your game runs identically across:
 

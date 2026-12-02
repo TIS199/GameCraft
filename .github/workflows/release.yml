@@ -73,7 +73,7 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x gradlew
 
-      - name: Compile, test & assemble all 25 artifacts
+      - name: Compile, test & assemble all 26 artifacts
         env:
           GRADLE_OPTS: -Xmx6g
         run: |
@@ -89,7 +89,8 @@ jobs:
           ls -lh
           COUNT=$(find . -maxdepth 1 -type f | wc -l)
           echo "Artifact count: $COUNT"
-          test "$COUNT" -eq 25
+          test "$COUNT" -eq 26
+          test -f roulette.jar
           sha256sum * > ../SHA256SUMS.txt
           sha1sum * > ../SHA1SUMS.txt
           cp ../SHA256SUMS.txt ../SHA1SUMS.txt .
@@ -130,16 +131,17 @@ jobs:
           ## GameCraft ${{ steps.ver.outputs.tag }}
 
           ### Highlights
+          - **New Game — Roulette (`roulette.jar`)**: Single-zero wheel with an automated dealer, solo play, named bot players, and optional bot-filled multiplayer seats. Hosts choose rounds, bankroll, wager limits, allowed bets, and betting time.
           - **New Game — Blackjack (`blackjack.jar`)**: 1–6 player Casino Blackjack vs Dealer (Solo, vs Computer, Multiplayer Room) with Hit, Stand, Double Down, Split, Insurance, Late Surrender, and **host-customizable setup rules** (rounds, starting bankroll, S17/H17, shoe decks, late surrender).
           - **3rd-Party Game Module Support**: Opt-in loader for community `gamecraft-api` modules in `modules/third-party/` (`modules.third-party.enabled: false` by default), generic 3D/2D/Bedrock tables & chairs (`table-generic` / `chair-generic`), and full `/gc modules` & `/gc thirdparty` management commands.
           - **64 Custom Pixel-Art Emoji Textures (`gamecraft:icons`)**: Every UI emoji and badge renders crisply via bundled 16×16 bitmap font textures with automatic clean fallbacks for Bedrock, `<1.16` ViaVersion clients, or declined resource packs.
           - **Paced Computer Turns & Clear Attribution (UNO, Ludo & Monopoly)**: Configurable non-blocking bot delays (`bot-delay-ms` & `bot-step-delay-ms` in `uno.yml`, `ludo.yml`, `monopoly.yml`) plus clear per-turn who-played-what attribution across chat, Toasts, ActionBar, BossBar, TabList, and 2D/3D headers.
           - **Repaired Fabric & NeoForge Universal Mods (`1.21.11`, `26.1.2`, `26.2`, `26.3`)**: Fixed startup/packaging across all 4 deployment modes (**Client + Server**, **Dedicated Server-Only**, **Singleplayer**, and **Open to LAN**), including isolated NeoForge client entrypoint, `GAMELIBRARY` JiJ metadata, cheats-OFF singleplayer owner control, and crash-safe inventory recovery.
-          - **Full Codebase Bug Fixes & Security Hardening**: Paper/Folia core, proxies (debounced broadcasts + optional HMAC-SHA256 signing), Geyser v2 addon (217 models + Bedrock pack v1.2.0), and documentation fixes.
+          - **Full Codebase Bug Fixes & Security Hardening**: Paper/Folia core, proxies (debounced broadcasts + optional HMAC-SHA256 signing), Geyser v2 addon (221 models + Bedrock pack v1.2.1), and documentation fixes.
 
-          ### Included Artifacts (25 files + Checksums)
+          ### Included Artifacts (26 files + Checksums)
           - **Paper / Folia Core**: `GameCraft.jar`
-          - **9 Official Game Modules**: `chess.jar`, `checkers.jar`, `ludo.jar`, `chinese-checkers.jar`, `monopoly.jar`, `uno.jar`, `solitaire.jar`, `sudoku.jar`, `blackjack.jar`
+          - **10 Official Game Modules**: `chess.jar`, `checkers.jar`, `ludo.jar`, `chinese-checkers.jar`, `monopoly.jar`, `uno.jar`, `solitaire.jar`, `sudoku.jar`, `blackjack.jar`, `roulette.jar`
           - **4 Fabric Universal Mods**: `gamecraft-fabric-{1.21.11,26.1.2,26.2,26.3}-${{ steps.ver.outputs.version }}+<mc>.jar`
           - **4 NeoForge Universal Mods**: `gamecraft-neoforge-{1.21.11,26.1.2,26.2,26.3}-${{ steps.ver.outputs.version }}+<mc>.jar`
           - **Proxies & Bedrock**: `gc-velocity.jar`, `gc-bungeecord.jar`, `gc-geyser-addon.jar`

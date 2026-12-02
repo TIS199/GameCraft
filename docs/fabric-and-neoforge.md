@@ -3,8 +3,8 @@
 GameCraft ships **universal server + client mods** for both **Fabric** and **NeoForge** across Minecraft `1.21.11`, `26.1.2`, `26.2`, and `26.3`.
 
 Each mod JAR is tested and verified across all **4 deployment modes** out of the box:
-1. **Client + Server (Modded Multiplayer)** — Modded Fabric or NeoForge client joins a Paper, Fabric, or NeoForge GameCraft server using protocol v1 (`gamecraft:client`, `gamecraft:scene`, `gamecraft:furniture`). Renders animated 3D tabletops, pieces, cards, casino chips, chairs, UNO hand overlay, and custom 20×20 icon Toasts, with all **217** 3D models, **64** custom pixel-art UI icons (`gamecraft:icons`), **249** country flags, and **16** Rhea 2D board sprite sheets bundled inside the JAR.
-2. **Dedicated Server-Only (Vanilla Java Guests)** — Install the mod JAR on a headless Fabric or NeoForge dedicated server with zero client-only classloading (NeoForge strictly isolates client setup in `@Mod(dist = Dist.CLIENT)`). Unmodded vanilla Java clients connect and play all 9 official games (+ opt-in 3rd-party modules) in interactive **2D Rhea Dialogs**, while modded clients unlock **3D tabletops** and can hot-swap via `/gc mode 2d|3d|auto`.
+1. **Client + Server (Modded Multiplayer)** — Modded Fabric or NeoForge client joins a Paper, Fabric, or NeoForge GameCraft server using protocol v1 (`gamecraft:client`, `gamecraft:scene`, `gamecraft:furniture`). Renders animated 3D tabletops, pieces, cards, casino chips, chairs, UNO hand overlay, and custom 20×20 icon Toasts, with all **221** 3D models, **64** custom pixel-art UI icons (`gamecraft:icons`), **249** country flags, and **16** Rhea 2D board sprite sheets bundled inside the JAR.
+2. **Dedicated Server-Only (Vanilla Java Guests)** — Install the mod JAR on a headless Fabric or NeoForge dedicated server with zero client-only classloading (NeoForge strictly isolates client setup in `@Mod(dist = Dist.CLIENT)`). Unmodded vanilla Java clients connect and play all 10 official games (+ opt-in 3rd-party modules) in interactive **2D Rhea Dialogs**, while modded clients unlock **3D tabletops** and can hot-swap via `/gc mode 2d|3d|auto`.
 3. **Singleplayer (Integrated Server + Local Modded Client)** — Drop the mod into `.minecraft/mods/` and place game module JARs in `.minecraft/config/gamecraft/modules/` (or download them with `/gc update module all`). GameCraft initializes modules on `SERVER_STARTING` before your local client joins, retries the local 3D `hello` handshake automatically, and grants the Singleplayer world owner admin access to `/gc` management commands **even when Allow Cheats is OFF**.
 4. **Open to LAN (Integrated Server + Remote Modded & Vanilla Clients)** — Host a Singleplayer world and click **Open to LAN**. Modded LAN friends automatically connect in 3D tabletop mode, while vanilla LAN friends play seamlessly alongside them in 2D Rhea Dialogs.
 
@@ -39,11 +39,11 @@ From `build/distributions/`, pick the universal JAR that matches your Minecraft 
    ├── database/               <-- player profiles, country flags, ELO & leaderboards (gamecraft-db.json)
    ├── modules/                <-- drop chess.jar, uno.jar, blackjack.jar, ... here
    │   └── third-party/        <-- opt-in 3rd-party game module JARs (disabled by default)
-   ├── games/                  <-- per-game YAML configs (chess.yml, uno.yml, ludo.yml, monopoly.yml, blackjack.yml, ...)
+   ├── games/                  <-- per-game YAML configs (chess.yml, uno.yml, ludo.yml, monopoly.yml, blackjack.yml, roulette.yml, ...)
    ├── storage/                <-- module-owned key-value JSON buckets (StorageService)
    └── updates/                <-- staged core JAR downloads from /gc update core
    ```
-3. Copy any or all of the **9 identical official game module JARs** (`chess.jar`, `checkers.jar`, `ludo.jar`, `chinese-checkers.jar`, `monopoly.jar`, `uno.jar`, `solitaire.jar`, `sudoku.jar`, `blackjack.jar`) from `build/distributions/` into `config/gamecraft/modules/` (or run `/gc update module all` in-game).
+3. Copy any or all of the **10 identical official game module JARs** (`chess.jar`, `checkers.jar`, `ludo.jar`, `chinese-checkers.jar`, `monopoly.jar`, `uno.jar`, `solitaire.jar`, `sudoku.jar`, `blackjack.jar`, `roulette.jar`) from `build/distributions/` into `config/gamecraft/modules/` (or run `/gc update module all` in-game).
 4. Configure `config/gamecraft/config.yml`:
    ```yaml
    config-version: 4

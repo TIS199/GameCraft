@@ -61,6 +61,7 @@ public final class Rhea2DBoardEngine {
             case "solitaire" -> buildSolitaire(sessionId, title, status, options, actionType, yourTurn, clientModInstalled, extraHeaderMini);
             case "sudoku" -> buildSudoku(sessionId, title, options, actionType, yourTurn, clientModInstalled, extraHeaderMini);
             case "blackjack" -> buildBlackjack(sessionId, title, status, options, actionType, yourTurn, clientModInstalled, extraHeaderMini);
+            case "roulette" -> buildRoulette(sessionId, title, status, options, actionType, yourTurn, clientModInstalled, extraHeaderMini);
             default -> buildGenericFallback(sessionId, game, title, status, options, actionType, yourTurn, clientModInstalled, extraHeaderMini);
         };
     }
@@ -1076,6 +1077,69 @@ public final class Rhea2DBoardEngine {
                 header.toString(), 230, rows,
                 yourTurn ? "<#51CF66>Click the chips/action pads above or buttons below to play your hand.</#51CF66>"
                         : "<#ADB5BD>Waiting for the other player / dealer...</#ADB5BD>", buttons);
+    }
+
+    private static Board2DPage buildRoulette(UUID sid, String title, MenuOption status, List<MenuOption> options,
+                                            String actionType, boolean yourTurn, boolean modded, String extraHeader) {
+        Map<String, MenuOption> targets = new java.util.HashMap<>();
+        List<ModDialogSpec.ButtonSpec> buttons = new ArrayList<>();
+        if (yourTurn) {
+            for (MenuOption option : options) {
+                String operation = RouletteBoard.operation(option.id());
+                if (operation.startsWith("bet:")) {
+                    targets.put(operation.substring(4), option);
+                } else if (!operation.isEmpty()) {
+                    buttons.add(new ModDialogSpec.ButtonSpec("<#FFD43B>" + MiniMessageParser.escape(option.title()) + "</#FFD43B>",
+                            "", 105, choiceCmd(sid, actionType, option.id()), false));
+                }
+            }
+        }
+        List<List<Board2DPage.Span>> rows = new ArrayList<>();
+        if (targets.containsKey("n0")) {
+            for (int row = 2; row >= 0; row--) {
+                List<String> numbers = new ArrayList<>();
+                if (row == 1) numbers.add("n0");
+                for (int col = 0; col < 12; col++) numbers.add("n" + (1 + row + 3 * col));
+                if (row != 1) {
+                    List<Board2DPage.Span> line = new ArrayList<>();
+                    line.add(Board2DPage.Span.spacer(18));
+                    line.addAll(rouletteRow(numbers, targets, sid, actionType));
+                    rows.add(line);
+                } else {
+                    rows.add(rouletteRow(numbers, targets, sid, actionType));
+                }
+            }
+        }
+        if (targets.containsKey("red")) {
+            rows.add(rouletteRow(List.of("low", "even", "red", "black", "odd", "high"), targets, sid, actionType));
+            rows.add(rouletteRow(List.of("d1", "d2", "d3"), targets, sid, actionType));
+            rows.add(rouletteRow(List.of("c1", "c2", "c3"), targets, sid, actionType));
+        }
+        addStandardButtons(buttons, sid, actionType, indexOptions(options), modded, false);
+        StringBuilder header = new StringBuilder("<#FFD43B>").append(MiniMessageParser.escape(title)).append("</#FFD43B>");
+        if (extraHeader != null && !extraHeader.isBlank()) header.append('\n').append(extraHeader);
+        if (status != null) {
+            for (String line : status.description()) header.append('\n').append(MiniMessageParser.escape(line));
+        }
+        return new Board2DPage("<gold><bold>Roulette</bold></gold>", header.toString(), 300, rows,
+                targets.isEmpty() ? "" : "<gray>Select a chip, choose a bet, then lock your wagers.</gray>", buttons);
+    }
+
+    private static List<Board2DPage.Span> rouletteRow(List<String> keys, Map<String, MenuOption> targets,
+                                                      UUID sid, String actionType) {
+        List<Board2DPage.Span> row = new ArrayList<>();
+        for (String key : keys) {
+            MenuOption option = targets.get(key);
+            if (option == null) continue;
+            boolean number = key.startsWith("n");
+            String label = number ? String.format(Locale.ROOT, "%2s", key.substring(1)) : option.title();
+            int color = option.title().endsWith("(green)") ? 0x69DB7C
+                    : option.title().endsWith("(red)") || key.equals("red") ? 0xFF8787 : 0xE9ECEF;
+            row.add(new Board2DPage.Span("[" + label + "]", null, color, false,
+                    choiceCmd(sid, actionType, option.id()), String.join(" · ", option.description())));
+            row.add(Board2DPage.Span.spacer(number ? 2 : 4));
+        }
+        return row;
     }
 
     private static Board2DPage buildGenericFallback(UUID sid, String game, String title, MenuOption status,

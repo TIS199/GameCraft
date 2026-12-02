@@ -309,15 +309,15 @@ bedrock:
     if (e.key === "Escape") lightbox.classList.remove("open");
   });
 
-  // 9 Games Filter
+  // Game filters
   document.querySelectorAll("[data-filter]").forEach((btn) => {
     btn.addEventListener("click", () => {
       document.querySelectorAll("[data-filter]").forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
-      const cat = btn.dataset.filter;
+      const categories = btn.dataset.filter.split(" ");
       document.querySelectorAll(".game-card").forEach((card) => {
         const tags = (card.dataset.tags || "").split(" ");
-        card.classList.toggle("hidden", cat !== "all" && !tags.includes(cat));
+        card.classList.toggle("hidden", !categories.includes("all") && !categories.some((category) => tags.includes(category)));
       });
     });
   });

@@ -647,6 +647,42 @@ class ModCommonTest {
     }
 
     @Test
+    void rouletteRoomFillsOnlyEmptySeatsAndPreservesHostRules(@TempDir Path tempDir) throws Exception {
+        Path modulesDir = Files.createDirectories(tempDir.resolve("modules"));
+        Files.copy(Path.of(System.getProperty("gamecraft.rouletteJar")), modulesDir.resolve("roulette.jar"));
+        Files.writeString(tempDir.resolve("config.yml"), "modules:\n  enabled-games: [roulette]\n");
+
+        UUID worldId = UUID.nameUUIDFromBytes("gamecraft-world:minecraft:overworld".getBytes());
+        UUID hostId = UUID.randomUUID();
+        UUID guestId = UUID.randomUUID();
+        FakePlatform platform = new FakePlatform(tempDir, worldId);
+        platform.addPlayer(hostId, "Host", true);
+        platform.addPlayer(guestId, "Guest", false);
+
+        try (ModGameEngine engine = new ModGameEngine(platform)) {
+            engine.start();
+            engine.launchGame(hostId, "roulette", "room", "medium", "4", "3", false,
+                    "unlimited", "", "roulette:default:default:default:default:default:default:default:false");
+            engine.roomManager().invite(hostId, "Guest");
+            engine.roomManager().accept(guestId, "Host");
+            assertThrows(IllegalStateException.class, () -> engine.roomManager().start(hostId));
+            engine.launchGame(hostId, "roulette", "rules", "medium", "2", "0", false,
+                    "unlimited", "", "roulette:10:2500:25:500:30:outside:bold:true");
+            assertTrue(engine.roomManager().roomView(hostId).fillsBots());
+            engine.roomManager().start(hostId);
+            GameSession session = engine.sessionManager().getPlayerSession(hostId).orElseThrow();
+            assertEquals(4, session.totalPlayers());
+            assertEquals(2, session.players().size());
+            assertTrue(session.isComputerOpponent());
+            assertEquals(0, session.seatOf(guestId));
+            assertEquals(3, session.seatOf(hostId));
+            assertEquals("2500", session.properties().get("roulette-bankroll"));
+            assertEquals("outside", session.properties().get("roulette-bet-types"));
+            assertTrue(platform.board2DPages.stream().anyMatch(page -> page.headerMini().contains("2500 starting chips")));
+        }
+    }
+
+    @Test
     void endToEndLaunchFlowWorksAcrossSoloCpuRoomAndNeverSendsBlankErrors(@TempDir Path tempDir) throws Exception {
         // 1. Copy all 9 built official module JARs if present in the monorepo, otherwise generate a valid test module JAR
         Path modulesDir = tempDir.resolve("modules");

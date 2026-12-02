@@ -33,7 +33,7 @@ import java.util.UUID;
 public final class PaperFeatureDialogs {
     private static final List<String> OFFICIAL_LEADERBOARD_GAMES = List.of(
             "overall", "chess", "checkers", "ludo", "chinese-checkers",
-            "monopoly", "uno", "solitaire", "sudoku", "blackjack");
+            "monopoly", "uno", "solitaire", "sudoku", "blackjack", "roulette");
 
     private final GameCraftPlugin plugin;
     private final DialogMenuService dialogs;
@@ -490,6 +490,7 @@ public final class PaperFeatureDialogs {
             case "uno" -> "UNO";
             case "chinese-checkers" -> "Chinese Checkers";
             case "blackjack" -> "Blackjack";
+            case "roulette" -> "Roulette";
             default -> capitalize(id);
         };
     }

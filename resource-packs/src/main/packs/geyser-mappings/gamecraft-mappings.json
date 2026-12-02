@@ -2388,6 +2388,50 @@
           "icon": "gamecraft_action_surrender",
           "allow_offhand": false
         }
+      },
+      {
+        "type": "definition",
+        "name": "table_roulette",
+        "bedrock_identifier": "gamecraft:table_roulette",
+        "custom_model_data": 1020,
+        "display_name": "Table Roulette",
+        "bedrock_options": {
+          "icon": "gamecraft_table_roulette",
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "name": "chair_roulette",
+        "bedrock_identifier": "gamecraft:chair_roulette",
+        "custom_model_data": 1021,
+        "display_name": "Chair Roulette",
+        "bedrock_options": {
+          "icon": "gamecraft_chair_roulette",
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "name": "roulette_wheel",
+        "bedrock_identifier": "gamecraft:roulette_wheel",
+        "custom_model_data": 1022,
+        "display_name": "Roulette Wheel",
+        "bedrock_options": {
+          "icon": "gamecraft_roulette_wheel",
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "name": "roulette_ball",
+        "bedrock_identifier": "gamecraft:roulette_ball",
+        "custom_model_data": 1023,
+        "display_name": "Roulette Ball",
+        "bedrock_options": {
+          "icon": "gamecraft_roulette_ball",
+          "allow_offhand": false
+        }
       }
     ]
   }

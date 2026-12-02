@@ -270,6 +270,7 @@ public final class MatchHudService implements Listener, AutoCloseable {
             case "uno" -> "UNO";
             case "chinese-checkers" -> "Chinese Checkers";
             case "blackjack" -> "Blackjack";
+            case "roulette" -> "Roulette";
             default -> capitalize(moduleId);
         };
     }

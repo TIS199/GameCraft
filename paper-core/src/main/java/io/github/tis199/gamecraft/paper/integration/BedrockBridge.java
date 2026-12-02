@@ -271,6 +271,11 @@ public final class BedrockBridge {
 
     public static String iconPathForOption(String gameId, MenuOption option, boolean blackChessSide) {
         String id = option.id();
+        if ("roulette".equals(gameId)) {
+            String model = io.github.tis199.gamecraft.mod.board2d.RouletteBoard.actionModel(
+                    io.github.tis199.gamecraft.mod.board2d.RouletteBoard.operation(id));
+            return "textures/items/gamecraft_" + (model == null ? "roulette_wheel" : model.replace('-', '_')) + ".png";
+        }
         String chessSide = blackChessSide ? "chess_black_" : "chess_white_";
         String safe = switch (id) {
             case "roll" -> "dice";

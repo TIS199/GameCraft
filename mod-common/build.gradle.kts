@@ -14,8 +14,13 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
+val rouletteModuleJar = project(":games:gc-roulette").layout.buildDirectory.file("libs/roulette.jar")
+
 tasks.test {
     useJUnitPlatform()
+    dependsOn(":games:gc-roulette:jar")
+    inputs.file(rouletteModuleJar)
+    systemProperty("gamecraft.rouletteJar", rouletteModuleJar.get().asFile.absolutePath)
 }
 
 tasks.jar {

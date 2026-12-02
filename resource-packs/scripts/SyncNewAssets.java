@@ -22,8 +22,8 @@ import java.util.regex.Pattern;
 /**
  * Zero-dependency JDK 21+ resource pack generator & synchronizer for GameCraft.
  * Generates the 64 custom emoji icon textures (`gamecraft:icons`), the 17 new Blackjack + generic
- * 3D models & textures, the 2D Blackjack Rhea sprite atlas (`0xE300`), Bedrock pack v1.2.0,
- * Geyser v2 mappings JSON (all 217 models), and syncs all assets + combined NOTICE across
+ * 3D models & textures, the 2D Blackjack Rhea sprite atlas (`0xE300`), Roulette furniture and wheel,
+ * the Bedrock pack and Geyser mappings, and syncs assets + combined NOTICE across
  * all 8 Fabric and NeoForge mod modules.
  */
 public final class SyncNewAssets {
@@ -61,6 +61,10 @@ public final class SyncNewAssets {
         NEW_MODELS.put(1014, "action-deal");
         NEW_MODELS.put(1015, "action-insurance");
         NEW_MODELS.put(1016, "action-surrender");
+        NEW_MODELS.put(1020, "table-roulette");
+        NEW_MODELS.put(1021, "chair-roulette");
+        NEW_MODELS.put(1022, "roulette-wheel");
+        NEW_MODELS.put(1023, "roulette-ball");
     }
 
     private static final Map<Character, String[]> FONT5X7 = new LinkedHashMap<>();
@@ -658,9 +662,15 @@ public final class SyncNewAssets {
         Files.createDirectories(itemsDir);
         Files.createDirectories(modelsDir);
 
+        Path rouletteTextures = javaDir.getParent().getParent().resolve("reference-assets/roulette");
         for (String name : NEW_MODELS.values()) {
-            BufferedImage tex = renderNewItemTexture(name);
-            ImageIO.write(tex, "PNG", texDir.resolve(name + ".png").toFile());
+            Path texture = texDir.resolve(name + ".png");
+            Path reference = rouletteTextures.resolve(name + ".png");
+            if (name.contains("roulette")) {
+                Files.copy(reference, texture, StandardCopyOption.REPLACE_EXISTING);
+            } else {
+                ImageIO.write(renderNewItemTexture(name), "PNG", texture.toFile());
+            }
             Files.writeString(itemsDir.resolve(name + ".json"),
                     "{\"model\":{\"type\":\"minecraft:model\",\"model\":\"gamecraft:item/" + name + "\"}}\n",
                     StandardCharsets.UTF_8);
@@ -782,6 +792,15 @@ public final class SyncNewAssets {
                     + "\"elements\":[" + boxJson(3, 0, 2, 13, 6.5, 14, "#piece", "#piece") + "],"
                     + "\"display\":{\"gui\":{\"rotation\":[30,225,0],\"translation\":[0,1,0],\"scale\":[0.7,0.7,0.7]},"
                     + "\"fixed\":{\"rotation\":[0,0,0],\"translation\":[0,0,0],\"scale\":[1,1,1]}}}";
+        }
+        if (name.startsWith("roulette-")) {
+            boolean wheel = name.equals("roulette-wheel");
+            String elements = wheel
+                    ? boxJson(0, 0, 0, 16, 1.6, 16, "#wood", "#piece")
+                    : boxJson(2, 1, 2, 14, 13, 14, "#piece", "#piece");
+            return "{\"textures\":{\"particle\":\"gamecraft:item/" + name + "\",\"piece\":\"gamecraft:item/" + name
+                    + "\",\"wood\":\"gamecraft:item/table-wood\"},\"elements\":[" + elements + "],"
+                    + "\"display\":{\"gui\":{\"rotation\":[90,0,0],\"scale\":[0.92,0.92,0.92]}}}";
         }
         // Action buttons (raised tabletop placards)
         return "{\"textures\":{\"particle\":\"gamecraft:item/" + name + "\",\"piece\":\"gamecraft:item/" + name
@@ -971,22 +990,22 @@ public final class SyncNewAssets {
             }
         }
 
-        // Write Bedrock manifest.json v1.2.0
+        // Bump the pack version when adding textures so Bedrock refreshes its cache.
         String manifest = """
                 {
                   "format_version": 2,
                   "header": {
                     "name": "GameCraft All-In-One (Bedrock/Geyser)",
-                    "description": "All 9 GameCraft board & card game textures, custom items, and UI icons for GeyserMC",
+                    "description": "GameCraft tabletop textures, custom items, and UI icons for GeyserMC",
                     "uuid": "0fe9e1f9-cb0f-4a78-8e94-5a2450a4c18a",
-                    "version": [1, 2, 0],
+                    "version": [1, 2, 1],
                     "min_engine_version": [1, 21, 0]
                   },
                   "modules": [
                     {
                       "type": "resources",
                       "uuid": "d7fd0dc8-8d42-49c5-b18a-d9e6c16779c4",
-                      "version": [1, 2, 0]
+                      "version": [1, 2, 1]
                     }
                   ],
                   "metadata": {

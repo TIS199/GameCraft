@@ -373,13 +373,14 @@ public final class ModBoardService implements GameBoardService {
         }
         if (!yourTurn) return;
         boolean hasDest = snap.options().stream().anyMatch(o -> o.id().startsWith("destination:"));
+        int maxShown = "roulette".equals(snap.gameId()) ? 64 : 24;
         int shown = 0;
         for (MenuOption opt : snap.options()) {
             String id = opt.id();
             if (id.equals("status") || id.equals("board") || id.startsWith("selected:")
                     || id.startsWith("promoting:") || id.startsWith("hand:")) continue;
             if (hasDest && id.startsWith("move:")) continue;
-            if (++shown > 24) break;
+            if (++shown > maxShown) break;
             String cmd = "/gc _choice " + session.sessionId() + " " + snap.actionType() + " " + id;
             platform.sendClickableChat(playerId, "  ",
                     "<yellow>[" + MiniMessageParser.escape(opt.title()) + "]</yellow>",
@@ -604,9 +605,10 @@ public final class ModBoardService implements GameBoardService {
             packet.addProperty("flipped", true);
         }
         JsonArray options = new JsonArray();
+        boolean waiting = snap.privatePlayerId() != null && !snap.privatePlayerId().equals(recipientId);
         for (MenuOption opt : snap.options()) {
-            if (snap.privatePlayerId() != null && !snap.privatePlayerId().equals(recipientId)
-                    && (opt.id().startsWith("play:") || opt.id().startsWith("hand:"))) continue;
+            if (waiting && (opt.id().startsWith("play:") || opt.id().startsWith("hand:")
+                    || ("roulette".equals(snap.gameId()) && opt.id().startsWith("r:")))) continue;
             JsonObject item = new JsonObject();
             item.addProperty("id", opt.id());
             item.addProperty("title", opt.title());

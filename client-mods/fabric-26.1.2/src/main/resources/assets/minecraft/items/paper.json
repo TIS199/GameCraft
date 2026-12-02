@@ -1522,6 +1522,34 @@
           "type": "minecraft:model",
           "model": "gamecraft:item/action-surrender"
         }
+      },
+      {
+        "threshold": 1020,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/table-roulette"
+        }
+      },
+      {
+        "threshold": 1021,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/chair-roulette"
+        }
+      },
+      {
+        "threshold": 1022,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/roulette-wheel"
+        }
+      },
+      {
+        "threshold": 1023,
+        "model": {
+          "type": "minecraft:model",
+          "model": "gamecraft:item/roulette-ball"
+        }
       }
     ],
     "fallback": {

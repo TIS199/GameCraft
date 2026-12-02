@@ -32,7 +32,7 @@ public final class ModModuleManager implements AutoCloseable {
     private static final int CORE_API_VERSION = 1;
     public static final Set<String> OFFICIAL_MODULE_IDS = Set.of(
             "chess", "checkers", "ludo", "chinese-checkers",
-            "monopoly", "uno", "solitaire", "sudoku", "blackjack");
+            "monopoly", "uno", "solitaire", "sudoku", "blackjack", "roulette");
 
     public enum ModuleOrigin { OFFICIAL, THIRD_PARTY }
 

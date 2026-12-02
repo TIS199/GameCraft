@@ -1,0 +1,11 @@
+# Virtual chips are reset at the start of every match.
+rounds: 5
+starting-bankroll: 1000
+min-bet: 10
+max-round-wager: 250
+bet-time-seconds: 20
+bet-types: all # all, outside, straight
+bot-risk: balanced # conservative, balanced, bold
+bot-delay-ms: 850
+spin-duration-ms: 2800
+result-display-ms: 2800

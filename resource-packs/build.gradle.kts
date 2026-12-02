@@ -9,7 +9,7 @@ val defaultPython = if (isWindows) "python" else "python3"
 
 val generatePacks = tasks.register("generatePacks") {
     group = "distribution"
-    description = "Compiles all 9 GameCraft games, custom emoji icon font, and flags into unified Java and Bedrock/Geyser resource packs."
+    description = "Compiles all GameCraft games, custom emoji icon font, and flags into unified Java and Bedrock/Geyser resource packs."
     inputs.dir(layout.projectDirectory.dir("scripts"))
     inputs.dir(layout.projectDirectory.dir("src/main/reference-assets"))
     inputs.dir(layout.projectDirectory.dir("src/main/licenses"))
@@ -64,7 +64,7 @@ val javaPack = tasks.register<Zip>("javaPack") {
 
 val bedrockPack = tasks.register<Zip>("bedrockPack") {
     group = "distribution"
-    description = "Packages all 217 GameCraft item/card/piece textures and item_texture.json into one Geyser/Bedrock .mcpack."
+    description = "Packages all 221 GameCraft item/card/piece textures and item_texture.json into one Geyser/Bedrock .mcpack."
     from(layout.projectDirectory.dir("src/main/packs/bedrock-compiled"))
     archiveFileName.set("gamecraft-bedrock.mcpack")
     destinationDirectory.set(packOutput)

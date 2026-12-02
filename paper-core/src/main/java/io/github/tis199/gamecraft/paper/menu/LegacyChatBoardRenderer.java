@@ -187,6 +187,7 @@ public final class LegacyChatBoardRenderer {
             case "uno" -> "UNO";
             case "chinese-checkers" -> "Chinese Checkers";
             case "blackjack" -> "Blackjack";
+            case "roulette" -> "Roulette";
             default -> Character.toUpperCase(id.charAt(0)) + id.substring(1).replace('-', ' ');
         };
     }

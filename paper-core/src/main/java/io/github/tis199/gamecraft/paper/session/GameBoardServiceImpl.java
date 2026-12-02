@@ -465,9 +465,10 @@ public final class GameBoardServiceImpl implements GameBoardService, PluginMessa
             packet.addProperty("flipped", true);
         }
         JsonArray options = new JsonArray();
+        boolean waiting = snapshot.privatePlayerId() != null && !snapshot.privatePlayerId().equals(recipientId);
         for (MenuOption option : snapshot.options()) {
-            if (snapshot.privatePlayerId() != null && !snapshot.privatePlayerId().equals(recipientId)
-                    && (option.id().startsWith("play:") || option.id().startsWith("hand:"))) continue;
+            if (waiting && (option.id().startsWith("play:") || option.id().startsWith("hand:")
+                    || ("roulette".equals(snapshot.gameId()) && option.id().startsWith("r:")))) continue;
             JsonObject item = new JsonObject();
             item.addProperty("id", option.id());
             item.addProperty("title", option.title());

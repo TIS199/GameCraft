@@ -31,7 +31,7 @@ import java.util.concurrent.Executors;
 import java.util.regex.Pattern;
 
 /**
- * Delivers the unified Java resource pack (2D Rhea board fonts + 64 custom emoji icons + 249 country flags + 217 3D models).
+ * Delivers the unified Java resource pack (2D Rhea board fonts + 64 custom emoji icons + 249 country flags + 221 3D models).
  */
 public final class ResourcePackService implements Listener, AutoCloseable {
     private static final String RESOURCE = "packs/gamecraft-resource-pack.zip";

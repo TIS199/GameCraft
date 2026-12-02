@@ -13,6 +13,7 @@ REFERENCE_MODELS = ROOT.parent / "reference-models/wanna-play-chess"
 THIRD_PARTY_NOTICE = ROOT.parent / "licenses/WannaPlayChess-MIT.txt"
 TWEMOJI_NOTICE = ROOT.parent / "licenses/BetterChat-Twemoji-NOTICE.md"
 TWEMOJI_LICENSE = ROOT.parent / "licenses/Twemoji-CC-BY-4.0.txt"
+ROULETTE_TEXTURES = ROOT.parent / "reference-assets/roulette"
 CLIENT_MOD_TARGETS = ("fabric-1.21.11", "fabric-26.1.2", "fabric-26.2", "fabric-26.3")
 NEOFORGE_MOD_TARGETS = ("neoforge-1.21.11", "neoforge-26.1.2", "neoforge-26.2", "neoforge-26.3")
 
@@ -795,6 +796,10 @@ def geometry(kind: str) -> list[dict]:
         return [box(2.5, 0, 2.5, 13.5, 2.2, 13.5, full_up_uv=True)]
     if kind == "blackjack-shoe":
         return [box(2.0, 0, 1.0, 14.0, 6.5, 15.0, full_up_uv=True)]
+    if kind == "roulette-wheel":
+        return [box(0, 0, 0, 16, 1.6, 16, full_up_uv=True, side_tex="#wood")]
+    if kind == "roulette-ball":
+        return [box(2, 1, 2, 14, 13, 14, full_up_uv=True)]
     if kind.startswith("uno-wild-"):
         return [box(2, 0, 2, 14, 1.8, 14, full_up_uv=True)]
     if kind == "chess-move-marker":
@@ -945,6 +950,7 @@ def models() -> dict[int, str]:
     result[1014] = "action-deal"
     result[1015] = "action-insurance"
     result[1016] = "action-surrender"
+    result.update({1020: "table-roulette", 1021: "chair-roulette", 1022: "roulette-wheel", 1023: "roulette-ball"})
     return result
 
 
@@ -952,7 +958,10 @@ def display_settings(name: str) -> dict:
     gui_scale = [0.62, 0.62, 0.62]
     gui_rot = [30, 225, 0]
     gui_trans = [0, 0, 0]
-    if name.startswith("chess-") and name not in ("chess-move-marker", "chess-selected-marker"):
+    if name.startswith("roulette-"):
+        gui_rot = [90, 0, 0]
+        gui_scale = [0.92, 0.92, 0.92]
+    elif name.startswith("chess-") and name not in ("chess-move-marker", "chess-selected-marker"):
         gui_scale = [0.42, 0.42, 0.42]
         gui_trans = [0, -2.5, 0]
     elif name.startswith("uno-card-") or name.startswith("solitaire-card-"):
@@ -984,7 +993,7 @@ def item_model(name: str) -> dict:
     textures = {"particle": f"gamecraft:item/{name}", "piece": f"gamecraft:item/{name}"}
     if name.startswith("table-") and name not in ("table-wood", "table-leg"):
         textures.update({"board": f"gamecraft:item/{name}", "side": "gamecraft:item/table-wood"})
-    elif name.startswith("chair-"):
+    elif name.startswith("chair-") or name == "roulette-wheel":
         textures.update({"wood": "gamecraft:item/table-wood"})
     elif name.startswith("uno-card-") or name.startswith("solitaire-card-") or name in ("uno-draw-pile", "solitaire-deck"):
         textures.update({"edge": "gamecraft:item/card-edge"})
@@ -1031,8 +1040,12 @@ def write_modern_pack(folder: Path) -> None:
         model_path.write_text(json.dumps(item_model(name), separators=(",", ":")) + "\n")
         write_item_definition(folder, name)
         base, accent = palette(model_id)
-        if not name.startswith("chess-") or name in ("chess-move-marker", "chess-selected-marker"):
-            png(folder / f"assets/gamecraft/textures/item/{name}.png", base, accent, model_id, name)
+        texture = folder / f"assets/gamecraft/textures/item/{name}.png"
+        if "roulette" in name:
+            texture.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(ROULETTE_TEXTURES / texture.name, texture)
+        elif not name.startswith("chess-") or name in ("chess-move-marker", "chess-selected-marker"):
+            png(texture, base, accent, model_id, name)
         entries.append((model_id, name))
 
     if THIRD_PARTY_NOTICE.exists():
@@ -1167,16 +1180,16 @@ def write_bedrock_pack(bedrock_dir: Path, java_dir: Path, ids: dict[int, str]) -
         "format_version": 2,
         "header": {
             "name": "GameCraft All-In-One (Bedrock/Geyser)",
-            "description": "All 9 GameCraft board & card game textures, custom items, and UI icons for GeyserMC",
+            "description": "GameCraft tabletop textures, custom items, and UI icons for GeyserMC",
             "uuid": "0fe9e1f9-cb0f-4a78-8e94-5a2450a4c18a",
-            "version": [1, 2, 0],
+            "version": [1, 2, 1],
             "min_engine_version": [1, 21, 0],
         },
         "modules": [
             {
                 "type": "resources",
                 "uuid": "d7fd0dc8-8d42-49c5-b18a-d9e6c16779c4",
-                "version": [1, 2, 0],
+                "version": [1, 2, 1],
             }
         ],
         "metadata": {
@@ -1196,7 +1209,7 @@ def write_bedrock_pack(bedrock_dir: Path, java_dir: Path, ids: dict[int, str]) -
     texture_data: dict[str, dict] = {}
     lang_lines = [
         "pack.name=GameCraft All-In-One (Bedrock/Geyser)",
-        "pack.description=All 9 GameCraft board & card game textures and custom items for GeyserMC",
+        "pack.description=GameCraft tabletop textures and custom items for GeyserMC",
     ]
 
     for _, name in sorted(ids.items()):

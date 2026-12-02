@@ -30,7 +30,9 @@ subprojects {
 allprojects {
     repositories {
         mavenCentral()
-        maven("https://repo.papermc.io/repository/maven-public/")
+        maven("https://repo.papermc.io/repository/maven-public/") {
+            content { excludeGroupByRegex("net\\.neoforged(\\..+)?") }
+        }
         maven("https://central.sonatype.com/repository/maven-snapshots/")
         maven("https://repo.md-5.net/content/repositories/snapshots/")
         maven("https://repo.opencollab.dev/main/")
@@ -38,6 +40,14 @@ allprojects {
         maven("https://jitpack.io")
         maven("https://maven.fabricmc.net/")
         maven("https://maven.neoforged.net/releases")
+        exclusiveContent {
+            forRepository { maven("https://maven.neoforged.net/releases") }
+            filter {
+                includeModule("net.neoforged", "neoforge")
+                includeModule("net.neoforged", "neoform")
+                includeModule("net.neoforged", "neoform-runtime")
+            }
+        }
     }
 }
 
@@ -62,6 +72,7 @@ val installableArtifacts = listOf(
     ":games:gc-solitaire:jar",
     ":games:gc-sudoku:jar",
     ":games:gc-blackjack:jar",
+    ":games:gc-roulette:jar",
 ) + fabricModTasks + neoforgeModTasks
 
 tasks.register<Sync>("assembleClientMods") {
@@ -73,7 +84,7 @@ tasks.register<Sync>("assembleClientMods") {
 
 tasks.register<Sync>("assembleDistribution") {
     group = "distribution"
-    description = "Builds the GameCraft Paper core, Fabric & NeoForge universal mods, 9 game modules, proxy companions, Geyser extension, developer API, and resource packs."
+    description = "Builds the GameCraft Paper core, Fabric & NeoForge universal mods, game modules, proxy companions, Geyser extension, developer API, and resource packs."
     dependsOn(installableArtifacts)
     dependsOn(":gamecraft-api:jar")
     into(layout.buildDirectory.dir("distributions"))
@@ -92,6 +103,7 @@ tasks.register<Sync>("assembleDistribution") {
     from(project(":games:gc-solitaire").layout.buildDirectory.file("libs/solitaire.jar"))
     from(project(":games:gc-sudoku").layout.buildDirectory.file("libs/sudoku.jar"))
     from(project(":games:gc-blackjack").layout.buildDirectory.file("libs/blackjack.jar"))
+    from(project(":games:gc-roulette").layout.buildDirectory.file("libs/roulette.jar"))
     from(project(":resource-packs").layout.buildDirectory.dir("packs")) {
         include("gamecraft-resource-pack.zip", "gamecraft-bedrock.mcpack", "gamecraft-mappings.json")
     }

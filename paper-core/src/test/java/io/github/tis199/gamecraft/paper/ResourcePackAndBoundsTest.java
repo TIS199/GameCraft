@@ -24,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ResourcePackAndBoundsTest {
-    private static final int EXPECTED_MODELS = 217;
+    private static final int EXPECTED_MODELS = 221;
     private static final Path REPO_ROOT = Path.of("..").toAbsolutePath().normalize();
     private static final Path PACK_ROOT = REPO_ROOT.resolve("resource-packs/src/main/packs/java-modern/assets/gamecraft");
     private static final Path BEDROCK_ROOT = REPO_ROOT.resolve("resource-packs/src/main/packs/bedrock-compiled");
@@ -127,7 +127,7 @@ class ResourcePackAndBoundsTest {
     }
 
     @Test
-    void bedrockPackAndGeyserV2MappingsCoverAll217ItemsWithValidSquareIcons() throws IOException {
+    void bedrockPackAndGeyserV2MappingsCoverAllItemsWithValidSquareIcons() throws IOException {
         Path manifestPath = BEDROCK_ROOT.resolve("manifest.json");
         assertTrue(Files.isRegularFile(manifestPath), "Missing Bedrock manifest.json");
         JsonObject manifest = JsonParser.parseString(Files.readString(manifestPath)).getAsJsonObject();

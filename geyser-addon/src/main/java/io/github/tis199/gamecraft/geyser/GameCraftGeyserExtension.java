@@ -22,7 +22,7 @@ import java.util.stream.Stream;
 
 /**
  * GeyserMC extension that automatically serves the bundled All-In-One GameCraft Bedrock .mcpack,
- * maps all 217 Paper DataComponents.ITEM_MODEL items to custom Bedrock icons, and optionally loads
+ * maps all 221 Paper DataComponents.ITEM_MODEL items to custom Bedrock icons, and optionally loads
  * 3rd-party Bedrock packs &amp; mappings dropped into {@code extensions/gamecraft/third-party/}.
  */
 public final class GameCraftGeyserExtension implements Extension {

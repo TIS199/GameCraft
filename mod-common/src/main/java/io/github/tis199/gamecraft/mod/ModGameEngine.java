@@ -14,6 +14,7 @@ import io.github.tis199.gamecraft.api.GameSessionState;
 import io.github.tis199.gamecraft.api.MatchTimerConfig;
 import io.github.tis199.gamecraft.api.MenuService;
 import io.github.tis199.gamecraft.api.StorageService;
+import io.github.tis199.gamecraft.mod.config.RouletteSetup;
 import io.github.tis199.gamecraft.mod.compat.ModLuckPermsBridge;
 import io.github.tis199.gamecraft.mod.compat.ViaProtocolSupport;
 import io.github.tis199.gamecraft.mod.config.ModConfig;
@@ -56,7 +57,7 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
     private static final String PREFIX =
             "<dark_gray>[</dark_gray><gradient:#FFB703:#FB8500><bold>✦ GameCraft</bold></gradient><dark_gray>]</dark_gray> ";
     public static final List<String> DEFAULT_OFFICIAL_GAMES = List.of(
-            "chess", "checkers", "ludo", "chinese-checkers", "monopoly", "uno", "solitaire", "sudoku", "blackjack");
+            "chess", "checkers", "ludo", "chinese-checkers", "monopoly", "uno", "solitaire", "sudoku", "blackjack", "roulette");
 
     private final ModPlatform platform;
     private final ExecutorService asyncPool;
@@ -1298,6 +1299,9 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
             inputs.add(new ModDialogSpec.BoolToggle("bj_surrender", "<#63E6BE>Allow Late Surrender (50% back)</#63E6BE>", true, "true", "false"));
         }
 
+        boolean roulette = RouletteSetup.GAME.equals(id);
+        if (roulette) inputs.addAll(rouletteInputs(Map.of()));
+
         List<MatchTimerConfig.Preset> timerPresets = MatchTimerConfig.presetsForGame(id);
         List<ModDialogSpec.OptionEntry> timerEntries = new ArrayList<>();
         for (int i = 0; i < timerPresets.size(); i++) {
@@ -1306,11 +1310,11 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
                     (i == 0 ? "<#51CF66>" : "<#FFD43B>") + esc(p.label()) + (i == 0 ? "</#51CF66>" : "</#FFD43B>"),
                     i == 0));
         }
-        inputs.add(new ModDialogSpec.SingleOption("timer", "<#FFD43B>⏱ Timer / Clock</#FFD43B>", 220, timerEntries));
+        if (!roulette) inputs.add(new ModDialogSpec.SingleOption("timer", "<#FFD43B>⏱ Timer / Clock</#FFD43B>", 220, timerEntries));
 
         List<MatchTimerConfig.TimeoutBehavior> timeoutBehaviors = MatchTimerConfig.supportedTimeoutBehaviors(id);
         MatchTimerConfig.TimeoutBehavior defaultBehavior = MatchTimerConfig.defaultTimeoutBehavior(id);
-        boolean hasTimeoutInput = timeoutBehaviors.size() > 1;
+        boolean hasTimeoutInput = !roulette && timeoutBehaviors.size() > 1;
         if (hasTimeoutInput) {
             List<ModDialogSpec.OptionEntry> behaviorEntries = timeoutBehaviors.stream()
                     .map(b -> new ModDialogSpec.OptionEntry(b.id(),
@@ -1322,14 +1326,14 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
 
         String extrasToken = isBlackjack
                 ? " bj:$(bj_rounds):$(bj_bankroll):$(bj_soft17):$(bj_decks):$(bj_surrender)"
-                : "";
+                : roulette ? RouletteSetup.commandToken() : "";
         String template = "/gc _launch " + id
                 + " " + (hasModeInput ? "$(mode)" : defaultMode)
                 + " " + (hasDiffInput ? "$(difficulty)" : defaultDiff)
                 + " " + (hasSeatsInput ? "$(seats)" : defaultSeats)
                 + " " + (hasSeatColor ? "$(seat)" : "0")
                 + " " + (hasTeams ? "$(teams)" : "false")
-                + " $(timer)"
+                + (roulette ? " unlimited" : " $(timer)")
                 + " " + (hasTimeoutInput ? "$(timeout)" : defaultBehavior.id())
                 + extrasToken;
 
@@ -1383,6 +1387,15 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
             return;
         }
         String mode = modeRaw == null ? "computer" : modeRaw.trim().toLowerCase(Locale.ROOT);
+        if (RouletteSetup.GAME.equals(id) && mode.equals("rules")) {
+            try {
+                rooms.setRouletteRules(playerId, RouletteSetup.fromCommandToken(extrasRaw));
+                openRoomDialog(playerId);
+            } catch (IllegalStateException ex) {
+                tell(playerId, safeRawOrError(ex));
+            }
+            return;
+        }
         boolean isSolo = mode.equals("solo");
         boolean isRoom = mode.equals("room") || mode.equals("multiplayer") || mode.equals("pvp");
         boolean computer = mode.equals("computer") || mode.equals("ai") || mode.equals("cpu");
@@ -1418,7 +1431,8 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
             timerConfig = MatchTimerConfig.parseSpec(id, timerRaw, MatchTimerConfig.TimeoutBehavior.parse(timeoutRaw));
         } catch (IllegalArgumentException ignored) { }
 
-        Map<String, String> customProps = parseLaunchExtras(extrasRaw);
+        Map<String, String> customProps = RouletteSetup.GAME.equals(id)
+                ? RouletteSetup.fromCommandToken(extrasRaw) : parseLaunchExtras(extrasRaw);
 
         if (isRoom) {
             try {
@@ -1488,14 +1502,20 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
                 "<#63E6BE><bold>" + esc(pretty(room.gameId())) + "</bold></#63E6BE> <dark_gray>•</dark_gray> <#FFD43B>"
                         + room.joined() + "/" + room.capacity() + " seats</#FFD43B>" + (room.teamMode() ? " <dark_gray>•</dark_gray> <#E599F7>2v2</#E599F7>" : ""),
                 "<#ADB5BD>Players:</#ADB5BD> <#E9ECEF>" + esc(String.join(", ", room.memberNames())) + "</#E9ECEF>",
-                "<#ADB5BD>Timer:</#ADB5BD> <#FFD43B>⏱ " + esc(room.timerConfig().summaryLabel(room.gameId())) + "</#FFD43B>");
+                room.rouletteRules().isBlank()
+                        ? "<#ADB5BD>Timer:</#ADB5BD> <#FFD43B>⏱ " + esc(room.timerConfig().summaryLabel(room.gameId())) + "</#FFD43B>"
+                        : "<#ADB5BD>Rules:</#ADB5BD> <#FFD43B>" + esc(room.rouletteRules()) + "</#FFD43B>");
         List<ModDialogSpec.ButtonSpec> buttons = new ArrayList<>();
         if (room.host()) {
             buttons.add(ModDialogSpec.ButtonSpec.runCommand("<#51CF66>✉ Invite Online Players</#51CF66>", "", 200, "/gc _invite_ui"));
+            boolean rouletteRoom = RouletteSetup.GAME.equals(room.gameId());
             buttons.add(ModDialogSpec.ButtonSpec.runCommand(
-                    "<#FFD43B>⏱ Configure Timer (" + esc(room.timerConfig().compactRuleLabel()) + ")</#FFD43B>",
-                    "<#ADB5BD>Choose Unlimited, presets, custom time/increment, or timeout behavior</#ADB5BD>", 200, "/gc _room_timer_ui"));
-            buttons.add(ModDialogSpec.ButtonSpec.runCommand("<#FFD43B>▶ Start Multiplayer Match</#FFD43B>", "", 200, "/gc start"));
+                    rouletteRoom ? "<#FFD43B>Configure Roulette</#FFD43B>"
+                            : "<#FFD43B>⏱ Configure Timer (" + esc(room.timerConfig().compactRuleLabel()) + ")</#FFD43B>",
+                    rouletteRoom ? "Change the house rules and bot seats" : "Choose a timer and timeout behavior",
+                    200, "/gc _room_timer_ui"));
+            buttons.add(ModDialogSpec.ButtonSpec.runCommand("<#FFD43B>▶ Start Multiplayer Match</#FFD43B>",
+                    room.fillsBots() ? "Fill open seats with bots" : "", 200, "/gc start"));
             buttons.add(ModDialogSpec.ButtonSpec.runCommand("<#FF6B6B>✕ Cancel Room</#FF6B6B>", "", 200, "/gc cancel"));
         } else {
             buttons.add(ModDialogSpec.ButtonSpec.runCommand("<#FF6B6B>✕ Leave Room</#FF6B6B>", "", 200, "/gc _leave"));
@@ -1510,6 +1530,14 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
             return;
         }
         ModRoomManager.RoomView room = rooms.roomView(playerId);
+        if (room != null && RouletteSetup.GAME.equals(room.gameId())) {
+            if (room.host() && !boards.usesLegacyChatFallback(playerId)) {
+                openRoomTimerDialog(playerId);
+            } else {
+                tell(playerId, "<gold>Roulette rules:</gold> " + esc(room.rouletteRules()));
+            }
+            return;
+        }
         if (specRaw == null || specRaw.isBlank()) {
             if (room != null && room.host()) {
                 if (boards.usesLegacyChatFallback(playerId)) {
@@ -1527,6 +1555,10 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
             }
             GameSession active = sessions.getPlayerSession(playerId).orElse(null);
             if (active != null) {
+                if (RouletteSetup.GAME.equals(active.moduleId())) {
+                    tell(playerId, "<gold>The Roulette HUD shows the active seat's betting countdown.</gold>");
+                    return;
+                }
                 MatchTimerConfig cfg = MatchTimerConfig.fromProperties(active.properties(), active.moduleId());
                 tell(playerId, "<#FFD43B>⏱ Active Match Timer:</#FFD43B> <white>" + esc(cfg.summaryLabel(active.moduleId())) + "</white>");
                 return;
@@ -1542,6 +1574,18 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
         }
     }
 
+    private static List<ModDialogSpec.InputSpec> rouletteInputs(Map<String, String> settings) {
+        List<ModDialogSpec.InputSpec> inputs = new ArrayList<>();
+        for (RouletteSetup.Field field : RouletteSetup.FIELDS) {
+            String selected = field.selected(settings);
+            List<ModDialogSpec.OptionEntry> choices = field.choices().stream()
+                    .map(value -> new ModDialogSpec.OptionEntry(value, field.display(value), value.equals(selected)))
+                    .toList();
+            inputs.add(new ModDialogSpec.SingleOption(field.inputId(), field.label(), 220, choices));
+        }
+        return inputs;
+    }
+
     public void openRoomTimerDialog(UUID hostId) {
         ModRoomManager.RoomView room = rooms.roomView(hostId);
         if (room == null || !room.host()) {
@@ -1549,6 +1593,14 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
             return;
         }
         String gameId = room.gameId();
+        if (RouletteSetup.GAME.equals(gameId)) {
+            var save = ModDialogSpec.ButtonSpec.commandTemplate("Save rules", "", 140,
+                    "/gc _launch roulette rules medium 2 0 false unlimited auto-move" + RouletteSetup.commandToken());
+            var back = ModDialogSpec.ButtonSpec.runCommand("Back", "", 120, "/gc room");
+            platform.openDialog(hostId, new ModDialogSpec.Confirmation("<gold>Roulette room rules</gold>", List.of(),
+                    rouletteInputs(room.rouletteSettings()), save, back));
+            return;
+        }
         MatchTimerConfig cur = room.timerConfig();
         List<String> body = List.of(
                 "<#FFD43B>Current Timer:</#FFD43B> <white><bold>" + esc(cur.summaryLabel(gameId)) + "</bold></white>\n"

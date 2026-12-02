@@ -53,7 +53,7 @@ public final class GameModuleManager implements AutoCloseable {
 
     public static final Set<String> OFFICIAL_MODULE_IDS = Set.of(
             "chess", "checkers", "ludo", "chinese-checkers",
-            "monopoly", "uno", "solitaire", "sudoku", "blackjack");
+            "monopoly", "uno", "solitaire", "sudoku", "blackjack", "roulette");
 
     public enum ModuleOrigin { OFFICIAL, THIRD_PARTY }
 

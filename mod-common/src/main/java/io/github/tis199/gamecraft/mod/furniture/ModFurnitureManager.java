@@ -30,7 +30,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class ModFurnitureManager implements FurnitureService, AutoCloseable {
     public static final int PROTOCOL = 1;
     public static final Set<String> SUPPORTED_GAMES = Set.of(
-            "chess", "checkers", "ludo", "chinese-checkers", "monopoly", "uno", "solitaire", "sudoku", "blackjack");
+            "chess", "checkers", "ludo", "chinese-checkers", "monopoly", "uno", "solitaire", "sudoku", "blackjack", "roulette");
     private static final java.util.regex.Pattern GAME_ID_PATTERN = java.util.regex.Pattern.compile("[a-z][a-z0-9-]{1,31}");
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 

@@ -78,7 +78,7 @@ public final class ModConfig {
 
             modules:
               # Drop official game module JARs (chess.jar, checkers.jar, ludo.jar, chinese-checkers.jar,
-              # monopoly.jar, uno.jar, solitaire.jar, sudoku.jar, blackjack.jar) into config/gamecraft/modules/.
+              # monopoly.jar, uno.jar, solitaire.jar, sudoku.jar, blackjack.jar, roulette.jar) into config/gamecraft/modules/.
               auto-load-all: true
               enabled-games: []
               disabled-games: []

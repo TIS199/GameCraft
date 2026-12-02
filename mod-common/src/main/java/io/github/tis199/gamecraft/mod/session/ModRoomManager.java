@@ -3,6 +3,7 @@ package io.github.tis199.gamecraft.mod.session;
 import io.github.tis199.gamecraft.api.GameModule;
 import io.github.tis199.gamecraft.api.GameSession;
 import io.github.tis199.gamecraft.api.MatchTimerConfig;
+import io.github.tis199.gamecraft.mod.config.RouletteSetup;
 import io.github.tis199.gamecraft.mod.ModPlatform;
 import io.github.tis199.gamecraft.mod.furniture.ModFurnitureManager;
 import io.github.tis199.gamecraft.mod.text.MiniMessageParser;
@@ -29,7 +30,15 @@ public final class ModRoomManager {
                              MatchTimerConfig timerConfig) { }
     public record InviteCandidate(UUID playerId, String name) { }
     public record RoomView(UUID hostId, String gameId, int joined, int capacity, boolean host, boolean teamMode,
-                           List<String> memberNames, MatchTimerConfig timerConfig) { }
+                           List<String> memberNames, MatchTimerConfig timerConfig, Map<String, String> rouletteSettings) {
+        public String rouletteRules() {
+            return RouletteSetup.GAME.equals(gameId) ? RouletteSetup.summarize(rouletteSettings) : "";
+        }
+
+        public boolean fillsBots() {
+            return RouletteSetup.fillsBots(gameId, rouletteSettings);
+        }
+    }
 
     private final ModPlatform platform;
     private final ModSessionManager sessions;
@@ -148,7 +157,7 @@ public final class ModRoomManager {
         int joinedCount;
         synchronized (room) {
             if (room.players.contains(targetId)) throw new IllegalArgumentException("<#FFD43B>That player already joined.</#FFD43B>");
-            if (room.players.size() >= room.capacity) throw new IllegalStateException("<#FF6B6B>Your room is full.</#FF6B6B>");
+            if (room.starting || room.players.size() >= room.capacity) throw new IllegalStateException("<#FF6B6B>Your room is full.</#FF6B6B>");
             invites.computeIfAbsent(targetId, k -> ConcurrentHashMap.newKeySet()).add(room.host);
             room.invited.add(targetId);
             room.updatedAt = Instant.now().getEpochSecond();
@@ -200,7 +209,7 @@ public final class ModRoomManager {
             if (!room.invited.contains(playerId)) {
                 throw new IllegalStateException("<#FF6B6B>You don't have an active GameCraft invite from that player.</#FF6B6B>");
             }
-            if (room.players.size() >= room.capacity) {
+            if (room.starting || room.players.size() >= room.capacity) {
                 room.invited.remove(playerId);
                 removeInvite(playerId, room.host);
                 throw new IllegalStateException("<#FF6B6B>That room is already full.</#FF6B6B>");
@@ -247,33 +256,52 @@ public final class ModRoomManager {
         }
     }
 
+    public void setRouletteRules(UUID hostId, Map<String, String> rules) {
+        Room room = requireHostRoom(hostId);
+        synchronized (room) {
+            if (!RouletteSetup.GAME.equals(room.gameId) || room.starting) {
+                throw new IllegalStateException("Roulette rules can be changed while your room is waiting.");
+            }
+            room.customProperties = Map.copyOf(rules);
+            room.updatedAt = Instant.now().getEpochSecond();
+        }
+    }
+
     public void start(UUID hostId) {
         expireOldRooms();
         Room room = requireHostRoom(hostId);
-        List<UUID> ordered;
+        List<UUID> seating;
         synchronized (room) {
-            if (room.players.size() < room.capacity) {
+            if (room.starting) throw new IllegalStateException("This room is already starting.");
+            boolean fillBots = RouletteSetup.fillsBots(room.gameId, room.customProperties);
+            if (!fillBots && room.players.size() < room.capacity) {
                 throw new IllegalStateException("<#FFD43B>Invite " + (room.capacity - room.players.size()) + " more player(s) before starting.</#FFD43B>");
             }
             for (UUID member : room.players) {
                 if (!platform.isOnline(member)) throw new IllegalStateException("<#FF6B6B>All room players must be online.</#FF6B6B>");
             }
-            ordered = seatOrder(room);
+            seating = seatOrder(room);
+            room.starting = true;
         }
+        List<UUID> ordered = seating.stream().filter(java.util.Objects::nonNull).toList();
+        boolean hasBots = ordered.size() < room.capacity;
         List<io.github.tis199.gamecraft.api.GameLocation> activeOrigins = sessions.getActiveSessions().stream()
                 .map(GameSession::origin).toList();
-        ModFurnitureManager.GameTablePlacement table = furniture.findOrPlaceGameTableForMatch(room.gameId, hostId, activeOrigins);
+        ModFurnitureManager.GameTablePlacement table = null;
         Map<String, String> props = new HashMap<>(room.customProperties);
         if (room.teamMode) props.put("team-mode", "true");
         props.putAll(room.timerConfig.toProperties());
+        if (hasBots) props.put("human-seat-order", RouletteSetup.humanSeatOrder(seating));
         try {
+            table = furniture.findOrPlaceGameTableForMatch(room.gameId, hostId, activeOrigins);
             GameSession session = sessions.createSession(room.gameId, ordered, room.difficulty, table.origin(),
-                    false, room.capacity, props);
+                    hasBots, room.capacity, props);
             if (table.temporary()) sessions.attachTemporaryFurniture(session.sessionId(), table.furnitureId());
             remove(room);
             session.broadcastMessage("<#63E6BE>✦ Press <bold><#FFD43B>TAB</#FFD43B></bold> anytime to see every player, computer bot, and live standings!</#63E6BE>");
         } catch (RuntimeException exception) {
-            if (table.temporary()) furniture.remove(table.furnitureId());
+            synchronized (room) { room.starting = false; }
+            if (table != null && table.temporary()) furniture.remove(table.furnitureId());
             String reason = (exception.getMessage() != null && !exception.getMessage().isBlank())
                     ? exception.getMessage()
                     : "Unexpected error (" + exception.getClass().getSimpleName() + ")";
@@ -330,7 +358,8 @@ public final class ModRoomManager {
             String star = id.equals(hostUuid) ? "★ " : "";
             return id.equals(playerId) ? star + "You (" + raw + ")" : star + raw;
         }).toList();
-        return new RoomView(room.host, room.gameId, members.size(), room.capacity, isHost, room.teamMode, names, timer);
+        return new RoomView(room.host, room.gameId, members.size(), room.capacity, isHost, room.teamMode, names, timer,
+                RouletteSetup.GAME.equals(room.gameId) ? room.customProperties : Map.of());
     }
 
     public List<InviteCandidate> onlineInviteCandidates(UUID hostId) {
@@ -398,7 +427,7 @@ public final class ModRoomManager {
             if (idx < 0) break;
             order.set(idx, p);
         }
-        return List.copyOf(order);
+        return order;
     }
 
     private void expireOldRooms() {
@@ -456,10 +485,11 @@ public final class ModRoomManager {
         final String difficulty;
         final boolean teamMode;
         final int hostSeat;
-        final Map<String, String> customProperties;
+        volatile Map<String, String> customProperties;
         volatile MatchTimerConfig timerConfig;
         final LinkedHashSet<UUID> players = new LinkedHashSet<>();
         final LinkedHashSet<UUID> invited = new LinkedHashSet<>();
+        boolean starting;
         volatile long updatedAt = Instant.now().getEpochSecond();
 
         Room(UUID host, String gameId, int capacity, String difficulty, boolean teamMode, int hostSeat,

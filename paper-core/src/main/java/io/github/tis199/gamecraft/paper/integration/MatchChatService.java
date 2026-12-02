@@ -285,6 +285,7 @@ public final class MatchChatService implements Listener, AutoCloseable {
             case "uno" -> "UNO";
             case "chinese-checkers" -> "Chinese Checkers";
             case "blackjack" -> "Blackjack";
+            case "roulette" -> "Roulette";
             default -> Character.toUpperCase(moduleId.charAt(0)) + moduleId.substring(1).replace('-', ' ');
         };
     }

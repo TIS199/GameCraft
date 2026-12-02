@@ -2,7 +2,7 @@ plugins {
     java
 }
 
-description = "Geyser extension for GameCraft Bedrock resource-pack auto-loading and 217 custom item mappings."
+description = "Geyser extension for GameCraft Bedrock resource-pack auto-loading and 221 custom item mappings."
 
 dependencies {
     compileOnly("org.geysermc.geyser:api:2.11.2-SNAPSHOT")

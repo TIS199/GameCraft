@@ -4,9 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>GameCraft — Modular 2D &amp; 3D Tabletop Games for Minecraft</title>
-  <meta name="description" content="Turn any Minecraft server or world into a living tabletop arcade. 9 modular board, card, casino &amp; puzzle games (+ opt-in 3rd-party modules) in zero-mod 2D Dialogs or animated 3D tabletops with 64 custom pixel-art icons across Paper, Folia, Fabric, NeoForge, Velocity, BungeeCord, and Geyser/Bedrock.">
+  <meta name="description" content="Play modular Minecraft tabletop games in vanilla 2D Dialogs or animated 3D. Explore Roulette, a single-zero wheel with bots and host rules, in the GameCraft source build.">
   <meta property="og:title" content="GameCraft — Modular 2D &amp; 3D Tabletop Games for Minecraft">
-  <meta property="og:description" content="Play Chess, Checkers, Ludo, Chinese Checkers, Monopoly, UNO, Solitaire, Sudoku &amp; Blackjack in vanilla 2D Dialogs or animated 3D tabletops across Paper/Folia, Fabric, NeoForge &amp; Bedrock.">
+  <meta property="og:description" content="Modular Minecraft games across Paper/Folia, Fabric, NeoForge &amp; Bedrock. The GameCraft source build adds single-zero Roulette with an automated dealer and optional bots.">
   <meta property="og:image" content="https://raw.githubusercontent.com/TIS199/GameCraft/main/docs/assets/banner.png">
   <meta name="theme-color" content="#ffb703">
   <link rel="icon" type="image/png" href="assets/icon.png">
@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&amp;family=Outfit:wght@700;800;900&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=3.3.2-2">
+  <link rel="stylesheet" href="styles.css?v=3.3.2-roulette">
 </head>
 <body>
   <div class="bg-ambient" aria-hidden="true"></div>
@@ -31,7 +31,7 @@
 
       <nav class="nav-links" id="navLinks" aria-label="Main navigation">
         <a href="#compare">2D vs 3D</a>
-        <a href="#games">9 Games</a>
+        <a href="#games">Games</a>
         <a href="#ecosystem">Ecosystem</a>
         <a href="#features">Features</a>
         <a href="#downloads">Downloads</a>
@@ -59,7 +59,7 @@
             </div>
             <h1>Turn Any Minecraft World Into a <span class="gradient-text">Living Tabletop Arcade</span></h1>
             <p class="hero-lead">
-              Play <strong>9 modular board, card, casino &amp; puzzle games</strong> (+ opt-in 3rd-party modules) in <strong>zero-mod 2D interactive Dialogs</strong> or <strong>animated 3D tabletops</strong> with <strong>64 custom pixel-art UI icons</strong> — seamlessly across Paper / Folia, Fabric, NeoForge, Velocity / BungeeCord, and Geyser / Bedrock.
+              Play modular board, card, casino, and puzzle games in <strong>vanilla 2D Dialogs</strong> or <strong>animated 3D tabletops</strong> across Paper / Folia, Fabric, NeoForge, and Bedrock. The source build adds <a href="#roulette">Roulette</a> with an automated dealer and host settings.
             </p>
             <div class="hero-cta">
               <a class="btn btn-primary" href="#downloads">Download v3.3.2</a>
@@ -93,8 +93,8 @@
 
         <div class="stats-strip">
           <div class="stat-card">
-            <div class="num">9 + ∞</div>
-            <div class="lbl">Official + 3rd-Party Modules</div>
+            <div class="num">10</div>
+            <div class="lbl">Official Games in Source</div>
           </div>
           <div class="stat-card">
             <div class="num">2D + 3D</div>
@@ -105,8 +105,8 @@
             <div class="lbl">Flags &amp; Custom Pixel Icons</div>
           </div>
           <div class="stat-card">
-            <div class="num">217</div>
-            <div class="lbl">Java &amp; Bedrock Item Models</div>
+            <div class="num">221</div>
+            <div class="lbl">Item Models in Source</div>
           </div>
           <div class="stat-card">
             <div class="num">0</div>
@@ -196,19 +196,19 @@
       </div>
     </section>
 
-    <!-- 9 Modular Games -->
+    <!-- Modular Games -->
     <section class="section" id="games">
       <div class="container">
         <div class="section-header">
           <span class="section-tag">100% Modular Pure-Java + 3rd-Party SPI</span>
-          <h2>9 Classic Games — <span class="gradient-text">Drop In Only What You Want</span></h2>
-          <p>Not a single game is hardcoded into the core. Paper, Folia, Fabric, and NeoForge all load the exact same 9 official module JARs via Java <code>ServiceLoader</code> — plus opt-in 3rd-party modules in <code>modules/third-party/</code> (disabled by default).</p>
+          <h2>10 Games in the <span class="gradient-text">Source Build</span></h2>
+          <p>Install individual game JARs on Paper, Folia, Fabric, or NeoForge. Third-party modules are also available for servers that enable them.</p>
         </div>
 
         <div class="filter-bar">
-          <button class="filter-btn active" data-filter="all">All 9 Games</button>
+          <button class="filter-btn active" data-filter="all">All Games</button>
           <button class="filter-btn" data-filter="board">Board Games</button>
-          <button class="filter-btn" data-filter="card">Card &amp; Casino</button>
+          <button class="filter-btn" data-filter="card casino">Card &amp; Casino</button>
           <button class="filter-btn" data-filter="puzzle">Puzzle</button>
           <button class="filter-btn" data-filter="multi">Multiplayer</button>
           <button class="filter-btn" data-filter="solo">Solo / AI</button>
@@ -331,6 +331,68 @@
               <button class="copy-mini" data-copy="/gc play blackjack solo medium">Copy cmd</button>
             </div>
           </article>
+
+          <article class="game-card" data-tags="casino multi solo">
+            <div class="game-top">
+              <div class="game-icon"><img src="assets/roulette-wheel.png" width="32" height="32" alt=""></div>
+              <span class="game-players">1–6 Players</span>
+            </div>
+            <h3>Roulette</h3>
+            <p>Place wagers on a single-zero wheel. Play solo, add named bots, or let bots fill empty seats in a multiplayer room.</p>
+            <div class="game-meta">
+              <span class="jar-tag">roulette.jar</span>
+              <a class="copy-mini" href="#roulette">Roulette guide</a>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="roulette">
+      <div class="container">
+        <div class="section-header">
+          <h2>Play <span class="gradient-text">Roulette</span></h2>
+          <p>Build Roulette from source and open <code>/gc play</code> to set up a table. Chips are virtual and reset at the start of every match.</p>
+        </div>
+        <div class="dl-grid roulette-guide">
+          <article class="dl-card">
+            <h3>From opening bets to the last spin</h3>
+            <ol>
+              <li>Choose <strong>Solo</strong>, <strong>vs Computer</strong>, or <strong>Multiplayer Room</strong>. The dealer runs the wheel in every mode.</li>
+              <li>On your turn, select a chip and choose one or more bets. Use <strong>Undo last wager</strong> to correct a bet, then lock your wagers or pass.</li>
+              <li>When your time runs out, the dealer locks any entered wagers or passes an empty seat. Once every seat finishes, the dealer spins once and settles all bets.</li>
+              <li>The highest bankroll wins after the final round. Players tied for the lead draw.</li>
+            </ol>
+            <p>Play on a 2D Java betting grid, the animated Fabric or NeoForge tabletop, or a Bedrock form through Geyser.</p>
+          </article>
+          <article class="dl-card">
+            <h3>Host settings</h3>
+            <p>Set the number of seats at setup. Use <strong>Configure Roulette</strong> in a waiting room to change rounds, starting chips, the minimum bet, the total wager cap per seat, time to bet, allowed bets, and bot risk.</p>
+            <p>Defaults are <strong>5 rounds, 1,000 chips, a 10-chip minimum, a 250-chip round cap, and 20 seconds per seat</strong>. Turn on <strong>Fill open room seats with bots</strong> to start with the humans who have joined.</p>
+            <details>
+              <summary>Bet types and payouts</summary>
+              <ul>
+                <li>Straight-up numbers, including 0, pay 35 to 1.</li>
+                <li>Red/black, odd/even, and 1–18/19–36 pay 1 to 1.</li>
+                <li>Dozens and columns pay 2 to 1.</li>
+              </ul>
+              <p>Winning bets also return the original stake. When the ball lands on 0, all outside bets lose.</p>
+            </details>
+          </article>
+          <figure class="dl-card roulette-preview">
+            <img src="assets/roulette-table.png" alt="Roulette tabletop texture with a numbered betting grid, outside bets, and chip slots" width="256" height="256" loading="lazy">
+            <figcaption>Roulette tabletop artwork</figcaption>
+          </figure>
+          <article class="dl-card featured">
+            <h3>Build and install Roulette</h3>
+            <p>The v3.3.2 downloads below contain the original nine games. For Roulette, build the <code>feat/roulette</code> source with JDK 25.</p>
+            <pre><code>./gradlew check assembleDistribution --max-workers=1</code></pre>
+            <p>Use the rebuilt GameCraft plugin or matching mod. Copy <code>build/distributions/roulette.jar</code> into <code>plugins/GameCraft/modules/</code> on Paper or Folia, or <code>config/gamecraft/modules/</code> on Fabric or NeoForge. Then enable <code>roulette</code> in the GameCraft config or run <code>/gc enable roulette</code>.</p>
+            <div class="dl-links">
+              <a class="dl-chip important" href="https://github.com/TIS199/GameCraft/tree/feat/roulette#roulette">Source and setup guide ↗</a>
+              <button class="copy-mini" data-copy="/gc play roulette">Copy play command</button>
+            </div>
+          </article>
         </div>
       </div>
     </section>
@@ -341,7 +403,7 @@
         <div class="section-header">
           <span class="section-tag">Cross-Platform Ecosystem</span>
           <h2>One Protocol. <span class="gradient-text">Every Server &amp; Loader.</span></h2>
-          <p>Switch tabs to explore how PaperMC, Fabric, NeoForge, Velocity/BungeeCord, and Geyser/Bedrock link together seamlessly.</p>
+          <p>Switch tabs to see setup examples for the published v3.3.2 builds. For a source build with Roulette, see <a href="#roulette">Roulette setup</a>.</p>
         </div>
 
         <div class="eco-panel">
@@ -452,6 +514,7 @@
           <span class="section-tag">Release v3.3.2</span>
           <h2>Download <span class="gradient-text">GameCraft</span></h2>
           <p>Please download all 25 compiled artifacts — server core, all 9 official game module JARs, unified Java &amp; Bedrock resource packs, proxy companions, and Fabric/NeoForge mods — directly from <a href="https://github.com/TIS199/GameCraft/releases/tag/v3.3.2" target="_blank" rel="noopener">GitHub Releases</a>.</p>
+          <p>For Roulette, follow the <a href="#roulette">source build and setup guide</a>.</p>
         </div>
 
         <div class="dl-grid">
@@ -563,6 +626,6 @@
   <!-- Copy Toast -->
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=3.3.2-2"></script>
+  <script src="app.js?v=3.3.2-roulette"></script>
 </body>
 </html>

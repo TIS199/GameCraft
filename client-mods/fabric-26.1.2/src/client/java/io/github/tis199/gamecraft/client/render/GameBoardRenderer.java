@@ -6,6 +6,7 @@ import io.github.tis199.gamecraft.client.GameCraftClient;
 import io.github.tis199.gamecraft.client.model.FurnitureState;
 import io.github.tis199.gamecraft.client.model.GameOption;
 import io.github.tis199.gamecraft.client.model.GameSceneState;
+import io.github.tis199.gamecraft.mod.board2d.RouletteBoard;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.item.ItemStackRenderState;
@@ -46,7 +47,7 @@ public final class GameBoardRenderer {
     private static final Pattern BJ_BRACKET_CARDS = Pattern.compile("\\[([^\\]]+)\\]");
     private static final Pattern BJ_BET = Pattern.compile("Bet\\s+\\$(\\d+)");
     private static final Set<String> KNOWN_TABLE_GAMES = Set.of(
-            "chess", "checkers", "ludo", "chinese-checkers", "monopoly", "uno", "solitaire", "sudoku", "blackjack");
+            "chess", "checkers", "ludo", "chinese-checkers", "monopoly", "uno", "solitaire", "sudoku", "blackjack", "roulette");
 
     // Shared world-meter constants matching resource-packs/scripts/generate_java_packs.py 1:1
     public static final double TABLE_SIZE = 3.0;
@@ -65,6 +66,7 @@ public final class GameBoardRenderer {
     private static final double SUDOKU_START_Z = -1.16;
 
     private static final int[][] LUDO_TRACK = buildLudoTrack();
+    private static final RouletteBoard.WheelAnimation ROULETTE_WHEEL = new RouletteBoard.WheelAnimation();
     private static final Map<String, Motion> MOTIONS = new HashMap<>();
     private static final Map<UUID, Set<String>> ACTIVE_VISUALS = new HashMap<>();
 
@@ -74,12 +76,14 @@ public final class GameBoardRenderer {
     public static double halfDepth(String game) { return TABLE_SIZE / 2.0; }
 
     public static void clearSession(UUID sessionId) {
+        ROULETTE_WHEEL.clear(sessionId);
         ACTIVE_VISUALS.remove(sessionId);
         String prefix = sessionId + "/";
         MOTIONS.keySet().removeIf(key -> key.startsWith(prefix));
     }
 
     public static void clearAll() {
+        ROULETTE_WHEEL.clearAll();
         MOTIONS.clear();
         ACTIVE_VISUALS.clear();
     }
@@ -121,7 +125,9 @@ public final class GameBoardRenderer {
             for (Visual visual : visuals) {
                 String key = scene.sessionId() + "/" + visual.key();
                 active.add(key);
-                Motion motion = motion(key, visual.x(), visual.y(), visual.z(), now);
+                Motion motion = visual.key().equals("roulette-ball")
+                        ? new Motion(visual.x(), visual.y(), visual.z(), visual.x(), visual.y(), visual.z(), now)
+                        : motion(key, visual.x(), visual.y(), visual.z(), now);
                 double progress = Math.min(1, Math.max(0, (now - motion.startedAt()) / 220.0));
                 double eased = progress * progress * (3 - 2 * progress);
                 double x = Mth.lerp(eased, motion.fromX(), motion.toX());
@@ -267,6 +273,13 @@ public final class GameBoardRenderer {
             case "solitaire" -> addSolitaire(scene, status, out, topY);
             case "sudoku" -> addSudoku(scene, out, topY);
             case "blackjack" -> addBlackjack(scene, status, out, topY);
+            case "roulette" -> {
+                for (RouletteBoard.Piece piece : RouletteBoard.pieces(scene.sessionId(), rouletteOptions(scene), ROULETTE_WHEEL,
+                        System.currentTimeMillis())) {
+                    out.add(new Visual(piece.key(), piece.model(), scene.x() + piece.x(), topY + piece.y(),
+                            scene.z() + piece.z(), piece.scaleX(), piece.scaleY(), piece.scaleZ(), piece.yaw()));
+                }
+            }
             default -> addGeneric(scene, out, topY);
         }
         return out;
@@ -902,6 +915,11 @@ public final class GameBoardRenderer {
         }
     }
 
+    private static List<RouletteBoard.Option> rouletteOptions(GameSceneState scene) {
+        return scene.options().stream().map(option ->
+                new RouletteBoard.Option(option.id(), option.title(), option.description())).toList();
+    }
+
     private static void addBlackjack(GameSceneState scene, GameOption status, List<Visual> out, double y) {
         out.add(new Visual("bj-shoe", "blackjack-shoe", scene.x() + 0.96, y, scene.z() - 0.86,
                 0.34f, 0.34f, 0.34f, -0.35f));
@@ -1218,6 +1236,12 @@ public final class GameBoardRenderer {
         }
         if (game.equals("blackjack")) {
             return clickBlackjack(scene, x, z);
+        }
+        if (game.equals("roulette")) {
+            String choice = RouletteBoard.choiceAt(rouletteOptions(scene), x - scene.x(), z - scene.z());
+            if (choice == null) return false;
+            GameCraftClient.sendAction(scene, choice);
+            return true;
         }
         return clickGeneric(scene, x, z);
     }

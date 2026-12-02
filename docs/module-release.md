@@ -2,7 +2,7 @@
 
 GameCraft supports both **official modules** (listed in `manifest.xml` and `modules/manifest.json`) and **opt-in 3rd-party modules** loaded locally from `plugins/GameCraft/modules/third-party/` (Paper) or `config/gamecraft/modules/third-party/` (Fabric & NeoForge).
 
-`modules/manifest.json` lists all 9 official GameCraft modules (`chess`, `checkers`, `ludo`, `chinese-checkers`, `monopoly`, `uno`, `solitaire`, `sudoku`, `blackjack`) with their release URLs and SHA-256 checksums. You can install official modules automatically via `/gc update module all`, or install local/3rd-party module JARs by copying them into the `modules/` or `modules/third-party/` folder.
+`modules/manifest.json` lists published official GameCraft modules with their release URLs and SHA-256 checksums. The release workflow adds Roulette to both manifests after it builds and hashes `roulette.jar`. You can install official modules automatically via `/gc update module all`, or install local/3rd-party module JARs by copying them into the `modules/` or `modules/third-party/` folder.
 
 > **3rd-Party Module Security Gate:** For server safety, 3rd-party modules are **disabled by default** (`modules.third-party.enabled: false` in `config.yml`). Server admins must opt in via `config.yml` or `/gc thirdparty enable`, and can enforce allowlists/blocklists with `/gc thirdparty allow <id>` and `/gc thirdparty block <id>`.
 

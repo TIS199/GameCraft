@@ -4,11 +4,11 @@
 
 1. Build the release with `./gradlew assembleDistribution`, or obtain the release artifacts from `build/distributions/`.
 2. Copy `GameCraft.jar` into the Paper/Folia server's `plugins/` directory and start the server once.
-3. Copy each selected game JAR (`chess.jar`, `ludo.jar`, `chinese-checkers.jar`, `checkers.jar`, `monopoly.jar`, `uno.jar`, `solitaire.jar`, `sudoku.jar`, `blackjack.jar`) into `plugins/GameCraft/modules/`.
+3. Copy each selected game JAR (`chess.jar`, `ludo.jar`, `chinese-checkers.jar`, `checkers.jar`, `monopoly.jar`, `uno.jar`, `solitaire.jar`, `sudoku.jar`, `blackjack.jar`, `roulette.jar`) into `plugins/GameCraft/modules/`.
 4. **Java Edition clients (No mod required!)**:
-   - **Vanilla Java clients** automatically play all 9 official games (plus opt-in 3rd-party modules) in interactive **2D Dialog mode** with **64 custom pixel-art UI icons** (accept the automatic resource pack prompt driven by `manifest.xml` or `config.yml`).
+   - **Vanilla Java clients** automatically play all 10 official games (plus opt-in 3rd-party modules) in interactive **2D Dialog mode** with **64 custom pixel-art UI icons** (accept the automatic resource pack prompt driven by `manifest.xml` or `config.yml`).
    - **Modded Java clients (optional 3D)** install the matching **Fabric** or **NeoForge** universal JAR (`gamecraft-fabric-<mc>-3.3.2+<mc>.jar` or `gamecraft-neoforge-<mc>-3.3.2+<mc>.jar` for `1.21.11`, `26.1.2`, `26.2`, or `26.3`) to unlock animated 3D tabletops and freely switch between 2D and 3D (`/gc mode 2d|3d|auto` or Lobby toggle).
-5. **Bedrock Edition / Floodgate clients (optional)**: Place `gc-geyser-addon.jar` into Geyser's `extensions/` directory so Bedrock players automatically receive the required `gamecraft-bedrock.mcpack` and all 217 custom item icons. Floodgate/Bedrock players always use **3D tables + Cumulus Forms** (never Java-font 2D dialogs); see [Proxy and Geyser setup](proxy-and-geyser.md).
+5. **Bedrock Edition / Floodgate clients (optional)**: Place `gc-geyser-addon.jar` into Geyser's `extensions/` directory so Bedrock players automatically receive the required `gamecraft-bedrock.mcpack` and all 221 custom item icons. Floodgate/Bedrock players always use **3D tables + Cumulus Forms** (never Java-font 2D dialogs); see [Proxy and Geyser setup](proxy-and-geyser.md).
 6. Add the selected module IDs to `modules.enabled-games` in `plugins/GameCraft/config.yml` (`config-version: 4`, or download official modules directly from `manifest.xml` with `/gc update module all`):
 
    ```yaml
@@ -25,6 +25,7 @@
        - solitaire
        - sudoku
        - blackjack
+       - roulette
      third-party:
        enabled: false                # Opt-in! Disabled by default for security
        directory: third-party        # plugins/GameCraft/modules/third-party/
@@ -61,6 +62,58 @@ GameCraft supports community-built `gamecraft-api` game modules with a strict op
 ### Blackjack Host Customizations (`games/blackjack.yml`)
 
 - In `/gc play` → **Blackjack**, the host can customize **Match Rounds** (`3`, `5`, `7`, `10`), **Starting Bankroll** (`$500`, `$1,000`, `$2,500`, `$5,000`), **Dealer Soft 17 Rule** (`S17` Stand vs `H17` Hit), **Casino Shoe Size** (`1`, `2`, or `6` decks), and **Late Surrender** (`true`/`false`), with server-wide defaults configurable in `plugins/GameCraft/games/blackjack.yml`.
+
+### Roulette host settings
+
+Roulette ships as `roulette.jar` in the `feat/roulette` source distribution. Follow the [build guide](build.md), install the rebuilt Paper/Folia plugin or matching Fabric/NeoForge mod, and copy the module JAR into the platform's modules directory.
+
+| Platform | Module directory | Server defaults |
+| --- | --- | --- |
+| Paper / Folia | `plugins/GameCraft/modules/` | `plugins/GameCraft/games/roulette.yml` |
+| Fabric / NeoForge | `config/gamecraft/modules/` | `config/gamecraft/games/roulette.yml` |
+
+Add `roulette` to `modules.enabled-games` or run `/gc enable roulette` as an admin. For Bedrock cross-play, install `gc-geyser-addon.jar` from the same build so the extension serves the Roulette assets.
+
+#### Open a table
+
+Open `/gc play` → **Roulette**. An automated dealer runs the wheel in every mode.
+
+| Mode | Seating |
+| --- | --- |
+| Solo | One human with the dealer |
+| vs Computer | One human and named bots, up to six seats |
+| Multiplayer Room | Invite humans to a table with two to six seats. Enable **Fill open room seats with bots** to start with the humans who have joined. |
+
+Choose the seat count when creating the game. In a waiting room, use **Configure Roulette** to revise the house rules before starting. The host can select **Server default** for any rule backed by `roulette.yml`.
+
+| House rule | Bundled default | Host choices |
+| --- | --- | --- |
+| Rounds | 5 | 3, 5, 10, 15, or 20 |
+| Starting chips | 1,000 | 250, 500, 1,000, 2,500, or 5,000 |
+| Minimum bet | 10 | 5, 10, 25, or 50 chips |
+| Total wager cap per seat per round | 250 | 50, 100, 250, 500, or 1,000 chips |
+| Betting time per seat | 20 seconds | 10, 20, 30, 45, or 60 seconds |
+| Allowed bets | Straight-up and outside | Both types, straight-up only, or outside only |
+| Bot risk | Balanced | Conservative, balanced, or bold |
+| Fill empty room seats with bots | Off | Off or on |
+
+The cash balance limits your stake even when the wager cap is higher. Bot risk changes the bets and chip amounts bots choose. Everyone shares one wheel result per round.
+
+#### Play and settle a round
+
+1. When your seat is active, select a chip and choose one or more bets on the 2D grid, 3D tabletop, or Bedrock form. Use **Undo last wager** if needed.
+2. Lock your wagers or pass. When the clock expires, the dealer locks the wagers already entered or passes an empty seat.
+3. The dealer spins once after all eligible seats finish and settles every wager. The highest bankroll wins after the final round, with a draw for tied leaders. Chips are virtual and reset each match.
+
+| Winning bet | Net payout |
+| --- | --- |
+| Straight-up number (0–36) | 35 to 1 |
+| Red/black, odd/even, or 1–18/19–36 | 1 to 1 |
+| Dozen or column | 2 to 1 |
+
+A winning bet also returns its original stake. Zero is green, so all outside bets lose on zero.
+
+Server owners can change the bundled defaults and the dealer pacing in `roulette.yml`. The `bot-delay-ms`, `spin-duration-ms`, and `result-display-ms` values are in milliseconds.
 
 When a match starts, GameCraft saves and clears each participant's inventory and populates hotbar controls:
 - **Slot 1**: Forfeit match (opens confirmation dialog)
@@ -116,7 +169,7 @@ Furniture uses standard server-side blocks (`SPRUCE_SLAB` across a uniform `3×3
 
 ### Unified Java resource pack (`gamecraft-resource-pack.zip`) & `manifest.xml`
 
-All 9 official games' **217** Java item models (including Blackjack casino tables/chips/actions and `table-generic`/`chair-generic` for 3rd-party modules), square textures, **64** custom 16×16 pixel-art emoji icons (`font/icons.json`, `U+E700..U+E73F`), **249** Twemoji country flags (`font/flags.json`), and **16** Rhea 2D interactive board sheets (`font/board2d.json`) are compiled into a single unified `gamecraft-resource-pack.zip` embedded inside `GameCraft.jar` (and copied to `build/distributions/gamecraft-resource-pack.zip`).
+All 10 official games' **221** Java item models (including Blackjack casino tables/chips/actions and `table-generic`/`chair-generic` for 3rd-party modules), square textures, **64** custom 16×16 pixel-art emoji icons (`font/icons.json`, `U+E700..U+E73F`), **249** Twemoji country flags (`font/flags.json`), and **16** Rhea 2D interactive board sheets (`font/board2d.json`) are compiled into a single unified `gamecraft-resource-pack.zip` embedded inside `GameCraft.jar` (and copied to `build/distributions/gamecraft-resource-pack.zip`).
 
 If a player declines the Java resource pack, joins via Bedrock/Geyser, joins from `< 1.16` via ViaVersion, or if `ui.custom-emoji-textures: false` is set, GameCraft automatically renders clean ASCII/symbol fallbacks (e.g., `[WIN]`, `[BJ]`, `[!]`) so players never see missing-glyph tofu boxes.
 
@@ -256,6 +309,6 @@ Anonymous usage metrics are reported via bStats 3.2.1 under project ID `35705` (
 
 ## Platform notes
 
-- **Vanilla Java clients** automatically play all 9 official games (plus enabled 3rd-party modules) in **2D interactive Dialogs** with custom pixel-art UI icons (accepting the GameCraft resource pack from `manifest.xml` or `config.yml`).
+- **Vanilla Java clients** automatically play all 10 official games (plus enabled 3rd-party modules) in **2D interactive Dialogs** with custom pixel-art UI icons (accepting the GameCraft resource pack from `manifest.xml` or `config.yml`).
 - **Modded Java clients** (Fabric or NeoForge universal mod for `1.21.11`, `26.1.2`, `26.2`, or `26.3`) default to animated **3D tabletops** and can switch freely between 2D and 3D via `/gc mode 2d|3d|auto` or the Lobby toggle.
 - **Bedrock / Floodgate clients** connect through Geyser (`2.11.2+`) with `gc-geyser-addon.jar` enforcing `gamecraft-bedrock.mcpack` and strictly play via **3D tables + Cumulus `SimpleForm` UI** (never Java-font 2D dialogs).

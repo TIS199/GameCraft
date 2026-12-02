@@ -5,7 +5,7 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Authoritative catalog of all 217 GameCraft custom item models shared between Paper (DataComponents.ITEM_MODEL)
+ * Authoritative catalog of GameCraft custom item models shared between Paper (DataComponents.ITEM_MODEL)
  * and Geyser/Bedrock (CustomItemDefinition v2 + gamecraft-bedrock.mcpack).
  */
 public final class GameCraftGeyserModels {
@@ -24,7 +24,7 @@ public final class GameCraftGeyserModels {
     }
 
     private static List<ModelSpec> buildCatalog() {
-        List<ModelSpec> entries = new ArrayList<>(217);
+        List<ModelSpec> entries = new ArrayList<>(221);
         String[] chessPieces = {"pawn", "knight", "bishop", "rook", "queen", "king"};
         for (int i = 0; i < chessPieces.length; i++) {
             add(entries, 100 + i, "chess-white-" + chessPieces[i]);
@@ -93,6 +93,10 @@ public final class GameCraftGeyserModels {
         add(entries, 1014, "action-deal");
         add(entries, 1015, "action-insurance");
         add(entries, 1016, "action-surrender");
+        add(entries, 1020, "table-roulette");
+        add(entries, 1021, "chair-roulette");
+        add(entries, 1022, "roulette-wheel");
+        add(entries, 1023, "roulette-ball");
 
         entries.sort((a, b) -> Integer.compare(a.customModelData(), b.customModelData()));
         return Collections.unmodifiableList(entries);

@@ -2,16 +2,16 @@
   "format_version": 2,
   "header": {
     "name": "GameCraft All-In-One (Bedrock/Geyser)",
-    "description": "All 9 GameCraft board & card game textures, custom items, and UI icons for GeyserMC",
+    "description": "GameCraft tabletop textures, custom items, and UI icons for GeyserMC",
     "uuid": "0fe9e1f9-cb0f-4a78-8e94-5a2450a4c18a",
-    "version": [1, 2, 0],
+    "version": [1, 2, 1],
     "min_engine_version": [1, 21, 0]
   },
   "modules": [
     {
       "type": "resources",
       "uuid": "d7fd0dc8-8d42-49c5-b18a-d9e6c16779c4",
-      "version": [1, 2, 0]
+      "version": [1, 2, 1]
     }
   ],
   "metadata": {

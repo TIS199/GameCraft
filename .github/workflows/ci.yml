@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   build-and-test:
-    name: Build, Test & Verify All 25 Artifacts
+    name: Build, Test & Verify All 26 Artifacts
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
@@ -41,13 +41,13 @@ jobs:
           GRADLE_OPTS: -Xmx6g -Dorg.gradle.jvmargs=-Xmx6g
         run: ./gradlew check assembleDistribution --max-workers=2 --no-daemon --stacktrace
 
-      - name: Verify all 25 artifacts & mod packaging
+      - name: Verify all 26 artifacts & mod packaging
         run: |
           set -euo pipefail
           ls -lh build/distributions/
           COUNT=$(find build/distributions -maxdepth 1 -type f | wc -l)
           echo "Total distribution artifacts: $COUNT"
-          test "$COUNT" -eq 25
+          test "$COUNT" -eq 26
 
           for jar in build/distributions/gamecraft-fabric-*.jar; do
             echo "Inspecting Fabric JAR: $jar"
@@ -70,13 +70,14 @@ jobs:
 
           test -f build/distributions/GameCraft.jar
           test -f build/distributions/blackjack.jar
+          test -f build/distributions/roulette.jar
           test -f build/distributions/gc-geyser-addon.jar
           test -f build/distributions/gc-velocity.jar
           test -f build/distributions/gc-bungeecord.jar
           test -f build/distributions/gamecraft-resource-pack.zip
           test -f build/distributions/gamecraft-bedrock.mcpack
           test -f build/distributions/gamecraft-mappings.json
-          echo "All 25 artifacts verified successfully!"
+          echo "All 26 artifacts verified successfully!"
 
       - name: Upload built artifacts
         uses: actions/upload-artifact@v4

@@ -11,6 +11,7 @@ import io.github.tis199.gamecraft.api.GameModule;
 import io.github.tis199.gamecraft.api.GameSession;
 import io.github.tis199.gamecraft.api.GameSessionState;
 import io.github.tis199.gamecraft.api.MatchTimerConfig;
+import io.github.tis199.gamecraft.mod.config.RouletteSetup;
 import io.github.tis199.gamecraft.mod.flag.CountryCatalog;
 import io.github.tis199.gamecraft.mod.manifest.ManifestData;
 import io.github.tis199.gamecraft.mod.stats.ProfileStatsStore;
@@ -61,7 +62,7 @@ public final class GameCraftCommand {
             "<dark_gray>[</dark_gray><gradient:#FFB703:#FB8500><bold>✦ GameCraft</bold></gradient><dark_gray>]</dark_gray> ";
     private static final List<String> OFFICIAL_GAMES = List.of(
             "chess", "checkers", "ludo", "chinese-checkers",
-            "monopoly", "uno", "solitaire", "sudoku", "blackjack");
+            "monopoly", "uno", "solitaire", "sudoku", "blackjack", "roulette");
 
     private final GameCraftPlugin plugin;
     private final FurnitureManager furniture;
@@ -920,6 +921,9 @@ public final class GameCraftCommand {
                     .build());
         }
 
+        boolean roulette = RouletteSetup.GAME.equals(gameId);
+        if (roulette) inputs.addAll(rouletteInputs(Map.of()));
+
         // 6. Match timer preset selector
         List<MatchTimerConfig.Preset> timerPresets = module.timerPresets();
         List<SingleOptionDialogInput.OptionEntry> timerEntries = new ArrayList<>();
@@ -928,14 +932,14 @@ public final class GameCraftCommand {
             timerEntries.add(SingleOptionDialogInput.OptionEntry.create(p.id(),
                     Component.text(p.label(), i == 0 ? NamedTextColor.GREEN : NamedTextColor.YELLOW), i == 0));
         }
-        inputs.add(DialogInput.singleOption("timer", parse(player, "<gold>⏱ Timer / Clock</gold>"), timerEntries)
+        if (!roulette) inputs.add(DialogInput.singleOption("timer", parse(player, "<gold>⏱ Timer / Clock</gold>"), timerEntries)
                 .width(220)
                 .build());
 
         // 7. Timeout behavior selector
         List<MatchTimerConfig.TimeoutBehavior> timeoutBehaviors = module.supportedTimeoutBehaviors();
         MatchTimerConfig.TimeoutBehavior defaultBehavior = module.defaultTimeoutBehavior();
-        if (timeoutBehaviors.size() > 1) {
+        if (!roulette && timeoutBehaviors.size() > 1) {
             List<SingleOptionDialogInput.OptionEntry> behaviorEntries = new ArrayList<>();
             for (MatchTimerConfig.TimeoutBehavior b : timeoutBehaviors) {
                 behaviorEntries.add(SingleOptionDialogInput.OptionEntry.create(b.id(),
@@ -1003,6 +1007,7 @@ public final class GameCraftCommand {
                         if (bjSurrender != null) extras.put("bj-surrender", Boolean.toString(bjSurrender));
                     }
 
+                    if (roulette) extras.putAll(RouletteSetup.fromDialog(view::getText));
                     launchFromSetup(current, module, mode, seats, diff, hostSeat, teamMode, timerConfig, extras);
                 }, DialogMenuService.singleUseOptions()))
                 .build();
@@ -1160,7 +1165,9 @@ public final class GameCraftCommand {
                         .build(),
                 DialogBody.plainMessage(parse(player, "<gray>Players:</gray> <white>"
                         + safe(String.join(", ", room.memberNames())) + "</white>\n"
-                        + "<gray>Timer:</gray> <yellow>⏱ " + safe(room.timerConfig().summaryLabel(room.gameId())) + "</yellow>")));
+                        + (room.rouletteRules().isBlank()
+                                ? "<gray>Timer:</gray> <yellow>⏱ " + safe(room.timerConfig().summaryLabel(room.gameId())) + "</yellow>"
+                                : "<gray>Rules:</gray> <yellow>" + safe(room.rouletteRules()) + "</yellow>"))));
 
         List<ActionButton> buttons = new ArrayList<>();
         if (room.host()) {
@@ -1172,19 +1179,24 @@ public final class GameCraftCommand {
                         if (current != null) openInviteCandidatesDialog(current);
                     }, DialogMenuService.singleUseOptions()))
                     .build());
-            buttons.add(ActionButton.builder(parse(player, "<#FFD43B>⏱ Configure Timer ("
-                            + safe(room.timerConfig().compactRuleLabel()) + ")</#FFD43B>"))
-                    .tooltip(Component.text("Choose Unlimited, presets, custom time/increment, or timeout behavior before starting.", NamedTextColor.GRAY))
+            boolean rouletteRoom = RouletteSetup.GAME.equals(room.gameId());
+            buttons.add(ActionButton.builder(parse(player, rouletteRoom
+                            ? "<#FFD43B>Configure Roulette</#FFD43B>"
+                            : "<#FFD43B>⏱ Configure Timer (" + safe(room.timerConfig().compactRuleLabel()) + ")</#FFD43B>"))
+                    .tooltip(Component.text(rouletteRoom ? "Change the house rules and bot seats before starting."
+                            : "Choose a timer and timeout behavior before starting.", NamedTextColor.GRAY))
                     .width(200)
                     .action(DialogAction.customClick((view, audience) -> {
                         Player current = Bukkit.getPlayer(playerId);
                         if (current != null) openRoomTimerDialog(current);
                     }, DialogMenuService.singleUseOptions()))
                     .build());
-            buttons.add(ActionButton.builder(parse(player, (room.joined() >= room.capacity() ? "<gold>" : "<yellow>")
-                            + "▶ Start Multiplayer Match" + (room.joined() >= room.capacity() ? "</gold>" : "</yellow>")))
+            boolean canStart = room.joined() >= room.capacity() || room.fillsBots();
+            buttons.add(ActionButton.builder(parse(player, (canStart ? "<gold>" : "<yellow>")
+                            + "▶ Start Multiplayer Match" + (canStart ? "</gold>" : "</yellow>")))
                     .tooltip(Component.text(room.joined() >= room.capacity()
                             ? "All seats are filled! Click to start."
+                            : room.fillsBots() ? "Start and fill open seats with bots."
                             : "Starts once all " + room.capacity() + " seats are filled.", NamedTextColor.GRAY))
                     .width(200)
                     .action(DialogAction.customClick((view, audience) -> {
@@ -1243,6 +1255,15 @@ public final class GameCraftCommand {
 
     private void handleTimerCommand(Player player, String specRaw, String behaviorRaw) {
         GameRoomManager.RoomView room = rooms.roomView(player);
+        if (room != null && RouletteSetup.GAME.equals(room.gameId())) {
+            if (room.host() && (plugin.viaVersion() == null
+                    || !plugin.viaVersion().usesLegacyChatFallback(player.getUniqueId()))) {
+                openRoomTimerDialog(player);
+            } else {
+                tell(player, "<gold>Roulette rules:</gold> " + safe(room.rouletteRules()));
+            }
+            return;
+        }
         if (specRaw == null || specRaw.isBlank()) {
             if (room != null && room.host()) {
                 if (plugin.viaVersion() != null && plugin.viaVersion().usesLegacyChatFallback(player.getUniqueId())) {
@@ -1261,6 +1282,10 @@ public final class GameCraftCommand {
             }
             GameSession active = sessions.getPlayerSession(player.getUniqueId()).orElse(null);
             if (active != null) {
+                if (RouletteSetup.GAME.equals(active.moduleId())) {
+                    tell(player, "<gold>The Roulette HUD shows the active seat's betting countdown.</gold>");
+                    return;
+                }
                 MatchTimerConfig cfg = MatchTimerConfig.fromProperties(active.properties(), active.moduleId());
                 tell(player, "<#FFD43B>⏱ Active Match Timer:</#FFD43B> <white>"
                         + safe(cfg.summaryLabel(active.moduleId())) + "</white>");
@@ -1277,6 +1302,45 @@ public final class GameCraftCommand {
         }
     }
 
+    private static List<DialogInput> rouletteInputs(Map<String, String> settings) {
+        List<DialogInput> inputs = new ArrayList<>();
+        for (RouletteSetup.Field field : RouletteSetup.FIELDS) {
+            String selected = field.selected(settings);
+            List<SingleOptionDialogInput.OptionEntry> choices = field.choices().stream()
+                    .map(value -> SingleOptionDialogInput.OptionEntry.create(value, Component.text(field.display(value)), value.equals(selected)))
+                    .toList();
+            inputs.add(DialogInput.singleOption(field.inputId(), Component.text(field.label()), choices).width(220).build());
+        }
+        return inputs;
+    }
+
+    private void openRouletteRoomSettings(Player host, Map<String, String> settings) {
+        UUID hostId = host.getUniqueId();
+        ActionButton save = ActionButton.builder(Component.text("Save rules", NamedTextColor.GREEN))
+                .action(DialogAction.customClick((view, audience) -> {
+                    Player current = Bukkit.getPlayer(hostId);
+                    if (current == null) return;
+                    try {
+                        rooms.setRouletteRules(current, RouletteSetup.fromDialog(view::getText));
+                        openRoomDialog(current);
+                    } catch (IllegalStateException ex) {
+                        tell(current, "<red>" + safe(ex.getMessage()) + "</red>");
+                    }
+                }, DialogMenuService.singleUseOptions())).build();
+        ActionButton back = ActionButton.builder(Component.text("Back"))
+                .action(DialogAction.customClick((view, audience) -> {
+                    Player current = Bukkit.getPlayer(hostId);
+                    if (current != null) openRoomDialog(current);
+                }, DialogMenuService.singleUseOptions())).build();
+        Dialog dialog = Dialog.create(factory -> factory.empty()
+                .base(DialogBase.builder(Component.text("Roulette room rules", NamedTextColor.GOLD))
+                        .pause(false).canCloseWithEscape(true)
+                        .afterAction(DialogBase.DialogAfterAction.CLOSE)
+                        .inputs(rouletteInputs(settings)).build())
+                .type(DialogType.confirmation(save, back)));
+        dialogs.show(hostId, dialog);
+    }
+
     private void openRoomTimerDialog(Player host) {
         UUID hostId = host.getUniqueId();
         GameRoomManager.RoomView room = rooms.roomView(host);
@@ -1285,6 +1349,10 @@ public final class GameCraftCommand {
             return;
         }
         String gameId = room.gameId();
+        if (RouletteSetup.GAME.equals(gameId)) {
+            openRouletteRoomSettings(host, room.rouletteSettings());
+            return;
+        }
         MatchTimerConfig cur = room.timerConfig();
 
         List<DialogBody> body = List.of(DialogBody.plainMessage(parse(host,
@@ -2246,6 +2314,7 @@ public final class GameCraftCommand {
             case "uno" -> "UNO";
             case "chinese-checkers" -> "Chinese Checkers";
             case "blackjack" -> "Blackjack";
+            case "roulette" -> "Roulette";
             default -> value.substring(0, 1).toUpperCase(Locale.ROOT) + value.substring(1).replace('-', ' ');
         };
     }

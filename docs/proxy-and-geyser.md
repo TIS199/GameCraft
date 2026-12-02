@@ -10,8 +10,8 @@ GameCraft supports **Bedrock Edition cross-play** via GeyserMC + Floodgate and *
 
 | Layer | Artifact | Role |
 | --- | --- | --- |
-| Geyser Extension | `gc-geyser-addon.jar` | Registers `gamecraft-bedrock.mcpack` (v1.2.0) automatically, maps all **217** Paper `DataComponentTypes.ITEM_MODEL` items (`minecraft:paper`) to Bedrock custom items + icons using Geyser's v2 `CustomItemDefinition` API, and optionally loads 3rd-party `.mcpack` / `.properties` packs from `extensions/gamecraft/third-party/`. |
-| Bedrock Resource Pack | `gamecraft-bedrock.mcpack` | Single compiled Bedrock pack (v1.2.0) with `manifest.json`, `textures/item_texture.json`, `texts/en_US.lang`, and **217** square `textures/items/gamecraft_*.png` icons (including Blackjack casino chips/actions and `table-generic`/`chair-generic` for 3rd-party modules; already embedded inside `gc-geyser-addon.jar`, and also output standalone in `build/distributions/`). |
+| Geyser Extension | `gc-geyser-addon.jar` | Registers `gamecraft-bedrock.mcpack` (v1.2.1) automatically, maps all **221** Paper `DataComponentTypes.ITEM_MODEL` items (`minecraft:paper`) to Bedrock custom items + icons using Geyser's v2 `CustomItemDefinition` API, and optionally loads 3rd-party `.mcpack` / `.properties` packs from `extensions/gamecraft/third-party/`. |
+| Bedrock Resource Pack | `gamecraft-bedrock.mcpack` | Single compiled Bedrock pack (v1.2.1) with `manifest.json`, `textures/item_texture.json`, `texts/en_US.lang`, and **221** square `textures/items/gamecraft_*.png` icons (including Blackjack casino chips/actions and `table-generic`/`chair-generic` for 3rd-party modules; already embedded inside `gc-geyser-addon.jar`, and also output standalone in `build/distributions/`). |
 | Paper Bedrock Bridge | `GameCraft.jar` (`BedrockBridge`) | Detects Bedrock players (via Floodgate XUID `00000000-0000-0000-...`, Floodgate API, or Geyser API), bypasses the Java mod check, skips sending the Java `.zip` resource pack, strips MiniMessage tags & converts emoji symbols to clean Bedrock-safe text, gives a **Slot 3 "Open Board & Move"** hotbar item, and sends interactive Cumulus `SimpleForm` UIs (with custom `.mcpack` button icons) or Geyser-translated Paper Dialogs. |
 
 ### Option A (Recommended): Install `gc-geyser-addon.jar`
@@ -26,7 +26,7 @@ Works identically on **Geyser-Spigot**, **Geyser-Velocity**, **Geyser-BungeeCord
 2. Restart Geyser / the server.
 3. On startup, Geyser logs:
    ```text
-   GameCraft Geyser extension enabled (bedrockPack=true, customItemModels=217; Floodgate/Bedrock uses 3D tables + Cumulus Forms with bundled Bedrock pack).
+   GameCraft Geyser extension enabled (bedrockPack=true, customItemModels=221; Floodgate/Bedrock uses 3D tables + Cumulus Forms with bundled Bedrock pack).
    ```
    You do **not** need to copy `gamecraft-bedrock.mcpack` or `gamecraft-mappings.json` manually when using `gc-geyser-addon.jar`.
 4. *(Optional 3rd-party module Bedrock packs)*: Place any community `.mcpack` or `.zip` resource packs — plus optional `.properties` custom item definitions using the format `<java-model-id>=<bedrock_icon_key>|<Display Name>` (see [Rendering, UI, Icons & Protocol Guide](game-development/rendering-ui-and-protocol.md#8-custom-bedrock-assets-for-3rd-party-modules-geyser-extension)) — inside `extensions/gamecraft/third-party/` and restart Geyser.

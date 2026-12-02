@@ -46,6 +46,7 @@ include("games:gc-uno")
 include("games:gc-solitaire")
 include("games:gc-sudoku")
 include("games:gc-blackjack")
+include("games:gc-roulette")
 
 // Client builds are split by Minecraft's rendering/networking ABI. 26.x uses
 // unobfuscated Mojang names and a separate Loom plugin, so it cannot reuse the

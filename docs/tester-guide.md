@@ -1,6 +1,6 @@
 # GameCraft QA & Tester Guide
 
-This guide walks testers step-by-step through verifying every part of GameCraft: **Paper core**, **all 9 official games (including Blackjack)**, **opt-in 3rd-party module gating**, **64 custom pixel-art UI emoji textures**, **UNO pacing & attribution**, **Fabric & NeoForge across all 4 deployment modes**, **unified Java & Bedrock resource packs**, **Geyser/Bedrock cross-play**, and **Velocity/BungeeCord multi-server rooms**.
+This guide walks testers step-by-step through verifying every part of GameCraft: **Paper core**, **all 10 official games (including Roulette)**, **opt-in 3rd-party module gating**, **64 custom pixel-art UI emoji textures**, **UNO pacing & attribution**, **Fabric & NeoForge across all 4 deployment modes**, **unified Java & Bedrock resource packs**, **Geyser/Bedrock cross-play**, and **Velocity/BungeeCord multi-server rooms**.
 
 ---
 
@@ -12,12 +12,12 @@ Run the full build and automated test suite first (requires JDK 25):
 ./gradlew check assembleDistribution --max-workers=1
 ```
 
-Verify that `build/distributions/` contains all **25** expected files:
+Verify that `build/distributions/` contains all **26** expected files:
 
 | Category | Expected Files in `build/distributions/` |
 | --- | --- |
 | Paper Core | `GameCraft.jar` |
-| Official Game Modules (9) | `chess.jar`, `checkers.jar`, `ludo.jar`, `chinese-checkers.jar`, `monopoly.jar`, `uno.jar`, `solitaire.jar`, `sudoku.jar`, `blackjack.jar` |
+| Official Game Modules (10) | `chess.jar`, `checkers.jar`, `ludo.jar`, `chinese-checkers.jar`, `monopoly.jar`, `uno.jar`, `solitaire.jar`, `sudoku.jar`, `blackjack.jar`, `roulette.jar` |
 | Fabric Server + Client Mods (4) | `gamecraft-fabric-1.21.11-3.3.2+1.21.11.jar`, `gamecraft-fabric-26.1.2-3.3.2+26.1.2.jar`, `gamecraft-fabric-26.2-3.3.2+26.2.jar`, `gamecraft-fabric-26.3-3.3.2+26.3.jar` |
 | NeoForge Server + Client Mods (4) | `gamecraft-neoforge-1.21.11-3.3.2+1.21.11.jar`, `gamecraft-neoforge-26.1.2-3.3.2+26.1.2.jar`, `gamecraft-neoforge-26.2-3.3.2+26.2.jar`, `gamecraft-neoforge-26.3-3.3.2+26.3.jar` |
 | Proxy & Geyser (3) | `gc-velocity.jar`, `gc-bungeecord.jar`, `gc-geyser-addon.jar` |
@@ -30,7 +30,7 @@ Verify that `build/distributions/` contains all **25** expected files:
 
 ### Setup steps
 1. Start a clean **Paper 1.21.11** (Java 21+) or **Paper 26.x** (Java 25) test server with `GameCraft.jar` in `plugins/`.
-2. Copy all 9 official game JARs (`chess.jar` .. `blackjack.jar`) into `plugins/GameCraft/modules/`.
+2. Copy all 10 official game JARs from `build/distributions/` into `plugins/GameCraft/modules/`.
 3. Edit `plugins/GameCraft/config.yml` and enable all 9 modules:
    ```yaml
    modules:
@@ -44,6 +44,7 @@ Verify that `build/distributions/` contains all **25** expected files:
        - solitaire
        - sudoku
        - blackjack
+       - roulette
      third-party:
        enabled: false
    ```
@@ -54,9 +55,9 @@ Verify that `build/distributions/` contains all **25** expected files:
 7. Launch Minecraft Java with **Fabric Loader (>=0.18.4) + Fabric API** and the matching `gamecraft-fabric-<mc-version>-3.3.2+<mc-version>.jar` (or NeoForge with `gamecraft-neoforge-<mc-version>-3.3.2+<mc-version>.jar`) in `.minecraft/mods/`.
 
 ### Pass criteria
-- [ ] Server console logs all **9** official modules loaded cleanly with zero exceptions.
+- [ ] Server console logs all **10** official modules loaded cleanly with zero exceptions.
 - [ ] Joining with the Fabric/NeoForge client mod and running `/gc status` shows:
-  - `Loaded modules: 9`
+  - `Loaded modules: 10`
   - `3D Mod Connected`
   - `In-Game HUD: Toasts=on • TabList=on • BossBar=on • Icons=on`
   - `3rd-Party Modules: off`
@@ -126,6 +127,7 @@ Start each game via `/gc play` (test both **Play vs Computer** and **Create Mult
 | **Solitaire** (`solitaire`) | `/gc play` -> Solitaire (Draw-1 and Draw-3). Click the top-left Stock pile until empty, then click the empty slot to recycle Waste. Click a mid-stack face-up tableau card to move a partial run, and move Aces to Foundations. | Cards have proper playing-card proportions (`10×14`) with crisp rank/suit faces. Empty stock recycles waste cleanly. Deep tableau stacks compress spacing automatically so card 19 never crosses the south table rim. |
 | **Sudoku** (`sudoku`) | `/gc play` -> Sudoku (`easy`). Click an empty cell on the 9×9 grid, then click a digit (`1`–`9`) on the south tray. Re-select that cell and test changing/clearing it or clicking `Cancel`. | Pre-filled puzzle **clue tiles** render with darker locked styling and cannot be overwritten; player-placed tiles use bright styling. Filling the board conflict-free wins the match and restores inventory. |
 | **Blackjack** (`blackjack`) | `/gc play` -> Blackjack -> customize **Rounds** (`3`/`5`/`7`/`10`), **Bankroll** (`$500`–`$5,000`), **Dealer Soft 17** (`S17`/`H17`), **Shoe Decks** (`1`/`2`/`6`), and **Late Surrender**; test Solo, vs Computer, and Multiplayer Room. | Custom host rules appear in the header (`Rules: ...`). Place a wager (`$10`–`$250` chips or All-In), then verify **Hit**, **Stand**, **Double Down**, **Split** (on pairs), **Insurance** (vs Dealer Ace), and **Late Surrender** (50% refund). Dealer reveals hole card and draws to 17 (respecting S17/H17), pays 3:2 on Natural Blackjack, and crowns the chip leader after the final round! |
+| **Roulette** (`roulette`) | Start solo, with bots, and a room with bot fill enabled. Change host rules, place several wagers, undo one, and let a seat time out. | All players see one result per round. Outside bets lose on zero, straight-up zero pays, and the total stake respects the round cap. Verify that every client can lock wagers and sees the same winning pocket. |
 
 ---
 
@@ -180,11 +182,11 @@ Start each game via `/gc play` (test both **Play vs Computer** and **Create Mult
 ## 7. Test Suite 6 — Fabric & NeoForge (All 4 Deployment Modes)
 
 ### Setup steps
-1. **Fabric server** (`1.21.11` or `26.x`): Drop `gamecraft-fabric-<mc>-3.3.2+<mc>.jar` + Fabric API into `mods/`. Drop all 9 official game module JARs (`chess.jar` .. `blackjack.jar`) into `config/gamecraft/modules/`, enable them in `config/gamecraft/config.yml`, and configure Stockfish in `config/gamecraft/games/chess.yml`.
-2. **NeoForge server** (`1.21.11` or `26.x`): Drop `gamecraft-neoforge-<mc>-3.3.2+<mc>.jar` into `mods/`. Drop the exact same 9 official game module JARs into `config/gamecraft/modules/`, enable them in `config/gamecraft/config.yml`, and configure Stockfish in `config/gamecraft/games/chess.yml`.
+1. **Fabric server** (`1.21.11` or `26.x`): Drop `gamecraft-fabric-<mc>-3.3.2+<mc>.jar` + Fabric API into `mods/`. Drop all 10 official game module JARs into `config/gamecraft/modules/`, enable them in `config/gamecraft/config.yml`, and configure Stockfish in `config/gamecraft/games/chess.yml`.
+2. **NeoForge server** (`1.21.11` or `26.x`): Drop `gamecraft-neoforge-<mc>-3.3.2+<mc>.jar` into `mods/`. Drop the exact same 10 official game module JARs into `config/gamecraft/modules/`, enable them in `config/gamecraft/config.yml`, and configure Stockfish in `config/gamecraft/games/chess.yml`.
 
 ### Pass criteria (All 4 Modes for Both Fabric & NeoForge)
-- [ ] **Mode 1 — Dedicated Server-Only (Vanilla Java Guests)**: Both Fabric and NeoForge dedicated servers boot cleanly with zero client-classloading crashes (`NoClassDefFoundError`) and log all 9 loaded modules. An **unmodded vanilla Java client** joins, runs `/gc play`, and completes a match in 2D Rhea Dialogs!
+- [ ] **Mode 1 — Dedicated Server-Only (Vanilla Java Guests)**: Both Fabric and NeoForge dedicated servers boot cleanly with zero client-classloading crashes (`NoClassDefFoundError`) and log all 10 loaded modules. An **unmodded vanilla Java client** joins, runs `/gc play`, and completes a match in 2D Rhea Dialogs!
 - [ ] **Mode 2 — Client + Server (Cross-Loader 3D)**: A **Fabric client** connects to a **NeoForge server** (and a **NeoForge client** connects to a **Paper** or **Fabric** server). `/gc status` shows `3D Mod Connected`, `/gc play` opens native Dialogs, 3D tabletop + TabList + BossBar + Toasts work, and `/gc mode 2d|3d` switches live.
 - [ ] **Mode 3 — Singleplayer (Cheats OFF & Cheats ON)**: Drop the Fabric or NeoForge JAR into `.minecraft/mods/` with modules in `.minecraft/config/gamecraft/modules/`. Create a new Singleplayer world with **Allow Cheats: OFF** -> verify `/gc play`, `/gc timer`, `/gc modules`, `/gc thirdparty status`, and `/gc furniture` work cleanly for the Singleplayer owner, 3×3 temporary tables align cleanly on `SlabType.TOP` (`cy + 1.0`), GameCraft logs appear cleanly in `logs/latest.log`, and the 3D handshake succeeds immediately on world join.
 - [ ] **Mode 4 — Open to LAN**: From Singleplayer, click **Open to LAN**. Have both a **modded LAN client** (3D tabletop) and a **vanilla LAN client** (2D Dialog) join the LAN world and play a multiplayer Blackjack or UNO match together!
@@ -208,6 +210,6 @@ Start each game via `/gc play` (test both **Play vs Computer** and **Create Mult
 | 3rd-party module in `modules/third-party/` doesn't load | 3rd-party modules default to `modules.third-party.enabled: false` for safety. Run `/gc thirdparty enable` (or edit `config.yml`) and check `/gc modules thirdparty`. |
 | Vanilla Java player sees tofu boxes instead of custom icons | Ensure the player accepted `gamecraft-resource-pack.zip` (`/gc pack`), or set `ui.custom-emoji-textures: false` in `config.yml` for ASCII fallbacks. |
 | Java player wants 3D instead of 2D Dialogs | Install the matching universal mod (`gamecraft-fabric-<mc>-3.3.2+<mc>.jar` or `gamecraft-neoforge-<mc>-3.3.2+<mc>.jar`) in `.minecraft/mods/`. |
-| Bedrock player sees plain paper icons in hotbar | `gc-geyser-addon.jar` is not in Geyser's `extensions/` folder, or Geyser wasn't restarted after adding it. Check Geyser startup logs for `GameCraft Geyser extension enabled (bedrockPack=true, customItemModels=217`. |
+| Bedrock player sees plain paper icons in hotbar | `gc-geyser-addon.jar` is not in Geyser's `extensions/` folder, or Geyser wasn't restarted after adding it. Check Geyser startup logs for `GameCraft Geyser extension enabled (bedrockPack=true, customItemModels=221`. |
 | Bedrock player gets a 2-column Dialog instead of icon `SimpleForm` | Geyser is running on a proxy without `floodgate-spigot` on Paper. Both UIs are fully playable; install `floodgate-spigot` (with proxy `send-floodgate-data: true`) on Paper if you want Cumulus `SimpleForm` button icons. |
 | Cross-server `/gc invite` says player is offline | Verify `proxy.type` is set to `velocity` or `bungeecord` in `plugins/GameCraft/config.yml` on **every** Paper backend (and matching `proxy.secret` if enabled), and `gc-velocity.jar` / `gc-bungeecord.jar` is loaded on the proxy. |
