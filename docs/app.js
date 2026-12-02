@@ -426,9 +426,9 @@ bedrock:
 
   function updateModDownloads() {
     const mc = modVerSelect.value;
-    fabricDlLink.href = `${RELEASE_BASE}/gamecraft-fabric-${mc}-3.3.2.${mc}.jar`;
+    fabricDlLink.href = `${RELEASE_BASE}/gamecraft-fabric-${mc}-3.3.2%2B${mc}.jar`;
     fabricDlLink.textContent = `Fabric ${mc} (.jar)`;
-    neoforgeDlLink.href = `${RELEASE_BASE}/gamecraft-neoforge-${mc}-3.3.2.${mc}.jar`;
+    neoforgeDlLink.href = `${RELEASE_BASE}/gamecraft-neoforge-${mc}-3.3.2%2B${mc}.jar`;
     neoforgeDlLink.textContent = `NeoForge ${mc} (.jar)`;
     javaNote.textContent = mc === "1.21.11" ? "Requires Java 21+" : "Requires Java 25";
   }
