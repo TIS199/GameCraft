@@ -46,6 +46,7 @@ public final class ModBoardService implements GameBoardService {
     private final Map<UUID, Snapshot> privateHands = new ConcurrentHashMap<>();
     private final Set<UUID> moddedClients = ConcurrentHashMap.newKeySet();
     private final Set<UUID> active2DViewers = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> declinedResourcePack = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Long> lastActionNanos = new ConcurrentHashMap<>();
 
     public ModBoardService(ModPlatform platform, ModConfig config, ModSessionManager sessions, ModFurnitureManager furniture) {
@@ -120,12 +121,35 @@ public final class ModBoardService implements GameBoardService {
         if (playerId != null) active2DViewers.remove(playerId);
     }
 
+    public void setResourcePackAccepted(UUID playerId, boolean accepted) {
+        if (playerId == null) return;
+        if (accepted) declinedResourcePack.remove(playerId);
+        else declinedResourcePack.add(playerId);
+    }
+
+    /**
+     * Returns true when {@code gamecraft:icons} custom emoji textures should be rendered for {@code playerId}.
+     * Modded Fabric/NeoForge clients always bundle {@code gamecraft:icons}; vanilla Java clients get them
+     * unless they declined the resource pack, are Bedrock/Geyser, or are legacy &lt;1.16.
+     */
+    public boolean shouldUseCustomEmojiIcons(UUID playerId) {
+        if (!config.customEmojiTexturesEnabled()) return false;
+        if (playerId == null) return true;
+        if (moddedClients.contains(playerId)) return true;
+        if (isBedrockPlayer(playerId) || usesLegacyChatFallback(playerId)) return false;
+        return !declinedResourcePack.contains(playerId);
+    }
+
     public boolean isValidChoice(UUID sessionId, UUID playerId, String actionType, String choice) {
         Snapshot snapshot = activeScenes.get(sessionId);
         if (snapshot == null || !snapshot.actionType().equals(actionType)) return false;
-        if ("draw-offer".equals(choice) && ("chess".equals(snapshot.gameId()) || "checkers".equals(snapshot.gameId()))) {
-            GameSession session = sessions.getSession(sessionId).orElse(null);
-            return session != null && session.players().contains(playerId) && session.players().size() >= 2;
+        GameSession session = sessions.getSession(sessionId).orElse(null);
+        if (session == null || !session.players().contains(playerId)) return false;
+        if ("draw-offer".equals(choice)) {
+            boolean supportsDraw = session instanceof ModSession ms
+                    ? ms.module().supportsDrawOffer()
+                    : ("chess".equals(snapshot.gameId()) || "checkers".equals(snapshot.gameId()));
+            return supportsDraw && !session.isComputerOpponent() && session.players().size() >= 2;
         }
         return snapshot.privatePlayerId() != null && snapshot.privatePlayerId().equals(playerId)
                 && snapshot.options().stream().anyMatch(o -> o.id().equals(choice));
@@ -145,7 +169,10 @@ public final class ModBoardService implements GameBoardService {
         Snapshot snapshot = new Snapshot(session.sessionId(), session.moduleId(), session.origin(),
                 privatePlayerId, title, actionType, List.copyOf(options), worldKey, flippedPlayerId);
         activeScenes.put(session.sessionId(), snapshot);
-        if ("uno".equals(session.moduleId()) && privatePlayerId != null
+        boolean hasPrivateHands = session instanceof ModSession ms
+                ? ms.module().hasPrivateHands()
+                : "uno".equals(session.moduleId());
+        if (hasPrivateHands && privatePlayerId != null
                 && options.stream().anyMatch(o -> o.id().startsWith("play:") || o.id().startsWith("hand:"))) {
             privateHands.put(privatePlayerId, snapshot);
         }
@@ -292,7 +319,6 @@ public final class ModBoardService implements GameBoardService {
         Snapshot snapshot = activeScenes.get(sessionId);
         GameSession session = sessions.getSession(sessionId).orElse(null);
         if (snapshot == null || session == null || !session.players().contains(playerId)
-                || (snapshot.privatePlayerId() != null && !snapshot.privatePlayerId().equals(playerId))
                 || !snapshot.gameId().equals(session.moduleId())
                 || !moddedClients.contains(playerId)
                 || !canView(playerId, snapshot.origin())) {
@@ -300,13 +326,13 @@ public final class ModBoardService implements GameBoardService {
         }
         String actionType = packet.get("actionType").getAsString();
         String choice = packet.get("choice").getAsString();
-        if (!snapshot.actionType().equals(actionType)
-                || snapshot.options().stream().noneMatch(o -> o.id().equals(choice))) {
+        if (!isValidChoice(sessionId, playerId, actionType, choice)) {
             return;
         }
         long now = System.nanoTime();
-        Long prev = lastActionNanos.put(playerId, now);
+        Long prev = lastActionNanos.get(playerId);
         if (prev != null && now - prev < 60_000_000L) return;
+        lastActionNanos.put(playerId, now);
         session.sendAction(new GameAction(actionType, playerId, Map.of("choice", choice)));
     }
 
@@ -519,6 +545,17 @@ public final class ModBoardService implements GameBoardService {
         }
     }
 
+    /** Periodically resyncs nearby 3D scenes for all modded viewers so walking up to a table renders immediately. */
+    public void syncNearbyScenesForAll() {
+        if (activeScenes.isEmpty() || moddedClients.isEmpty()) return;
+        for (UUID viewerId : moddedClients) {
+            if (!platform.isOnline(viewerId)) continue;
+            for (Snapshot snap : activeScenes.values()) {
+                sendSceneTo(viewerId, snap);
+            }
+        }
+    }
+
     private void sendSceneTo(UUID viewerId, Snapshot snap) {
         if (!moddedClients.contains(viewerId) || !canView(viewerId, snap.origin())) return;
         UUID recipient = snap.privatePlayerId() != null && snap.privatePlayerId().equals(viewerId) ? viewerId : null;
@@ -538,6 +575,7 @@ public final class ModBoardService implements GameBoardService {
     public void onPlayerQuit(UUID playerId) {
         moddedClients.remove(playerId);
         active2DViewers.remove(playerId);
+        declinedResourcePack.remove(playerId);
         lastActionNanos.remove(playerId);
         privateHands.remove(playerId);
     }

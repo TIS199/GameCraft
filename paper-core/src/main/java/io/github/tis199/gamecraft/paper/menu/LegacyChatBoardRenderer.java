@@ -7,7 +7,6 @@ import io.github.tis199.gamecraft.paper.GameCraftPlugin;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.event.HoverEvent;
-import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.entity.Player;
 
 import java.util.ArrayList;
@@ -20,8 +19,6 @@ import java.util.Locale;
  * (Minecraft 1.8–1.21.5 connecting through ViaBackwards / ViaRewind) that do not support 1.21.6+ Dialogs.
  */
 public final class LegacyChatBoardRenderer {
-    private static final MiniMessage MINI = MiniMessage.miniMessage();
-
     private final GameCraftPlugin plugin;
 
     public LegacyChatBoardRenderer(GameCraftPlugin plugin) {
@@ -31,22 +28,22 @@ public final class LegacyChatBoardRenderer {
     public void showLegacyLobby(Player player) {
         if (player == null || !player.isOnline()) return;
         String ver = plugin.viaVersion() != null ? plugin.viaVersion().clientVersionLabel(player.getUniqueId()) : "Legacy";
-        player.sendMessage(MINI.deserialize(
+        player.sendMessage(parse(player,
                 "<gold><bold>════════ ✦ GAMECRAFT LOBBY (Legacy " + esc(ver) + ") ✦ ════════</bold></gold>"));
-        player.sendMessage(MINI.deserialize(
+        player.sendMessage(parse(player,
                 "<gray>Your client version uses interactive clickable chat menus. Click any game below to start:</gray>"));
 
         List<GameModule> games = plugin.moduleManager().loadedModules().stream()
                 .sorted(Comparator.comparing(m -> m.descriptor().displayName())).toList();
         if (games.isEmpty()) {
-            player.sendMessage(MINI.deserialize("<yellow>No game modules are installed yet.</yellow>"));
+            player.sendMessage(parse(player, "<yellow>No game modules are installed yet.</yellow>"));
         } else {
             Component row = Component.empty();
             int count = 0;
             for (GameModule m : games) {
-                Component btn = MINI.deserialize("<yellow><bold>[" + esc(m.descriptor().displayName()) + "]</bold></yellow> ")
+                Component btn = parse(player, "<yellow><bold>[" + esc(m.descriptor().displayName()) + "]</bold></yellow> ")
                         .clickEvent(ClickEvent.runCommand("/gc play " + m.descriptor().id()))
-                        .hoverEvent(HoverEvent.showText(MINI.deserialize(
+                        .hoverEvent(HoverEvent.showText(parse(player,
                                 "<white>" + esc(m.descriptor().description()) + "</white>\n<gray>Click to configure & play</gray>")));
                 row = row.append(btn);
                 count++;
@@ -59,45 +56,43 @@ public final class LegacyChatBoardRenderer {
         }
 
         Component utils = Component.empty()
-                .append(clickBtn("<gold>[🏆 Leaderboard]</gold>", "/gc lb", "View top players"))
+                .append(clickBtn(player, "<gold>[🏆 Leaderboard]</gold>", "/gc lb", "View top players"))
                 .append(Component.text(" "))
-                .append(clickBtn("<aqua>[🏳 Set Flag]</aqua>", "/gc flag", "Pick your country flag"))
+                .append(clickBtn(player, "<aqua>[★ Set Flag]</aqua>", "/gc flag", "Pick your country flag"))
                 .append(Component.text(" "))
-                .append(clickBtn("<green>[★ Room]</green>", "/gc room", "Manage multiplayer room"))
+                .append(clickBtn(player, "<green>[★ Room]</green>", "/gc room", "Manage multiplayer room"))
                 .append(Component.text(" "))
-                .append(clickBtn("<light_purple>[✉ Invites]</light_purple>", "/gc accept", "View room invites"));
+                .append(clickBtn(player, "<light_purple>[✉ Invites]</light_purple>", "/gc accept", "View room invites"));
         player.sendMessage(utils);
     }
 
     public void showLegacyGameSetup(Player player, GameModule module) {
         if (player == null || module == null) return;
         String id = module.descriptor().id();
-        player.sendMessage(MINI.deserialize("<gold><bold>✦ " + esc(module.descriptor().displayName())
+        player.sendMessage(parse(player, "<gold><bold>✦ " + esc(module.descriptor().displayName())
                 + "</bold></gold> <gray>— " + esc(module.descriptor().description()) + "</gray>"));
         Component row = Component.empty();
-        String defaultDiff = module.supportedDifficulties().isEmpty()
-                ? "medium"
-                : module.supportedDifficulties().get(0).toLowerCase(Locale.ROOT);
+        List<String> diffs = module.supportedDifficulties().stream()
+                .filter(d -> d != null && !d.isBlank()).toList();
+        String defaultDiff = diffs.isEmpty() ? "medium" : diffs.get(0).toLowerCase(Locale.ROOT);
         if (module.minPlayers() <= 1) {
-            row = row.append(clickBtn("<green><bold>[▶ Solo]</bold></green>",
+            row = row.append(clickBtn(player, "<green><bold>[▶ Solo]</bold></green>",
                     "/gc play " + id + " solo " + defaultDiff, "Play solo")).append(Component.text(" "));
         }
         if (module.supportsComputer()) {
-            List<String> diffs = module.supportedDifficulties().isEmpty()
-                    ? List.of("easy", "medium", "hard")
-                    : module.supportedDifficulties();
+            List<String> cpuDiffs = diffs.isEmpty() ? List.of("easy", "medium", "hard") : diffs;
             String[] colors = {"light_purple", "yellow", "red", "gold"};
-            for (int i = 0; i < diffs.size(); i++) {
-                String d = diffs.get(i).toLowerCase(Locale.ROOT);
+            for (int i = 0; i < cpuDiffs.size(); i++) {
+                String d = cpuDiffs.get(i).toLowerCase(Locale.ROOT);
                 String label = Character.toUpperCase(d.charAt(0)) + d.substring(1);
                 String col = colors[i % colors.length];
-                row = row.append(clickBtn("<" + col + ">[vs CPU " + esc(label) + "]</" + col + ">",
+                row = row.append(clickBtn(player, "<" + col + ">[vs CPU " + esc(label) + "]</" + col + ">",
                         "/gc play " + id + " computer " + d, "Play vs " + label + " computer"))
                         .append(Component.text(" "));
             }
         }
         if (module.maxPlayers() >= 2) {
-            row = row.append(clickBtn("<aqua>[★ Host Room]</aqua>",
+            row = row.append(clickBtn(player, "<aqua>[★ Host Room]</aqua>",
                     "/gc play " + id + " room " + defaultDiff, "Host a multiplayer room"));
         }
         player.sendMessage(row);
@@ -107,7 +102,7 @@ public final class LegacyChatBoardRenderer {
                                 List<MenuOption> options, String actionType, boolean yourTurn) {
         if (player == null || !player.isOnline() || session == null) return;
         String gameName = pretty(session.moduleId());
-        player.sendMessage(MINI.deserialize(
+        player.sendMessage(parse(player,
                 "<dark_gray>────────</dark_gray> <gold><bold>✦ " + esc(gameName) + "</bold></gold> "
                         + (yourTurn ? "<green><bold>YOUR TURN</bold></green>" : "<yellow>Waiting…</yellow>")
                         + " <dark_gray>•</dark_gray> <aqua>" + esc(title) + "</aqua> <dark_gray>────────</dark_gray>"));
@@ -124,13 +119,13 @@ public final class LegacyChatBoardRenderer {
                 String cleaned = line
                         .replaceFirst("^Seat \\d+\\s*•\\s*", "• ")
                         .replaceAll("\\s*\\[#\\d+\\]$", "");
-                player.sendMessage(MINI.deserialize("<gray>" + esc(cleaned) + "</gray>"));
+                player.sendMessage(parse(player, "<gray>" + esc(cleaned) + "</gray>"));
             }
         }
 
         if (!yourTurn) {
-            player.sendMessage(MINI.deserialize("<gray>Waiting for opponent's move… </gray>")
-                    .append(clickBtn("<red>[Forfeit]</red>", "/gc forfeit", "Forfeit this match")));
+            player.sendMessage(parse(player, "<gray>Waiting for opponent's move… </gray>")
+                    .append(clickBtn(player, "<red>[Forfeit]</red>", "/gc forfeit", "Forfeit this match")));
             return;
         }
 
@@ -151,11 +146,13 @@ public final class LegacyChatBoardRenderer {
         int shown = 0;
         for (MenuOption opt : playable) {
             if (shown >= maxShown) break;
-            String cmd = "/gc _choice " + session.sessionId() + " " + actionType + " " + opt.id();
+            // Compact command stays well under 1.8–1.10 ViaRewind's 100-char chat command limit!
+            String cmd = "/gc _c " + opt.id();
             String hover = opt.description().isEmpty() ? opt.title() : String.join("\n", opt.description());
-            String color = opt.id().startsWith("destination:") || opt.id().equals("roll") || opt.id().equals("buy")
-                    ? "green" : (opt.id().equals("cancel") || opt.id().equals("pass") ? "red" : "yellow");
-            line = line.append(clickBtn("<" + color + ">[" + esc(opt.title()) + "]</" + color + ">", cmd, hover))
+            String color = opt.id().startsWith("destination:") || opt.id().equals("roll")
+                    || opt.id().equals("buy") || opt.id().equals("hit") || opt.id().equals("deal")
+                    ? "green" : (opt.id().equals("cancel") || opt.id().equals("pass") || opt.id().equals("surrender") ? "red" : "yellow");
+            line = line.append(clickBtn(player, "<" + color + ">[" + esc(opt.title()) + "]</" + color + ">", cmd, hover))
                     .append(Component.text(" "));
             shown++;
             if (shown % perRow == 0) {
@@ -165,27 +162,36 @@ public final class LegacyChatBoardRenderer {
         }
         if (shown % perRow != 0) player.sendMessage(line);
         if (playable.size() > maxShown) {
-            player.sendMessage(MINI.deserialize("<dark_gray>(Showing first " + maxShown + " of " + playable.size() + " options)</dark_gray>"));
+            player.sendMessage(parse(player, "<dark_gray>(Showing first " + maxShown + " of " + playable.size() + " options)</dark_gray>"));
         }
-        player.sendMessage(clickBtn("<red>[✕ Forfeit]</red>", "/gc forfeit", "Forfeit match"));
+        player.sendMessage(clickBtn(player, "<red>[✕ Forfeit]</red>", "/gc forfeit", "Forfeit match"));
     }
 
-    private static Component clickBtn(String labelMini, String command, String hoverText) {
-        return MINI.deserialize(labelMini)
+    private Component parse(Player player, String mini) {
+        return plugin.miniMessage().parse(mini, player);
+    }
+
+    private Component clickBtn(Player player, String labelMini, String command, String hoverText) {
+        return parse(player, labelMini)
                 .clickEvent(ClickEvent.runCommand(command))
-                .hoverEvent(HoverEvent.showText(MINI.deserialize("<gray>" + esc(hoverText) + "</gray>")));
+                .hoverEvent(HoverEvent.showText(parse(player, "<gray>" + esc(hoverText) + "</gray>")));
     }
 
-    private static String pretty(String id) {
+    private String pretty(String id) {
         if (id == null || id.isBlank()) return "GameCraft";
+        if (plugin.moduleManager() != null) {
+            var m = plugin.moduleManager().getModule(id);
+            if (m.isPresent()) return m.get().descriptor().displayName();
+        }
         return switch (id.toLowerCase(Locale.ROOT)) {
             case "uno" -> "UNO";
             case "chinese-checkers" -> "Chinese Checkers";
+            case "blackjack" -> "Blackjack";
             default -> Character.toUpperCase(id.charAt(0)) + id.substring(1).replace('-', ' ');
         };
     }
 
-    private static String esc(String s) {
-        return s == null ? "" : MINI.escapeTags(s);
+    private String esc(String s) {
+        return plugin.miniMessage().escape(s);
     }
 }

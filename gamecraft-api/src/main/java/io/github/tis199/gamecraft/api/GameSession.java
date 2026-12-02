@@ -73,7 +73,12 @@ public interface GameSession {
         String[] seats = order.split(",");
         if (playerIndex < seats.length) {
             try {
-                return Integer.parseInt(seats[playerIndex].trim());
+                int parsed = Integer.parseInt(seats[playerIndex].trim());
+                int maxSeat = Math.max(0, totalPlayers() - 1);
+                if (parsed >= 0 && parsed <= maxSeat) {
+                    return parsed;
+                }
+                return Math.min(playerIndex, maxSeat);
             } catch (NumberFormatException ignored) {
                 return playerIndex;
             }

@@ -1,6 +1,7 @@
 package io.github.tis199.gamecraft.paper.session;
 
 import io.github.tis199.gamecraft.api.GameSession;
+import io.github.tis199.gamecraft.api.GameSessionState;
 import io.github.tis199.gamecraft.paper.GameCraftPlugin;
 import io.github.tis199.gamecraft.paper.platform.PaperScheduler;
 import io.papermc.paper.datacomponent.DataComponentTypes;
@@ -31,18 +32,9 @@ import java.util.function.Function;
 
 /**
  * Live in-game Match HUD (TabList roster + BossBar) and Toast notification service.
- *
- * <p>Toasts use two complementary delivery paths:
- * <ul>
- *   <li><b>Modded Java clients</b> receive a structured {@code gamecraft:scene} {@code toast} packet rendered
- *       by {@code GameCraftToast} with custom 2D/3D GameCraft icons and zero "Advancement Made!" header clutter.</li>
- *   <li><b>Unmodded lobby clients &amp; Geyser/Bedrock clients</b> receive an ephemeral hidden advancement toast
- *       packet modeled after {@code open-toast} ({@code ClientboundUpdateAdvancementsPacket} grant + immediate revoke),
- *       reflectively supporting both Paper 1.21.11 ({@code ItemStack}) and Paper 26.x ({@code ItemStackTemplate}).</li>
- * </ul>
  */
 public final class MatchHudService implements Listener, AutoCloseable {
-    private static final MiniMessage MINI = MiniMessage.miniMessage();
+    private static final MiniMessage RAW_MINI = MiniMessage.miniMessage();
     private static final PlainTextComponentSerializer PLAIN = PlainTextComponentSerializer.plainText();
 
     private record TabSnapshot(Component header, Component footer, Component listName) { }
@@ -61,16 +53,12 @@ public final class MatchHudService implements Listener, AutoCloseable {
         Bukkit.getPluginManager().registerEvents(this, plugin);
     }
 
-    public boolean toastsEnabled() {
-        return plugin.getConfig().getBoolean("ui.toasts", true);
-    }
+    public boolean toastsEnabled() { return plugin.getConfig().getBoolean("ui.toasts", true); }
+    public boolean tablistEnabled() { return plugin.getConfig().getBoolean("ui.tablist", true); }
+    public boolean bossbarEnabled() { return plugin.getConfig().getBoolean("ui.bossbar", true); }
 
-    public boolean tablistEnabled() {
-        return plugin.getConfig().getBoolean("ui.tablist", true);
-    }
-
-    public boolean bossbarEnabled() {
-        return plugin.getConfig().getBoolean("ui.bossbar", true);
+    private Component parseFor(UUID viewerId, String mini) {
+        return plugin.miniMessage() != null ? plugin.miniMessage().parse(mini, viewerId) : RAW_MINI.deserialize(mini);
     }
 
     /** Sends an in-game toast notification to a player (safe to call from any thread). */
@@ -79,10 +67,10 @@ public final class MatchHudService implements Listener, AutoCloseable {
         String cleanedIcon = iconModel == null ? "" : iconModel.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9._/-]", "");
         String safeIcon = cleanedIcon.isBlank() ? "gamecraft-control" : cleanedIcon;
         String safeFrame = (frame == null || frame.isBlank()) ? "info" : frame.toLowerCase(Locale.ROOT);
-        Component titleComp = MINI.deserialize(titleMini == null ? "" : titleMini);
-        Component subComp = (subtitleMini == null || subtitleMini.isBlank()) ? Component.empty() : MINI.deserialize(subtitleMini);
-        String plainTitle = PLAIN.serialize(titleComp).trim();
-        String plainSub = PLAIN.serialize(subComp).trim();
+        String rawTitle = titleMini == null ? "" : titleMini;
+        String rawSub = subtitleMini == null ? "" : subtitleMini;
+        String plainTitle = PLAIN.serialize(RAW_MINI.deserialize(rawTitle)).trim();
+        String plainSub = rawSub.isBlank() ? "" : PLAIN.serialize(RAW_MINI.deserialize(rawSub)).trim();
         if (plainTitle.isEmpty()) return;
 
         long now = System.currentTimeMillis();
@@ -105,10 +93,12 @@ public final class MatchHudService implements Listener, AutoCloseable {
                 plugin.boardService().sendModToast(player, safeIcon, safeFrame, plainTitle, plainSub, accent);
                 return;
             }
+            Component titleComp = parseFor(playerId, rawTitle);
+            Component subComp = rawSub.isBlank() ? Component.empty() : parseFor(playerId, rawSub);
             if (plugin.viaVersion() != null && !plugin.viaVersion().supportsAdvancementToasts(playerId)) {
                 Component bar = plainSub.isEmpty()
                         ? titleComp
-                        : titleComp.append(MINI.deserialize(" <dark_gray>•</dark_gray> ")).append(subComp);
+                        : titleComp.append(parseFor(playerId, " <dark_gray>•</dark_gray> ")).append(subComp);
                 player.sendActionBar(bar);
                 return;
             }
@@ -138,19 +128,20 @@ public final class MatchHudService implements Listener, AutoCloseable {
                                  boolean urgent,
                                  Function<UUID, String> turnBannerForViewer,
                                  Function<UUID, List<String>> rosterLinesForViewer) {
-        if (session == null) return;
-        float clampedProgress = Math.max(0.0f, Math.min(1.0f, progress));
+        if (session == null || session.state() != GameSessionState.IN_PROGRESS) return;
+        float clampedProgress = Float.isFinite(progress) ? Math.max(0.0f, Math.min(1.0f, progress)) : 1.0f;
         String gameTitle = prettyGameName(session.moduleId());
         String diffTitle = session.difficulty() == null || session.difficulty().isBlank()
                 ? ""
-                : " <dark_gray>•</dark_gray> <#74C0FC>" + capitalize(session.difficulty()) + "</#74C0FC>";
+                : " <dark_gray>•</dark_gray> <#74C0FC>" + escape(capitalize(session.difficulty())) + "</#74C0FC>";
 
         for (UUID viewerId : session.players()) {
-            String turnMini = turnBannerForViewer != null ? turnBannerForViewer.apply(viewerId) : "<gold>" + gameTitle + "</gold>";
+            String turnMini = turnBannerForViewer != null ? turnBannerForViewer.apply(viewerId) : "<gold>" + escape(gameTitle) + "</gold>";
             List<String> rosterMini = rosterLinesForViewer != null ? rosterLinesForViewer.apply(viewerId) : List.of();
             boolean yourTurn = viewerId.equals(activePlayerId);
 
             scheduler.runForEntity(viewerId, () -> {
+                if (session.state() != GameSessionState.IN_PROGRESS) return;
                 Player player = Bukkit.getPlayer(viewerId);
                 if (player == null || !player.isOnline()) return;
 
@@ -160,7 +151,7 @@ public final class MatchHudService implements Listener, AutoCloseable {
                         player.showBossBar(created);
                         return created;
                     });
-                    bar.name(MINI.deserialize(turnMini));
+                    bar.name(parseFor(viewerId, turnMini));
                     bar.color(urgent ? BossBar.Color.RED
                             : (yourTurn ? BossBar.Color.GREEN : (activePlayerId == null ? BossBar.Color.PURPLE : BossBar.Color.YELLOW)));
                     bar.progress(clampedProgress);
@@ -170,7 +161,7 @@ public final class MatchHudService implements Listener, AutoCloseable {
                     savedTabs.computeIfAbsent(viewerId, ignored ->
                             new TabSnapshot(player.playerListHeader(), player.playerListFooter(), player.playerListName()));
 
-                    Component header = MINI.deserialize(
+                    Component header = parseFor(viewerId,
                             "\n<gradient:#FFB703:#FB8500><bold>✦ GAMECRAFT • " + escape(gameTitle.toUpperCase(Locale.ROOT)) + " ✦</bold></gradient>"
                                     + diffTitle + "\n" + turnMini + "\n");
 
@@ -191,8 +182,8 @@ public final class MatchHudService implements Listener, AutoCloseable {
                             ? plugin.flagService().flagBadgeMiniForViewer(
                                     plugin.flagService().resolveCountryCode(viewerId, player.getName()), viewerId) + " "
                             : "";
-                    player.sendPlayerListHeaderAndFooter(header, MINI.deserialize(footerSb.toString()));
-                    player.playerListName(MINI.deserialize(
+                    player.sendPlayerListHeaderAndFooter(header, parseFor(viewerId, footerSb.toString()));
+                    player.playerListName(parseFor(viewerId,
                             "<dark_gray>[</dark_gray><#FFB703>✦ " + escape(gameTitle) + "</#FFB703><dark_gray>]</dark_gray> "
                                     + flagPrefix
                                     + (yourTurn ? "<#51CF66>" : "<#74C0FC>") + escape(player.getName())
@@ -269,11 +260,16 @@ public final class MatchHudService implements Listener, AutoCloseable {
         recentToasts.clear();
     }
 
-    private static String prettyGameName(String moduleId) {
+    private String prettyGameName(String moduleId) {
         if (moduleId == null || moduleId.isBlank()) return "GameCraft";
-        return switch (moduleId) {
+        if (plugin.moduleManager() != null) {
+            var m = plugin.moduleManager().getModule(moduleId);
+            if (m.isPresent()) return m.get().descriptor().displayName();
+        }
+        return switch (moduleId.toLowerCase(Locale.ROOT)) {
             case "uno" -> "UNO";
             case "chinese-checkers" -> "Chinese Checkers";
+            case "blackjack" -> "Blackjack";
             default -> capitalize(moduleId);
         };
     }
@@ -283,20 +279,15 @@ public final class MatchHudService implements Listener, AutoCloseable {
     }
 
     private static String escape(String text) {
-        return text == null ? "" : MINI.escapeTags(text);
+        return text == null ? "" : RAW_MINI.escapeTags(text);
     }
 
-    /**
-     * Reflection-backed ephemeral advancement toast dispatcher modeled on {@code open-toast}'s {@code ToastSender}.
-     * Works across both Paper 1.21.11 ({@code DisplayInfo(ItemStack, ...)}) and Paper 26.x
-     * ({@code DisplayInfo(ItemStackTemplate, ...)}) without compile-time NMS coupling.
-     */
     private static final class OpenToastPacketBridge {
         private volatile boolean initialized;
         private volatile boolean supported;
 
         private Method craftItemAsNmsCopy;
-        private Method itemStackTemplateFromNonEmpty; // Paper 26.x only; null on 1.21.11
+        private Method itemStackTemplateFromNonEmpty;
         private Method paperAdventureAsVanilla;
         private Object emptyVanillaComponent;
         private Class<?> advancementTypeEnum;
@@ -306,7 +297,7 @@ public final class MatchHudService implements Listener, AutoCloseable {
         private Map<String, Object> criterionMap;
         private Object requirements;
         private Constructor<?> advancementHolderCtor;
-        private Constructor<?> positionedAdvancementCtor; // Paper 26.x uses PositionedAdvancement; 1.21.11 uses AdvancementHolder
+        private Constructor<?> positionedAdvancementCtor;
         private Constructor<?> progressCtor;
         private Method progressUpdate;
         private Method progressGetCriterion;
@@ -468,9 +459,7 @@ public final class MatchHudService implements Listener, AutoCloseable {
                     send.invoke(connection, grantPkt);
                     send.invoke(connection, removePkt);
                 }
-            } catch (Throwable ignored) {
-                // Never disrupt gameplay if server internals differ.
-            }
+            } catch (Throwable ignored) { }
         }
     }
 }

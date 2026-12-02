@@ -30,24 +30,25 @@ import io.github.tis199.gamecraft.paper.session.GameSessionManagerImpl;
 import io.github.tis199.gamecraft.paper.session.MatchBehaviorGuard;
 import io.github.tis199.gamecraft.paper.session.MatchHudService;
 import io.github.tis199.gamecraft.paper.storage.JdbcStorageService;
+import io.github.tis199.gamecraft.paper.text.GameCraftMiniMessage;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
 import net.kyori.adventure.text.event.ClickEvent;
-import net.kyori.adventure.text.minimessage.MiniMessage;
-import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 public final class GameCraftPlugin extends JavaPlugin implements Listener {
-    private static final MiniMessage MINI = MiniMessage.miniMessage();
-
     private ExecutorService ioExecutor;
+    private GameCraftMiniMessage miniMessage;
     private JdbcStorageService storage;
     private ManifestService manifestService;
     private AiServiceImpl aiService;
@@ -95,6 +96,8 @@ public final class GameCraftPlugin extends JavaPlugin implements Listener {
             return;
         }
 
+        miniMessage = new GameCraftMiniMessage(this);
+
         String manifestUrl = getConfig().getString("manifest.url", ManifestService.DEFAULT_MANIFEST_URL);
         boolean allowCustomHosts = getConfig().getBoolean("manifest.allow-custom-hosts", false);
         manifestService = new ManifestService(manifestUrl, allowCustomHosts, ioExecutor, getLogger());
@@ -110,7 +113,7 @@ public final class GameCraftPlugin extends JavaPlugin implements Listener {
         board2DRenderer = new PaperBoard2DRenderer(this, scheduler);
         boardService = new GameBoardServiceImpl(this, sessionManager, scheduler);
         furniture = new FurnitureManager(this, scheduler, sessionManager);
-        dialogMenuService = new DialogMenuService(scheduler);
+        dialogMenuService = new DialogMenuService(this, scheduler);
         featureDialogs = new PaperFeatureDialogs(this, dialogMenuService);
         legacyChatRenderer = new LegacyChatBoardRenderer(this);
         services = new PaperGameCraftServices(scheduler, dialogMenuService, furniture, storage, aiService, sessionManager, boardService);
@@ -127,7 +130,7 @@ public final class GameCraftPlugin extends JavaPlugin implements Listener {
         command = new GameCraftCommand(this, furniture, sessionManager, dialogMenuService, roomManager);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event ->
                 event.registrar().register(command.buildCommand(),
-                        "GameCraft core, 2D/3D dialog lobby, flags, leaderboards, furniture, and updates.",
+                        "GameCraft core, 2D/3D dialog lobby, flags, leaderboards, furniture, modules, and updates.",
                         List.of("gc")));
 
         moduleManager = new GameModuleManager(this, services, ioExecutor);
@@ -155,10 +158,14 @@ public final class GameCraftPlugin extends JavaPlugin implements Listener {
                 + ", DiscordSRV=" + discordSrv.isHooked()
                 + ", WorldGuard=" + behaviorGuard.isWorldGuardPresent()
                 + ", VentureChat=" + matchChatService.isVentureChatHooked()
-                + ", BetterChat=" + flagService.isBetterChatInstalled() + "].");
+                + ", BetterChat=" + flagService.isBetterChatInstalled()
+                + ", ThirdPartyModules=" + getConfig().getBoolean("modules.third-party.enabled", false) + "].");
     }
 
     private void onManifestLoaded(ManifestData data) {
+        if (resourcePackService != null) {
+            resourcePackService.onManifestLoaded();
+        }
         String current = getPluginMeta().getVersion();
         if (manifestService.isUpdateAvailable(current)) {
             getLogger().info("A newer GameCraft version (" + data.latestCoreVersion()
@@ -167,7 +174,7 @@ public final class GameCraftPlugin extends JavaPlugin implements Listener {
         if (getConfig().getBoolean("updates.auto-download-modules", false)) {
             boolean reqHash = getConfig().getBoolean("updates.require-checksum", false);
             for (String id : moduleManager.enabledIds()) {
-                if (moduleManager.getModule(id).isEmpty()) {
+                if (GameModuleManager.isOfficialId(id) && moduleManager.getModule(id).isEmpty()) {
                     manifestService.downloadModuleAsync(id, "latest", getDataFolder().toPath().resolve("modules"), reqHash)
                             .thenAccept(res -> getLogger().info(res.message()));
                 }
@@ -186,25 +193,27 @@ public final class GameCraftPlugin extends JavaPlugin implements Listener {
             if (isAdmin && getConfig().getBoolean("updates.remind-admins-on-join", true)
                     && manifestService.isUpdateAvailable(current)) {
                 String latest = manifestService.cached().map(ManifestData::latestCoreVersion).orElse("latest");
-                player.sendMessage(MINI.deserialize(
+                player.sendMessage(miniMessage.parse(
                         "<dark_gray>[</dark_gray><gradient:#FFB703:#FB8500><bold>✦ GameCraft Update</bold></gradient><dark_gray>]</dark_gray> "
-                                + "<#FFD43B>Version " + MINI.escapeTags(latest) + " is available</#FFD43B> <gray>(running "
-                                + MINI.escapeTags(current) + ")</gray> ")
-                        .append(MINI.deserialize("<#51CF66><bold>[Download Update]</bold></#51CF66>")
+                                + "<#FFD43B>Version " + miniMessage.escape(latest) + " is available</#FFD43B> <gray>(running "
+                                + miniMessage.escape(current) + ")</gray> ", player)
+                        .append(miniMessage.parse("<#51CF66><bold>[Download Update]</bold></#51CF66>", player)
                                 .clickEvent(ClickEvent.runCommand("/gc update core"))));
             }
             if (getConfig().getBoolean("manifest.show-announcements", true)) {
                 for (ManifestData.Announcement a : manifestService.activeAnnouncementsFor(current, isAdmin, player.getUniqueId(), true)) {
-                    String color = switch (a.level().toLowerCase()) {
+                    String color = switch (a.level().toLowerCase(Locale.ROOT)) {
                         case "critical" -> "#FF6B6B";
                         case "warning" -> "#FFD43B";
                         default -> "#63E6BE";
                     };
-                    var msg = MINI.deserialize("<dark_gray>[</dark_gray><" + color + "><bold>✦ "
-                            + MINI.escapeTags(a.title().isBlank() ? "GameCraft News" : a.title())
-                            + "</bold></" + color + "><dark_gray>]</dark_gray> <#E9ECEF>" + MINI.escapeTags(a.message()) + "</#E9ECEF>");
-                    if (a.url() != null && !a.url().isBlank()) {
-                        msg = msg.append(MINI.deserialize(" <#74C0FC>[Link]</#74C0FC>").clickEvent(ClickEvent.openUrl(a.url())));
+                    var msg = miniMessage.parse("<dark_gray>[</dark_gray><" + color + "><bold>✦ "
+                            + miniMessage.escape(a.title().isBlank() ? "GameCraft News" : a.title())
+                            + "</bold></" + color + "><dark_gray>]</dark_gray> <#E9ECEF>"
+                            + miniMessage.escape(a.message()) + "</#E9ECEF>", player);
+                    if (isSafeHttpUrl(a.url())) {
+                        msg = msg.append(miniMessage.parse(" <#74C0FC>[Link]</#74C0FC>", player)
+                                .clickEvent(ClickEvent.openUrl(a.url().trim())));
                     }
                     player.sendMessage(msg);
                 }
@@ -212,8 +221,14 @@ public final class GameCraftPlugin extends JavaPlugin implements Listener {
         }, null, 60L);
     }
 
+    private static boolean isSafeHttpUrl(String url) {
+        if (url == null || url.isBlank()) return false;
+        String trimmed = url.trim().toLowerCase(Locale.ROOT);
+        return trimmed.startsWith("https://") || trimmed.startsWith("http://");
+    }
+
     @EventHandler
-    public void onPlayerQuitNotices(org.bukkit.event.player.PlayerQuitEvent event) {
+    public void onPlayerQuitNotices(PlayerQuitEvent event) {
         if (manifestService != null) manifestService.clearPlayer(event.getPlayer().getUniqueId());
     }
 
@@ -230,13 +245,13 @@ public final class GameCraftPlugin extends JavaPlugin implements Listener {
         if (luckPerms != null) luckPerms.close();
         if (proxyService != null) proxyService.close();
         if (resourcePackService != null) resourcePackService.close();
-        if (moduleManager != null) moduleManager.close();
         if (furniture != null) furniture.close();
-        if (storage != null) storage.close();
+
+        // Drain async IO workers before tearing down storage/HTTP/modules so in-flight writes finish cleanly.
         if (ioExecutor != null) {
             ioExecutor.shutdown();
             try {
-                if (!ioExecutor.awaitTermination(3, java.util.concurrent.TimeUnit.SECONDS)) {
+                if (!ioExecutor.awaitTermination(3, TimeUnit.SECONDS)) {
                     ioExecutor.shutdownNow();
                 }
             } catch (InterruptedException ex) {
@@ -244,6 +259,10 @@ public final class GameCraftPlugin extends JavaPlugin implements Listener {
                 ioExecutor.shutdownNow();
             }
         }
+
+        if (moduleManager != null) moduleManager.close();
+        if (aiService != null) aiService.close();
+        if (storage != null) storage.close();
         if (metricsService != null) {
             metricsService.close();
             metricsService = null;
@@ -257,18 +276,25 @@ public final class GameCraftPlugin extends JavaPlugin implements Listener {
                     getConfig().getString("manifest.url", ManifestService.DEFAULT_MANIFEST_URL),
                     getConfig().getBoolean("manifest.allow-custom-hosts", false));
             if (getConfig().getBoolean("manifest.enabled", true)) {
-                manifestService.refreshAsync();
+                manifestService.refreshAsync().thenAccept(opt -> opt.ifPresent(this::onManifestLoaded));
             }
         }
         if (resourcePackService != null) {
             resourcePackService.reload();
         }
+        if (proxyService != null) {
+            proxyService.reloadSecret();
+        }
         if (moduleManager != null) {
+            if (sessionManager == null || sessionManager.getActiveSessions().isEmpty()) {
+                moduleManager.reloadModules();
+            }
             moduleManager.checkRegistryAsync();
         }
-        getLogger().info("Configuration reloaded. Module code changes require a server restart.");
+        getLogger().info("Configuration reloaded.");
     }
 
+    public GameCraftMiniMessage miniMessage() { return miniMessage; }
     public GameModuleManager moduleManager() { return moduleManager; }
     public FurnitureManager furniture() { return furniture; }
     public GameCraftServices services() { return services; }
@@ -293,4 +319,5 @@ public final class GameCraftPlugin extends JavaPlugin implements Listener {
     public DiscordSrvHook discordSrv() { return discordSrv; }
     public LegacyChatBoardRenderer legacyChatRenderer() { return legacyChatRenderer; }
     public BStatsMetricsService metricsService() { return metricsService; }
+    public GameSessionManagerImpl sessionManager() { return sessionManager; }
 }

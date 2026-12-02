@@ -101,10 +101,15 @@ public final class ModDatabaseStore implements ProfileStatsStore {
     @Override
     public CompletionStage<PlayerProfile> loadOrCreateProfile(UUID playerId, String playerName) {
         return CompletableFuture.supplyAsync(() -> {
-            String safeName = (playerName == null || playerName.isBlank()) ? "Player" : playerName;
+            String safeName = (playerName == null || playerName.isBlank()) ? "Player" : playerName.trim();
             PlayerProfile updated = profiles.compute(playerId, (id, existing) -> {
                 if (existing == null) {
                     return new PlayerProfile(id, safeName, CountryCatalog.EARTH, false, RenderMode.AUTO, System.currentTimeMillis());
+                }
+                boolean incomingGeneric = "Player".equals(safeName);
+                boolean existingReal = existing.playerName() != null && !existing.playerName().isBlank() && !"Player".equals(existing.playerName());
+                if (incomingGeneric && existingReal) {
+                    return existing;
                 }
                 if (!safeName.equals(existing.playerName())) {
                     return new PlayerProfile(id, safeName, existing.countryCode(), existing.countryChosen(), existing.renderMode(), System.currentTimeMillis());
@@ -116,12 +121,22 @@ public final class ModDatabaseStore implements ProfileStatsStore {
         }, io);
     }
 
+    private static String pickPreferredName(String incoming, PlayerProfile existing) {
+        String trimmed = incoming == null ? "" : incoming.trim();
+        boolean existingReal = existing != null && existing.playerName() != null
+                && !existing.playerName().isBlank() && !"Player".equals(existing.playerName());
+        if (!trimmed.isEmpty() && (!"Player".equals(trimmed) || !existingReal)) {
+            return trimmed;
+        }
+        return existingReal ? existing.playerName() : "Player";
+    }
+
     @Override
     public CompletionStage<Void> updateCountry(UUID playerId, String playerName, String countryCode) {
         String norm = CountryCatalog.normalize(countryCode);
         profiles.compute(playerId, (id, existing) -> new PlayerProfile(
                 id,
-                playerName != null && !playerName.isBlank() ? playerName : (existing != null ? existing.playerName() : "Player"),
+                pickPreferredName(playerName, existing),
                 norm,
                 true,
                 existing != null ? existing.renderMode() : RenderMode.AUTO,
@@ -141,7 +156,7 @@ public final class ModDatabaseStore implements ProfileStatsStore {
         RenderMode safe = mode == null ? RenderMode.AUTO : mode;
         profiles.compute(playerId, (id, existing) -> new PlayerProfile(
                 id,
-                playerName != null && !playerName.isBlank() ? playerName : (existing != null ? existing.playerName() : "Player"),
+                pickPreferredName(playerName, existing),
                 existing != null ? existing.countryCode() : CountryCatalog.EARTH,
                 existing != null && existing.countryChosen(),
                 safe,

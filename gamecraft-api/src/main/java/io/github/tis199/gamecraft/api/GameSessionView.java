@@ -10,7 +10,7 @@ public record GameSessionView(UUID sessionId, String state, List<UUID> players, 
     public GameSessionView {
         Objects.requireNonNull(sessionId, "sessionId");
         Objects.requireNonNull(state, "state");
-        players = List.copyOf(players);
-        properties = Map.copyOf(properties);
+        players = players == null ? List.of() : List.copyOf(players);
+        properties = properties == null ? Map.of() : Map.copyOf(properties);
     }
 }

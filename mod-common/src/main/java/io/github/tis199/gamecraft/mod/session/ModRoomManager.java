@@ -15,6 +15,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -35,7 +36,7 @@ public final class ModRoomManager {
     private final ModFurnitureManager furniture;
     private final ModBoardService boards;
     private final Map<UUID, Room> byHost = new ConcurrentHashMap<>();
-    private final Map<UUID, UUID> invites = new ConcurrentHashMap<>();
+    private final Map<UUID, Set<UUID>> invites = new ConcurrentHashMap<>();
 
     public ModRoomManager(ModPlatform platform, ModSessionManager sessions, ModFurnitureManager furniture, ModBoardService boards) {
         this.platform = platform;
@@ -50,6 +51,11 @@ public final class ModRoomManager {
 
     public void create(UUID hostId, GameModule module, int seats, String difficulty, boolean teams, int hostSeat,
                        MatchTimerConfig timerConfig) {
+        create(hostId, module, seats, difficulty, teams, hostSeat, timerConfig, Map.of());
+    }
+
+    public void create(UUID hostId, GameModule module, int seats, String difficulty, boolean teams, int hostSeat,
+                       MatchTimerConfig timerConfig, Map<String, String> customProperties) {
         expireOldRooms();
         if (sessions.getPlayerSession(hostId).isPresent()) {
             throw new IllegalStateException("<#FF6B6B>Finish your current game before hosting another.</#FF6B6B>");
@@ -71,24 +77,18 @@ public final class ModRoomManager {
         MatchTimerConfig resolvedTimer = timerConfig == null
                 ? MatchTimerConfig.unlimited()
                 : timerConfig.withTimeoutBehavior(module.descriptor().id(), timerConfig.timeoutBehavior());
-        Room room = new Room(hostId, module.descriptor().id(), seats, difficulty, teams, hostSeat, resolvedTimer);
+        Room room = new Room(hostId, module.descriptor().id(), seats, difficulty, teams, hostSeat, resolvedTimer, customProperties);
         synchronized (room) {
             room.players.add(hostId);
         }
         byHost.put(hostId, room);
-        UUID oldInv = invites.remove(hostId);
-        if (oldInv != null) {
-            Room oldRoom = byHost.get(oldInv);
-            if (oldRoom != null) {
-                synchronized (oldRoom) { oldRoom.invited.remove(hostId); }
-            }
-        }
+        clearAllInvitesFor(hostId);
 
         tell(hostId, "<gradient:#FFD43B:#FF922B><bold>✦ Room Created!</bold></gradient> <#74C0FC>"
                 + esc(module.descriptor().displayName()) + "</#74C0FC> <dark_gray>•</dark_gray> <#FFD43B>" + seats + " seats</#FFD43B>"
                 + " <dark_gray>•</dark_gray> <#FFD43B>⏱ " + esc(resolvedTimer.summaryLabel(module.descriptor().id())) + "</#FFD43B>");
         tell(hostId, "<#ADB5BD>Configure timer anytime via <#FFD43B>/gc timer</#FFD43B> or the Room Dialog, then invite friends and start!</#ADB5BD>");
-        boards.sendToast(hostId, "table-" + module.descriptor().id(),
+        boards.sendToast(hostId, ModFurnitureManager.tableModelFor(module.descriptor().id()),
                 "<#FFD43B><bold>★ Room Hosted: " + esc(module.descriptor().displayName()) + "</bold></#FFD43B>",
                 "<#E9ECEF>1/" + seats + " joined • ⏱ " + esc(resolvedTimer.compactRuleLabel()) + "</#E9ECEF>", "info");
     }
@@ -149,13 +149,7 @@ public final class ModRoomManager {
         synchronized (room) {
             if (room.players.contains(targetId)) throw new IllegalArgumentException("<#FFD43B>That player already joined.</#FFD43B>");
             if (room.players.size() >= room.capacity) throw new IllegalStateException("<#FF6B6B>Your room is full.</#FF6B6B>");
-            UUID prevHost = invites.put(targetId, room.host);
-            if (prevHost != null && !prevHost.equals(room.host)) {
-                Room oldRoom = byHost.get(prevHost);
-                if (oldRoom != null) {
-                    synchronized (oldRoom) { oldRoom.invited.remove(targetId); }
-                }
-            }
+            invites.computeIfAbsent(targetId, k -> ConcurrentHashMap.newKeySet()).add(room.host);
             room.invited.add(targetId);
             room.updatedAt = Instant.now().getEpochSecond();
             joinedCount = room.players.size();
@@ -183,9 +177,13 @@ public final class ModRoomManager {
 
     public void accept(UUID playerId, String hostName) {
         expireOldRooms();
-        UUID hostId = (hostName != null && !hostName.isBlank())
-                ? platform.findPlayerByName(hostName)
-                : invites.get(playerId);
+        UUID hostId;
+        if (hostName != null && !hostName.isBlank()) {
+            hostId = platform.findPlayerByName(hostName);
+        } else {
+            Set<UUID> hostSet = invites.get(playerId);
+            hostId = (hostSet == null || hostSet.isEmpty()) ? null : hostSet.iterator().next();
+        }
         accept(playerId, hostId);
     }
 
@@ -204,15 +202,15 @@ public final class ModRoomManager {
             }
             if (room.players.size() >= room.capacity) {
                 room.invited.remove(playerId);
-                invites.remove(playerId, room.host);
+                removeInvite(playerId, room.host);
                 throw new IllegalStateException("<#FF6B6B>That room is already full.</#FF6B6B>");
             }
             room.invited.remove(playerId);
-            invites.remove(playerId, room.host);
             room.players.add(playerId);
             room.updatedAt = Instant.now().getEpochSecond();
             joinedCount = room.players.size();
         }
+        clearAllInvitesFor(playerId);
 
         String hostName = platform.playerName(room.host);
         String joinerName = platform.playerName(playerId);
@@ -262,8 +260,10 @@ public final class ModRoomManager {
             }
             ordered = seatOrder(room);
         }
-        ModFurnitureManager.GameTablePlacement table = furniture.findOrPlaceGameTableForMatch(room.gameId, hostId);
-        Map<String, String> props = new HashMap<>();
+        List<io.github.tis199.gamecraft.api.GameLocation> activeOrigins = sessions.getActiveSessions().stream()
+                .map(GameSession::origin).toList();
+        ModFurnitureManager.GameTablePlacement table = furniture.findOrPlaceGameTableForMatch(room.gameId, hostId, activeOrigins);
+        Map<String, String> props = new HashMap<>(room.customProperties);
         if (room.teamMode) props.put("team-mode", "true");
         props.putAll(room.timerConfig.toProperties());
         try {
@@ -274,7 +274,14 @@ public final class ModRoomManager {
             session.broadcastMessage("<#63E6BE>✦ Press <bold><#FFD43B>TAB</#FFD43B></bold> anytime to see every player, computer bot, and live standings!</#63E6BE>");
         } catch (RuntimeException exception) {
             if (table.temporary()) furniture.remove(table.furnitureId());
-            throw new IllegalStateException("<#FF6B6B>Couldn't start room: " + esc(exception.getMessage()) + "</#FF6B6B>");
+            String reason = (exception.getMessage() != null && !exception.getMessage().isBlank())
+                    ? exception.getMessage()
+                    : "Unexpected error (" + exception.getClass().getSimpleName() + ")";
+            if (!(exception instanceof IllegalArgumentException || exception instanceof IllegalStateException)
+                    || exception.getMessage() == null || exception.getMessage().isBlank() || exception.getCause() != null) {
+                platform.logger().log(java.util.logging.Level.WARNING, "Failed starting room for " + room.gameId, exception);
+            }
+            throw new IllegalStateException("<#FF6B6B>Couldn't start room: " + esc(reason) + "</#FF6B6B>");
         }
     }
 
@@ -290,17 +297,19 @@ public final class ModRoomManager {
 
     public List<InviteView> pendingInvites(UUID playerId) {
         expireOldRooms();
-        UUID hostId = invites.get(playerId);
-        Room room = hostId == null ? null : byHost.get(hostId);
-        if (room == null || !platform.isOnline(hostId)) return List.of();
-        int joinedCount;
-        MatchTimerConfig timer;
-        synchronized (room) {
-            if (!room.invited.contains(playerId)) return List.of();
-            joinedCount = room.players.size();
-            timer = room.timerConfig;
+        Set<UUID> hostIds = invites.get(playerId);
+        if (hostIds == null || hostIds.isEmpty()) return List.of();
+        List<InviteView> out = new ArrayList<>();
+        for (UUID hostId : List.copyOf(hostIds)) {
+            Room room = byHost.get(hostId);
+            if (room == null || !platform.isOnline(hostId)) continue;
+            synchronized (room) {
+                if (!room.invited.contains(playerId)) continue;
+                out.add(new InviteView(hostId, platform.playerName(hostId), room.gameId,
+                        room.players.size(), room.capacity, room.timerConfig));
+            }
         }
-        return List.of(new InviteView(hostId, platform.playerName(hostId), room.gameId, joinedCount, room.capacity, timer));
+        return out;
     }
 
     public RoomView roomView(UUID playerId) {
@@ -341,13 +350,7 @@ public final class ModRoomManager {
     }
 
     public void onPlayerQuit(UUID playerId) {
-        UUID pendingHost = invites.remove(playerId);
-        if (pendingHost != null) {
-            Room oldRoom = byHost.get(pendingHost);
-            if (oldRoom != null) {
-                synchronized (oldRoom) { oldRoom.invited.remove(playerId); }
-            }
-        }
+        clearAllInvitesFor(playerId);
         Room hosted = byHost.get(playerId);
         if (hosted != null) {
             List<UUID> members;
@@ -405,10 +408,28 @@ public final class ModRoomManager {
         }
     }
 
+    private void removeInvite(UUID playerId, UUID hostId) {
+        invites.computeIfPresent(playerId, (k, set) -> {
+            set.remove(hostId);
+            return set.isEmpty() ? null : set;
+        });
+    }
+
+    private void clearAllInvitesFor(UUID playerId) {
+        Set<UUID> hosts = invites.remove(playerId);
+        if (hosts == null) return;
+        for (UUID hostId : hosts) {
+            Room r = byHost.get(hostId);
+            if (r != null) {
+                synchronized (r) { r.invited.remove(playerId); }
+            }
+        }
+    }
+
     private void remove(Room room) {
         byHost.remove(room.host, room);
         synchronized (room) {
-            for (UUID inv : room.invited) invites.remove(inv, room.host);
+            for (UUID inv : room.invited) removeInvite(inv, room.host);
             room.invited.clear();
         }
     }
@@ -435,13 +456,14 @@ public final class ModRoomManager {
         final String difficulty;
         final boolean teamMode;
         final int hostSeat;
+        final Map<String, String> customProperties;
         volatile MatchTimerConfig timerConfig;
         final LinkedHashSet<UUID> players = new LinkedHashSet<>();
         final LinkedHashSet<UUID> invited = new LinkedHashSet<>();
         volatile long updatedAt = Instant.now().getEpochSecond();
 
         Room(UUID host, String gameId, int capacity, String difficulty, boolean teamMode, int hostSeat,
-             MatchTimerConfig timerConfig) {
+             MatchTimerConfig timerConfig, Map<String, String> customProperties) {
             this.host = host;
             this.gameId = gameId;
             this.capacity = capacity;
@@ -449,6 +471,7 @@ public final class ModRoomManager {
             this.teamMode = teamMode;
             this.hostSeat = hostSeat;
             this.timerConfig = timerConfig == null ? MatchTimerConfig.unlimited() : timerConfig;
+            this.customProperties = customProperties == null ? Map.of() : Map.copyOf(customProperties);
         }
     }
 }

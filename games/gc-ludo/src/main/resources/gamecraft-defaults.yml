@@ -1,0 +1,5 @@
+# GameCraft Ludo Module Configuration
+# Delay in milliseconds before a computer-controlled player rolls the die.
+bot-delay-ms: 1500
+# Delay in milliseconds between a computer rolling the die and moving its chosen token.
+bot-step-delay-ms: 1100

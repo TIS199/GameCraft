@@ -54,6 +54,9 @@ public final class BetterChatFlagService implements Listener {
         if (viewerId != null && plugin.viaVersion() != null && !plugin.viaVersion().supportsCustomFonts(viewerId)) {
             return false;
         }
+        if (viewerId != null && plugin.miniMessage() != null && plugin.miniMessage().hasDeclinedResourcePack(viewerId)) {
+            return false;
+        }
         return true;
     }
 

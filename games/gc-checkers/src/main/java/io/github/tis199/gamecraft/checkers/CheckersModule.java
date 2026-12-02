@@ -36,6 +36,7 @@ public final class CheckersModule extends AbstractGameModule {
     @Override public int maxPlayers() { return 2; }
     @Override public List<String> supportedDifficulties() { return List.of("easy", "medium", "hard", "expert"); }
     @Override public boolean supportsComputer() { return true; }
+    @Override public boolean supportsDrawOffer() { return true; }
 
     @Override
     public void onSessionStart(GameSession session) {
@@ -93,6 +94,8 @@ public final class CheckersModule extends AbstractGameModule {
                                 "<#E9ECEF>" + escapeMini(session.playerName(action.playerId())) + " offered a draw</#E9ECEF>",
                                 "info");
                     }
+                } else {
+                    tell(session, action.playerId(), "<#FFD43B>Your draw offer is already pending — waiting for your opponent.</#FFD43B>");
                 }
             }
             if (!isInactive(session)) prompt(session);
@@ -149,85 +152,101 @@ public final class CheckersModule extends AbstractGameModule {
     private void prompt(GameSession session) {
         Match match = matches.get(session.sessionId());
         if (match == null || isInactive(session)) return;
-        List<CheckersBoard.Move> legal = match.board.legalMoves(match.turn);
-        if (legal.isEmpty()) {
-            int winSeat = 1 - match.turn;
-            UUID winner = humanAt(session, winSeat);
-            session.end(winner, plainActorWithBadge(session, winSeat, null, SIDE_NAMES[winSeat]));
-            return;
-        }
-        UUID activeHuman = humanAt(session, match.turn);
-        boolean mustJump = legal.stream().anyMatch(m -> m.captures() > 0);
-        updateHud(session, match, activeHuman, mustJump);
+        int turn;
+        UUID activeHuman;
+        boolean mustJump;
+        boolean notifyTurn;
+        boolean scheduleBot = false;
+        List<String> lines;
+        List<MenuOption> options = new ArrayList<>();
 
-        if (activeHuman != null && match.lastNotifiedTurn != match.turn && match.movesPlayed > 0) {
-            match.lastNotifiedTurn = match.turn;
-            toast(session, activeHuman, match.turn == 0 ? "checkers-red-king" : "checkers-black-king",
-                    "<#51CF66><bold>✦ Your Turn (" + SIDE_NAMES[match.turn] + ")</bold></#51CF66>",
+        synchronized (match) {
+            if (isInactive(session)) return;
+            turn = match.turn;
+            List<CheckersBoard.Move> legal = match.board.legalMoves(turn);
+            if (legal.isEmpty()) {
+                int winSeat = 1 - turn;
+                UUID winner = humanAt(session, winSeat);
+                session.end(winner, plainActorWithBadge(session, winSeat, null, SIDE_NAMES[winSeat]));
+                return;
+            }
+            activeHuman = humanAt(session, turn);
+            mustJump = legal.stream().anyMatch(m -> m.captures() > 0);
+            notifyTurn = activeHuman != null && match.lastNotifiedTurn != turn && match.movesPlayed > 0;
+            match.lastNotifiedTurn = turn;
+            lines = boardLines(match.board, legal.size());
+            updateHud(session, match, activeHuman, mustJump);
+
+            if (activeHuman == null) {
+                if (!match.botPending) {
+                    match.botPending = true;
+                    scheduleBot = true;
+                }
+            } else {
+                options.add(new MenuOption("board",
+                        "Checkers • " + plainActorWithBadge(session, turn, activeHuman, SIDE_NAMES[turn]),
+                        lines));
+
+                if (match.selected != null) {
+                    CheckersBoard.Square selected = match.selected;
+                    boolean stillValid = legal.stream().anyMatch(m -> m.path().get(0).equals(selected));
+                    if (!stillValid) match.selected = null;
+                }
+
+                if (match.selected != null) {
+                    options.add(new MenuOption("selected:" + squareName(match.selected),
+                            "Selected " + squareName(match.selected), List.of()));
+                }
+
+                Set<CheckersBoard.Square> movableStarts = new LinkedHashSet<>();
+                for (CheckersBoard.Move move : legal) movableStarts.add(move.path().get(0));
+                for (CheckersBoard.Square start : movableStarts) {
+                    options.add(new MenuOption("square:" + squareName(start),
+                            "Select " + squareName(start), List.of("Click to view legal moves")));
+                }
+
+                if (match.selected != null) {
+                    Set<String> addedDestinations = new LinkedHashSet<>();
+                    for (CheckersBoard.Move move : legal) {
+                        if (!move.path().get(0).equals(match.selected)) continue;
+                        String destName = squareName(move.path().get(move.path().size() - 1));
+                        if (addedDestinations.add(destName)) {
+                            options.add(new MenuOption("destination:" + destName,
+                                    move.label(), List.of(move.captures() > 0 ? "Capture " + move.captures() + " piece(s)" : "Move")));
+                        }
+                    }
+                }
+
+                for (int i = 0; i < legal.size(); i++) {
+                    CheckersBoard.Move move = legal.get(i);
+                    options.add(new MenuOption("move:" + i, move.label(), List.of(
+                            move.captures() > 0 ? "Capture " + move.captures() + " piece(s)" : "Move")));
+                }
+                if (!session.isComputerOpponent() && humanAt(session, 0) != null && humanAt(session, 1) != null) {
+                    boolean opponentOffered = match.drawOfferedBy != null && !match.drawOfferedBy.equals(activeHuman);
+                    options.add(new MenuOption("draw-offer", opponentOffered ? "Accept Draw" : "Offer Draw",
+                            List.of(opponentOffered ? "Accept opponent's draw offer" : "Offer a draw to your opponent")));
+                }
+            }
+        }
+
+        if (notifyTurn) {
+            toast(session, activeHuman, turn == 0 ? "checkers-red-king" : "checkers-black-king",
+                    "<#51CF66><bold>✦ Your Turn (" + SIDE_NAMES[turn] + ")</bold></#51CF66>",
                     mustJump ? "<#FF6B6B>⚡ Mandatory jump available!</#FF6B6B>" : "<#E9ECEF>Click one of your pieces to move</#E9ECEF>",
                     mustJump ? "warning" : "turn");
-        } else {
-            match.lastNotifiedTurn = match.turn;
         }
 
         if (activeHuman == null) {
-            String cpu = plainActorWithBadge(session, match.turn, null, SIDE_NAMES[match.turn]);
+            String cpu = plainActorWithBadge(session, turn, null, SIDE_NAMES[turn]);
             renderScene(session, null, cpu + " is thinking...",
-                    List.of(new MenuOption("board", "Checkers • " + cpu, boardLines(match.board, legal.size()))), "checkers");
-            synchronized (match) {
-                if (!match.botPending) {
-                    match.botPending = true;
-                    runBot(() -> botTurn(session, match));
-                }
+                    List.of(new MenuOption("board", "Checkers • " + cpu, lines)), "checkers");
+            if (scheduleBot) {
+                scheduleDelayed(session, 750L, () -> botTurn(session, match));
             }
             return;
         }
-        List<MenuOption> options = new ArrayList<>();
-        options.add(new MenuOption("board",
-                "Checkers • " + plainActorWithBadge(session, match.turn, activeHuman, SIDE_NAMES[match.turn]),
-                boardLines(match.board, legal.size())));
-
-        if (match.selected != null) {
-            CheckersBoard.Square selected = match.selected;
-            boolean stillValid = legal.stream().anyMatch(m -> m.path().get(0).equals(selected));
-            if (!stillValid) match.selected = null;
-        }
-
-        if (match.selected != null) {
-            options.add(new MenuOption("selected:" + squareName(match.selected),
-                    "Selected " + squareName(match.selected), List.of()));
-        }
-
-        Set<CheckersBoard.Square> movableStarts = new LinkedHashSet<>();
-        for (CheckersBoard.Move move : legal) movableStarts.add(move.path().get(0));
-        for (CheckersBoard.Square start : movableStarts) {
-            options.add(new MenuOption("square:" + squareName(start),
-                    "Select " + squareName(start), List.of("Click to view legal moves")));
-        }
-
-        if (match.selected != null) {
-            Set<String> addedDestinations = new LinkedHashSet<>();
-            for (CheckersBoard.Move move : legal) {
-                if (!move.path().get(0).equals(match.selected)) continue;
-                String destName = squareName(move.path().get(move.path().size() - 1));
-                if (addedDestinations.add(destName)) {
-                    options.add(new MenuOption("destination:" + destName,
-                            move.label(), List.of(move.captures() > 0 ? "Capture " + move.captures() + " piece(s)" : "Move")));
-                }
-            }
-        }
-
-        for (int i = 0; i < legal.size(); i++) {
-            CheckersBoard.Move move = legal.get(i);
-            options.add(new MenuOption("move:" + i, move.label(), List.of(
-                    move.captures() > 0 ? "Capture " + move.captures() + " piece(s)" : "Move")));
-        }
-        if (!session.isComputerOpponent() && humanAt(session, 0) != null && humanAt(session, 1) != null) {
-            boolean opponentOffered = match.drawOfferedBy != null && !match.drawOfferedBy.equals(activeHuman);
-            options.add(new MenuOption("draw-offer", opponentOffered ? "Accept Draw" : "Offer Draw",
-                    List.of(opponentOffered ? "Accept opponent's draw offer" : "Offer a draw to your opponent")));
-        }
-        openMenu(session, activeHuman, SIDE_NAMES[match.turn] + " to move", options, "checkers");
+        openMenu(session, activeHuman, SIDE_NAMES[turn] + " to move", options, "checkers");
     }
 
     private void refreshTimerHud(GameSession session, Match match) {
@@ -250,6 +269,7 @@ public final class CheckersModule extends AbstractGameModule {
                 List<CheckersBoard.Move> legal = match.board.legalMoves(timedOutSeat);
                 if (!legal.isEmpty()) {
                     CheckersBoard.Move choice = legal.get(ThreadLocalRandom.current().nextInt(legal.size()));
+                    match.timer.grantAutoMoveGrace(timedOutSeat, Math.max(2_000L, match.timer.config().incrementSeconds() * 1000L));
                     broadcastPersonalized(session, viewer ->
                             "<#FFD43B>⏱ Time's up!</#FFD43B> "
                                     + coloredActor(session, timedOutSeat, viewer, SIDE_BADGES[timedOutSeat], SIDE_HEX[timedOutSeat])

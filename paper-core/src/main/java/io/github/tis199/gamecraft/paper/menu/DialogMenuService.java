@@ -4,6 +4,7 @@ import io.github.tis199.gamecraft.api.GameScheduler;
 import io.github.tis199.gamecraft.api.MenuDefinition;
 import io.github.tis199.gamecraft.api.MenuOption;
 import io.github.tis199.gamecraft.api.MenuService;
+import io.github.tis199.gamecraft.paper.GameCraftPlugin;
 import io.papermc.paper.dialog.Dialog;
 import io.papermc.paper.registry.data.dialog.ActionButton;
 import io.papermc.paper.registry.data.dialog.DialogBase;
@@ -13,7 +14,6 @@ import io.papermc.paper.registry.data.dialog.type.DialogType;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickCallback;
 import net.kyori.adventure.text.format.NamedTextColor;
-import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
@@ -25,15 +25,16 @@ import java.util.function.Consumer;
 
 /** Native PaperMC Dialog renderer for the platform-neutral MenuService API. */
 public final class DialogMenuService implements MenuService {
-    private static final MiniMessage MINI = MiniMessage.miniMessage();
     private static final ClickCallback.Options SINGLE_USE = ClickCallback.Options.builder()
             .uses(1)
             .lifetime(Duration.ofMinutes(5))
             .build();
 
+    private final GameCraftPlugin plugin;
     private final GameScheduler scheduler;
 
-    public DialogMenuService(GameScheduler scheduler) {
+    public DialogMenuService(GameCraftPlugin plugin, GameScheduler scheduler) {
+        this.plugin = plugin;
         this.scheduler = scheduler;
     }
 
@@ -47,14 +48,14 @@ public final class DialogMenuService implements MenuService {
             List<ActionButton> buttons = new ArrayList<>();
             for (MenuOption option : menu.options()) {
                 if (option.id().equals("status") || option.id().equals("board") || option.id().startsWith("info:")) {
-                    bodies.add(DialogBody.plainMessage(MINI.deserialize(option.title())));
+                    bodies.add(DialogBody.plainMessage(parse(playerId, option.title())));
                     for (String line : option.description()) {
-                        bodies.add(DialogBody.plainMessage(MINI.deserialize(line)));
+                        bodies.add(DialogBody.plainMessage(parse(playerId, line)));
                     }
                     continue;
                 }
-                Component label = MINI.deserialize(option.title());
-                Component tooltip = joinDescription(option.description());
+                Component label = parse(playerId, option.title());
+                Component tooltip = joinDescription(playerId, option.description());
                 ActionButton.Builder buttonBuilder = ActionButton.builder(label)
                         .width(200)
                         .action(DialogAction.customClick((view, audience) -> selectedOption.accept(option.id()), SINGLE_USE));
@@ -62,7 +63,7 @@ public final class DialogMenuService implements MenuService {
                 buttons.add(buttonBuilder.build());
             }
 
-            DialogBase.Builder baseBuilder = DialogBase.builder(MINI.deserialize(menu.title()))
+            DialogBase.Builder baseBuilder = DialogBase.builder(parse(playerId, menu.title()))
                     .canCloseWithEscape(true)
                     .pause(false)
                     .afterAction(DialogBase.DialogAfterAction.CLOSE);
@@ -106,12 +107,16 @@ public final class DialogMenuService implements MenuService {
         return SINGLE_USE;
     }
 
-    private static Component joinDescription(List<String> lines) {
+    private Component parse(UUID playerId, String mini) {
+        return plugin.miniMessage().parse(mini, playerId);
+    }
+
+    private Component joinDescription(UUID playerId, List<String> lines) {
         if (lines == null || lines.isEmpty()) return null;
         Component result = Component.empty();
         for (int i = 0; i < lines.size(); i++) {
             if (i > 0) result = result.append(Component.newline());
-            result = result.append(MINI.deserialize(lines.get(i)));
+            result = result.append(parse(playerId, lines.get(i)));
         }
         return result;
     }

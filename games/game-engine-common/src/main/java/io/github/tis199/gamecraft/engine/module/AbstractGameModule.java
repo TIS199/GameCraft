@@ -9,6 +9,8 @@ import io.github.tis199.gamecraft.api.MatchTimerConfig;
 import io.github.tis199.gamecraft.api.MenuOption;
 import io.github.tis199.gamecraft.engine.timer.MatchTimer;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -18,8 +20,10 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.IntConsumer;
+import java.util.function.Supplier;
 
 /** Platform-neutral world-scene, normalized-action, seat-identity, timer, HUD, and toast helpers for game modules. */
 public abstract class AbstractGameModule implements GameModule {
@@ -31,9 +35,16 @@ public abstract class AbstractGameModule implements GameModule {
         t.setDaemon(true);
         return t;
     });
+    private static final ThreadLocal<Deque<Runnable>> SYNC_TRAMPOLINE = new ThreadLocal<>();
 
     protected GameCraftServices services;
     private final Map<UUID, ScheduledFuture<?>> activeTimerTasks = new ConcurrentHashMap<>();
+    private final Map<UUID, ScheduledFuture<?>> activeDelayTasks = new ConcurrentHashMap<>();
+
+    @Override
+    public String author() {
+        return "TIS199";
+    }
 
     @Override
     public void onLoad(GameModuleContext context) {
@@ -63,7 +74,10 @@ public abstract class AbstractGameModule implements GameModule {
     protected void closeScene(GameSession session) {
         if (session != null) {
             stopMatchTimer(session.sessionId());
-            services.boards().clear(session.sessionId());
+            cancelDelayed(session.sessionId());
+            if (services != null && services.boards() != null) {
+                services.boards().clear(session.sessionId());
+            }
         }
     }
 
@@ -71,7 +85,10 @@ public abstract class AbstractGameModule implements GameModule {
         for (UUID sid : List.copyOf(activeTimerTasks.keySet())) {
             stopMatchTimer(sid);
         }
-        if (services != null && services.sessions() != null) {
+        for (UUID sid : List.copyOf(activeDelayTasks.keySet())) {
+            cancelDelayed(sid);
+        }
+        if (services != null && services.sessions() != null && services.boards() != null) {
             services.sessions().getActiveSessions().stream()
                     .filter(session -> session.moduleId().equals(descriptor().id()))
                     .forEach(session -> services.boards().clear(session.sessionId()));
@@ -90,42 +107,43 @@ public abstract class AbstractGameModule implements GameModule {
         UUID sid = session.sessionId();
         stopMatchTimer(sid);
         ScheduledFuture<?> future = TIMER_POOL.scheduleAtFixedRate(() -> {
-            if (isInactive(session)) {
-                stopMatchTimer(sid);
-                return;
-            }
-            MatchTimer.TickResult res = timer.tick(System.nanoTime());
-            if (!res.secondChanged() && !res.timedOutNow()) return;
-            Runnable dispatch = () -> {
+            try {
                 if (isInactive(session)) {
                     stopMatchTimer(sid);
                     return;
                 }
-                if (res.timedOutNow()) {
-                    session.playSound(null, "minecraft:block.note_block.bass", 0.85f, 0.7f);
-                    if (onTimeout != null) onTimeout.accept(res.timedOutSeat());
-                    return;
-                }
-                UUID target = timer.config().mode() == MatchTimerConfig.Mode.MATCH_LIMIT
-                        ? null
-                        : humanAt(session, res.timedOutSeat());
-                if (res.warningSeconds() > 0) {
-                    String warnLabel = res.warningSeconds() + " seconds remaining!";
-                    session.playSound(target, "minecraft:block.note_block.pling", 0.75f, 1.35f);
-                    toast(session, target, "table-" + session.moduleId(),
-                            "<#FF6B6B><bold>⏱ Low Time (" + res.warningSeconds() + "s)!</bold></#FF6B6B>",
-                            "<#FFD43B>" + warnLabel + "</#FFD43B>", "warning");
-                } else if (res.urgentTick()) {
-                    session.playSound(target, "minecraft:block.note_block.hat", 0.65f, 1.45f);
-                    session.sendActionBar(target, "<bold><#FF6B6B>⚠ HURRY! "
-                            + MatchTimerConfig.formatClock(res.remainingMs()) + " remaining!</#FF6B6B></bold>");
-                }
-                if (onSecondTick != null) onSecondTick.run();
-            };
-            if (services != null && services.scheduler() != null) {
-                services.scheduler().runGlobal(dispatch);
-            } else {
-                dispatch.run();
+                MatchTimer.TickResult res = timer.tick(System.nanoTime());
+                if (!res.secondChanged() && !res.timedOutNow()) return;
+                Runnable dispatch = () -> {
+                    if (isInactive(session)) {
+                        stopMatchTimer(sid);
+                        return;
+                    }
+                    if (res.timedOutNow()) {
+                        session.playSound(null, "minecraft:block.note_block.bass", 0.85f, 0.7f);
+                        if (onTimeout != null) onTimeout.accept(res.timedOutSeat());
+                        return;
+                    }
+                    boolean isMatchLimit = timer.config().mode() == MatchTimerConfig.Mode.MATCH_LIMIT;
+                    UUID target = isMatchLimit ? null : humanAt(session, res.timedOutSeat());
+                    if (isMatchLimit || target != null) {
+                        if (res.warningSeconds() > 0) {
+                            String warnLabel = res.warningSeconds() + " seconds remaining!";
+                            session.playSound(target, "minecraft:block.note_block.pling", 0.75f, 1.35f);
+                            toast(session, target, "table-" + session.moduleId(),
+                                    "<#FF6B6B><bold>⏱ Low Time (" + res.warningSeconds() + "s)!</bold></#FF6B6B>",
+                                    "<#FFD43B>" + warnLabel + "</#FFD43B>", "warning");
+                        } else if (res.urgentTick()) {
+                            session.playSound(target, "minecraft:block.note_block.hat", 0.65f, 1.45f);
+                            session.sendActionBar(target, "<bold><#FF6B6B>⚠ HURRY! "
+                                    + MatchTimerConfig.formatClock(res.remainingMs()) + " remaining!</#FF6B6B></bold>");
+                        }
+                    }
+                    if (onSecondTick != null) onSecondTick.run();
+                };
+                runOnMain(dispatch);
+            } catch (Throwable ignored) {
+                // Never allow an uncaught exception to terminate the shared timer executor.
             }
         }, 250L, 250L, TimeUnit.MILLISECONDS);
         ScheduledFuture<?> prev = activeTimerTasks.put(sid, future);
@@ -136,6 +154,45 @@ public abstract class AbstractGameModule implements GameModule {
         if (sessionId == null) return;
         ScheduledFuture<?> future = activeTimerTasks.remove(sessionId);
         if (future != null) future.cancel(false);
+    }
+
+    /** Schedules a single paced delayed action on the main server thread (e.g., natural bot thinking delay). */
+    protected void scheduleDelayed(GameSession session, long delayMs, Runnable action) {
+        if (session == null || action == null) return;
+        UUID sid = session.sessionId();
+        cancelDelayed(sid);
+        if (delayMs <= 0L || services == null || services.scheduler() == null) {
+            runTrampolined(() -> {
+                if (!isInactive(session)) action.run();
+            });
+            return;
+        }
+        ScheduledFuture<?> future = TIMER_POOL.schedule(() -> {
+            try {
+                activeDelayTasks.remove(sid);
+                if (isInactive(session)) return;
+                runOnMain(() -> {
+                    if (!isInactive(session)) action.run();
+                });
+            } catch (Throwable ignored) { }
+        }, delayMs, TimeUnit.MILLISECONDS);
+        ScheduledFuture<?> prev = activeDelayTasks.put(sid, future);
+        if (prev != null) prev.cancel(false);
+    }
+
+    protected void cancelDelayed(UUID sessionId) {
+        if (sessionId == null) return;
+        ScheduledFuture<?> future = activeDelayTasks.remove(sessionId);
+        if (future != null) future.cancel(false);
+    }
+
+    protected void runOnMain(Runnable task) {
+        if (task == null) return;
+        if (services != null && services.scheduler() != null) {
+            services.scheduler().runGlobal(task);
+        } else {
+            runTrampolined(task);
+        }
     }
 
     /** Formats a short start announcement tag if the timer is enabled, or empty string when unlimited. */
@@ -172,10 +229,50 @@ public abstract class AbstractGameModule implements GameModule {
     }
 
     protected void runBot(Runnable work) {
+        if (work == null) return;
         if (services != null && services.scheduler() != null) {
             services.scheduler().runAsync(work);
         } else {
-            work.run();
+            runTrampolined(work);
+        }
+    }
+
+    /** Computes bot decision off-thread, then applies the result safely on the main server thread. */
+    protected <T> void runBotAsync(GameSession session, Supplier<T> computeAsync, Consumer<T> applyOnMain) {
+        if (session == null || computeAsync == null || applyOnMain == null) return;
+        if (services != null && services.scheduler() != null) {
+            services.scheduler().runAsync(() -> {
+                if (isInactive(session)) return;
+                T result = computeAsync.get();
+                runOnMain(() -> {
+                    if (!isInactive(session)) applyOnMain.accept(result);
+                });
+            });
+        } else {
+            runTrampolined(() -> {
+                if (isInactive(session)) return;
+                T result = computeAsync.get();
+                if (!isInactive(session)) applyOnMain.accept(result);
+            });
+        }
+    }
+
+    private static void runTrampolined(Runnable work) {
+        Deque<Runnable> queue = SYNC_TRAMPOLINE.get();
+        if (queue != null) {
+            queue.addLast(work);
+            return;
+        }
+        queue = new ArrayDeque<>();
+        queue.addLast(work);
+        SYNC_TRAMPOLINE.set(queue);
+        try {
+            int guard = 0;
+            while (!queue.isEmpty() && ++guard < 256) {
+                queue.pollFirst().run();
+            }
+        } finally {
+            SYNC_TRAMPOLINE.remove();
         }
     }
 
@@ -193,7 +290,7 @@ public abstract class AbstractGameModule implements GameModule {
             try {
                 if (Integer.parseInt(seats[playerIndex].trim()) == seat) return session.players().get(playerIndex);
             } catch (NumberFormatException ignored) {
-                return null;
+                // Skip malformed seat index and inspect remaining mappings
             }
         }
         return null;

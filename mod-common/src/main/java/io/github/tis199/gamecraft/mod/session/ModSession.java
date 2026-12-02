@@ -59,6 +59,7 @@ public final class ModSession implements GameSession {
 
     @Override public UUID sessionId() { return sessionId; }
     @Override public String moduleId() { return module.descriptor().id(); }
+    public GameModule module() { return module; }
     @Override public List<UUID> players() { return players; }
     @Override public int totalPlayers() { return totalPlayers; }
     @Override public String difficulty() { return difficulty; }
@@ -82,7 +83,8 @@ public final class ModSession implements GameSession {
         try {
             module.onPlayerAction(action);
         } catch (RuntimeException exception) {
-            platform.logger().warning("Game module '" + moduleId() + "' failed action: " + exception.getMessage());
+            platform.logger().log(java.util.logging.Level.WARNING,
+                    "Game module '" + moduleId() + "' failed action", exception);
             end(null);
         }
     }
@@ -190,7 +192,7 @@ public final class ModSession implements GameSession {
         String gameName = module.descriptor().displayName();
         String resolvedWinner = winner != null ? playerName(winner)
                 : (winnerDisplayName != null && !winnerDisplayName.isBlank() ? winnerDisplayName : null);
-        String icon = "table-" + moduleId().toLowerCase(Locale.ROOT);
+        String icon = io.github.tis199.gamecraft.mod.furniture.ModFurnitureManager.tableModelFor(moduleId());
 
         if (resolvedWinner != null) {
             broadcastPersonalized(viewerId -> {
@@ -249,7 +251,8 @@ public final class ModSession implements GameSession {
         try {
             module.onSessionEnd(this);
         } catch (RuntimeException exception) {
-            platform.logger().warning("Game module '" + moduleId() + "' failed onSessionEnd: " + exception.getMessage());
+            platform.logger().log(java.util.logging.Level.WARNING,
+                    "Game module '" + moduleId() + "' failed onSessionEnd", exception);
         } finally {
             manager.notifyMatchEnded(this);
             manager.removeSession(sessionId);

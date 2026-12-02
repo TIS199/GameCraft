@@ -4,8 +4,11 @@ import io.github.tis199.gamecraft.api.GameAction;
 import io.github.tis199.gamecraft.api.GameSession;
 import io.github.tis199.gamecraft.api.GameSessionState;
 import io.github.tis199.gamecraft.api.MenuOption;
+import io.github.tis199.gamecraft.mod.text.GameCraftIcons;
+import io.github.tis199.gamecraft.mod.text.MiniMessageParser;
 import io.github.tis199.gamecraft.paper.GameCraftPlugin;
 import io.github.tis199.gamecraft.paper.menu.DialogMenuService;
+import io.github.tis199.gamecraft.paper.module.GameModuleManager;
 import io.github.tis199.gamecraft.paper.platform.PaperScheduler;
 import io.papermc.paper.dialog.Dialog;
 import io.papermc.paper.registry.data.dialog.ActionButton;
@@ -31,7 +34,7 @@ import java.util.UUID;
 
 /**
  * Full Bedrock / Geyser / Floodgate gameplay bridge for Paper.
- * Allows Bedrock players to play all 8 GameCraft games solo, vs CPU, or cross-play with Java players
+ * Allows Bedrock players to play all official &amp; 3rd-party GameCraft games solo, vs CPU, or cross-play
  * using Cumulus SimpleForms (with custom Bedrock .mcpack item icons) or Geyser-translated Paper Dialogs.
  */
 public final class BedrockBridge {
@@ -52,9 +55,6 @@ public final class BedrockBridge {
         return plugin.getConfig().getBoolean("bedrock.require-resource-pack", true);
     }
 
-    /**
-     * Detects Bedrock players whether Geyser/Floodgate runs directly on Paper OR on a front-end Velocity/Bungee proxy.
-     */
     public boolean isBedrockPlayer(UUID playerId) {
         if (playerId == null || !isEnabled()) return false;
         if (isFloodgateXuidUuid(playerId)) return true;
@@ -88,35 +88,36 @@ public final class BedrockBridge {
                 .filter(o -> o.id().equals("status") || o.id().equals("board"))
                 .findFirst().orElse(null);
         List<MenuOption> actions = playableOptions(options, yourTurn);
-        boolean flipChess = "chess".equals(session.moduleId()) && session.seatOf(player.getUniqueId()) == 1;
-        String bodyText = formatBoardSummary(session.moduleId(), title, status, yourTurn, actions.size(), flipChess);
+        boolean blackChess = "chess".equals(session.moduleId()) && session.seatOf(player.getUniqueId()) == 1;
+        String bodyText = formatBoardSummary(session.moduleId(), title, status, yourTurn, actions.size(), blackChess);
 
-        if (trySendCumulusForm(player.getUniqueId(), session, title, bodyText, actions, actionType)) {
+        if (trySendCumulusForm(player.getUniqueId(), session, title, bodyText, actions, actionType, blackChess)) {
             return;
         }
-        // Fallback for proxy-only Geyser setups without Floodgate-Spigot: Geyser 2.11+ translates Paper Dialogs to Bedrock Forms!
         openFallbackDialog(player, session, title, bodyText, actions, actionType);
     }
 
     private boolean trySendCumulusForm(UUID playerId, GameSession session, String title,
-                                       String bodyText, List<MenuOption> actions, String actionType) {
+                                       String bodyText, List<MenuOption> actions, String actionType,
+                                       boolean blackChessSide) {
         try {
             boolean floodgateReady = Bukkit.getPluginManager().isPluginEnabled("floodgate");
             boolean geyserReady = Bukkit.getPluginManager().isPluginEnabled("Geyser-Spigot");
             if (!floodgateReady && !geyserReady) return false;
 
+            String cleanTitle = cleanBedrockText(title == null || title.isBlank() ? session.moduleId() : title);
             SimpleForm.Builder form = SimpleForm.builder()
-                    .title("GameCraft • " + (title == null || title.isBlank() ? session.moduleId() : title))
+                    .title("GameCraft • " + cleanTitle)
                     .content(bodyText);
 
             List<String> choiceIds = new ArrayList<>();
             for (MenuOption opt : actions) {
                 choiceIds.add(opt.id());
-                String label = opt.title();
+                String label = cleanBedrockText(opt.title());
                 if (!opt.description().isEmpty() && !opt.description().get(0).isBlank()) {
-                    label = label + "\n§7" + opt.description().get(0);
+                    label = label + "\n§7" + cleanBedrockText(opt.description().get(0));
                 }
-                String iconPath = iconPathForOption(session.moduleId(), opt);
+                String iconPath = iconPathForOption(session.moduleId(), opt, blackChessSide);
                 if (iconPath != null) {
                     form.button(label, FormImage.Type.PATH, iconPath);
                 } else {
@@ -157,7 +158,7 @@ public final class BedrockBridge {
                                     String bodyText, List<MenuOption> actions, String actionType) {
         UUID playerId = player.getUniqueId();
         UUID sessionId = session.sessionId();
-        String safeTitle = (title == null || title.isBlank()) ? session.moduleId() : title;
+        String safeTitle = cleanBedrockText((title == null || title.isBlank()) ? session.moduleId() : title);
         List<DialogBody> body = new ArrayList<>();
         for (String paragraph : bodyText.split("\n\n")) {
             if (!paragraph.isBlank()) {
@@ -182,7 +183,7 @@ public final class BedrockBridge {
         List<ActionButton> buttons = new ArrayList<>();
         for (MenuOption opt : actions) {
             String choice = opt.id();
-            buttons.add(ActionButton.builder(Component.text(opt.title(), NamedTextColor.YELLOW))
+            buttons.add(ActionButton.builder(Component.text(cleanBedrockText(opt.title()), NamedTextColor.YELLOW))
                     .width(160)
                     .action(DialogAction.customClick((view, audience) -> {
                         GameSession active = plugin.services().sessions().getSession(sessionId).orElse(null);
@@ -231,11 +232,11 @@ public final class BedrockBridge {
     public static String formatBoardSummary(String gameId, String title, MenuOption status, boolean yourTurn,
                                             int actionCount, boolean flipBoard) {
         StringBuilder sb = new StringBuilder();
-        sb.append(yourTurn ? "§a§l✦ YOUR TURN" : "§e§l⏳ WAITING FOR TURN");
-        if (title != null && !title.isBlank()) sb.append(" §8• §b").append(title);
+        sb.append(yourTurn ? "§a§l* YOUR TURN" : "§e§l[WAIT] WAITING FOR TURN");
+        if (title != null && !title.isBlank()) sb.append(" §8• §b").append(cleanBedrockText(title));
         sb.append("§r\n\n");
         if (status != null) {
-            sb.append("§6§l").append(status.title()).append("§r\n");
+            sb.append("§6§l").append(cleanBedrockText(status.title())).append("§r\n");
             List<String> lines = "chess".equalsIgnoreCase(gameId)
                     ? io.github.tis199.gamecraft.mod.board2d.Rhea2DBoardEngine.orientChessBoardLines(status.description(), flipBoard)
                     : status.description();
@@ -245,9 +246,9 @@ public final class BedrockBridge {
                         || line.matches("Seat \\d+ pieces:.*")) {
                     continue;
                 }
-                String cleaned = line
+                String cleaned = cleanBedrockText(line
                         .replaceFirst("^Seat \\d+\\s*•\\s*", "• ")
-                        .replaceAll("\\s*\\[#\\d+\\]$", "");
+                        .replaceAll("\\s*\\[#\\d+\\]$", ""));
                 sb.append(cleaned.startsWith("> ") || cleaned.startsWith("▶ ") ? "§a" : "§f")
                         .append(cleaned).append("§r\n");
             }
@@ -259,26 +260,53 @@ public final class BedrockBridge {
         return sb.toString();
     }
 
+    private static String cleanBedrockText(String raw) {
+        if (raw == null || raw.isEmpty()) return "";
+        return GameCraftIcons.toFallbackText(MiniMessageParser.plainText(raw));
+    }
+
     public static String iconPathForOption(String gameId, MenuOption option) {
+        return iconPathForOption(gameId, option, false);
+    }
+
+    public static String iconPathForOption(String gameId, MenuOption option, boolean blackChessSide) {
         String id = option.id();
+        String chessSide = blackChessSide ? "chess_black_" : "chess_white_";
         String safe = switch (id) {
             case "roll" -> "dice";
             case "uno" -> "uno_call";
             case "pass" -> "uno_pass";
-            case "draw" -> gameId.equals("uno") ? "uno_draw_pile" : "solitaire_deck";
+            case "draw" -> "uno".equals(gameId) ? "uno_draw_pile" : "solitaire_deck";
             case "buy" -> "action_buy";
             case "skip" -> "action_skip";
             case "end" -> "action_end";
             case "cancel", "cancel-promotion", "vback", "rback", "back" -> "action_cancel";
+            case "hit" -> "action_hit";
+            case "stand" -> "action_stand";
+            case "double" -> "action_double";
+            case "split" -> "action_split";
+            case "deal" -> "action_deal";
+            case "insurance" -> "action_insurance";
+            case "surrender" -> "action_surrender";
             case "wild:red" -> "uno_wild_red";
             case "wild:yellow" -> "uno_wild_yellow";
             case "wild:green" -> "uno_wild_green";
             case "wild:blue" -> "uno_wild_blue";
-            case "promote:q" -> "chess_white_queen";
-            case "promote:r" -> "chess_white_rook";
-            case "promote:b" -> "chess_white_bishop";
-            case "promote:n" -> "chess_white_knight";
+            case "promote:q" -> chessSide + "queen";
+            case "promote:r" -> chessSide + "rook";
+            case "promote:b" -> chessSide + "bishop";
+            case "promote:n" -> chessSide + "knight";
             default -> {
+                if (id.startsWith("bet:")) {
+                    String amt = id.substring(4);
+                    yield switch (amt) {
+                        case "10", "25", "50", "100", "250" -> "blackjack_chip_" + amt;
+                        default -> "blackjack_chip_50";
+                    };
+                }
+                if (id.startsWith("play:") && "uno".equals(gameId)) {
+                    yield "uno_draw_pile";
+                }
                 if (id.startsWith("destination:") || id.startsWith("to:") || id.startsWith("wt:") || id.startsWith("wf:") || id.startsWith("tf:")) {
                     yield "chess_move_marker";
                 }
@@ -288,7 +316,10 @@ public final class BedrockBridge {
                 if (id.matches("v[1-9]")) {
                     yield "sudoku_" + id.substring(1);
                 }
-                yield "table_" + gameId.toLowerCase(Locale.ROOT).replace('-', '_');
+                String normGame = gameId == null ? "" : gameId.toLowerCase(Locale.ROOT);
+                yield GameModuleManager.isOfficialId(normGame)
+                        ? "table_" + normGame.replace('-', '_')
+                        : "table_generic";
             }
         };
         return "textures/items/gamecraft_" + safe + ".png";

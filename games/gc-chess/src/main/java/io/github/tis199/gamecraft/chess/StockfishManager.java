@@ -20,11 +20,11 @@ public final class StockfishManager implements AutoCloseable {
     public synchronized UciEngine getOrCreateEngine(String id, EngineConfig config) throws IOException {
         UciEngine existing = engines.get(id);
         if (existing != null) return existing;
-        UciEngine engine = new UciEngine(id, config);
+        UciEngine engine = new UciEngine("stockfish", config);
         try {
             engine.start();
             engines.put(id, engine);
-            logger.info("Started verified Stockfish UCI engine for " + id + ".");
+            logger.info("Started verified Stockfish UCI engine for session " + id + ".");
             return engine;
         } catch (IOException exception) {
             engine.close();
@@ -32,7 +32,13 @@ public final class StockfishManager implements AutoCloseable {
         }
     }
 
-    public void closeAll() {
+    public synchronized void closeEngine(String id) {
+        if (id == null) return;
+        UciEngine engine = engines.remove(id);
+        if (engine != null) engine.close();
+    }
+
+    public synchronized void closeAll() {
         engines.values().forEach(UciEngine::close);
         engines.clear();
     }

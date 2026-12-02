@@ -59,37 +59,49 @@ class BedrockAndProxyBridgeTest {
     }
 
     @Test
-    void everyBedrockOptionIconResolvesToAnExistingMcpackPng() {
-        List<String> games = List.of("chess", "ludo", "chinese-checkers", "checkers", "monopoly", "uno", "solitaire", "sudoku");
+    void everyBedrockOptionIconResolvesToAnExistingMcpackPngIncludingBlackjackAndThirdParty() {
+        List<String> games = List.of("chess", "ludo", "chinese-checkers", "checkers",
+                "monopoly", "uno", "solitaire", "sudoku", "blackjack", "custom-3p-game");
         List<String> sampleActionIds = List.of(
                 "roll", "uno", "pass", "draw", "buy", "skip", "end", "cancel",
+                "hit", "stand", "double", "split", "deal", "insurance", "surrender",
+                "bet:10", "bet:25", "bet:50", "bet:100", "bet:250",
                 "wild:red", "wild:yellow", "wild:green", "wild:blue",
                 "promote:q", "promote:r", "promote:b", "promote:n",
-                "destination:e4", "square:e2", "v9", "play:0"
+                "destination:e4", "square:e2", "v9", "play:0", "custom-action"
         );
         for (String game : games) {
             for (String actionId : sampleActionIds) {
-                String relPath = BedrockBridge.iconPathForOption(game, new MenuOption(actionId, actionId, List.of()));
-                assertTrue(Files.isRegularFile(BEDROCK_ROOT.resolve(relPath)),
-                        "Missing Bedrock form button icon for " + game + "/" + actionId + ": " + relPath);
+                for (boolean blackSide : new boolean[]{false, true}) {
+                    String relPath = BedrockBridge.iconPathForOption(game, new MenuOption(actionId, actionId, List.of()), blackSide);
+                    assertTrue(Files.isRegularFile(BEDROCK_ROOT.resolve(relPath)),
+                            "Missing Bedrock form button icon for " + game + "/" + actionId + ": " + relPath);
+                }
             }
         }
     }
 
     @Test
-    void proxyMessagingPacketCodecRoundTripsAndRejectsInvalidPayloads() {
+    void proxyMessagingPacketCodecRoundTripsWithOptionalHmacAndRejectsInvalidPayloads() {
         JsonObject original = new JsonObject();
         original.addProperty("protocol", ProxyMessagingService.PROTOCOL);
         original.addProperty("kind", "cross_invite");
         original.addProperty("hostName", "Alice");
-        original.addProperty("gameId", "chess");
+        original.addProperty("gameId", "blackjack");
 
         byte[] bytes = ProxyMessagingService.encodePacket(original);
         assertNotNull(bytes);
         JsonObject decoded = ProxyMessagingService.decodePacket(bytes);
         assertNotNull(decoded);
         assertEquals("cross_invite", decoded.get("kind").getAsString());
-        assertEquals("Alice", decoded.get("hostName").getAsString());
+        assertEquals("blackjack", decoded.get("gameId").getAsString());
+
+        byte[] signed = ProxyMessagingService.encodePacket(original, "super-secret-key");
+        assertNotNull(signed);
+        assertNull(ProxyMessagingService.decodePacket(signed, "wrong-secret"));
+        JsonObject verified = ProxyMessagingService.decodePacket(signed, "super-secret-key");
+        assertNotNull(verified);
+        assertEquals("Alice", verified.get("hostName").getAsString());
 
         assertNull(ProxyMessagingService.decodePacket(null));
         assertNull(ProxyMessagingService.decodePacket(new byte[0]));

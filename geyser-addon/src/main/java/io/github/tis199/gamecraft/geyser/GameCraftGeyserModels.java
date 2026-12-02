@@ -5,7 +5,7 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Authoritative catalog of all 200 GameCraft custom item models shared between Paper (DataComponents.ITEM_MODEL)
+ * Authoritative catalog of all 217 GameCraft custom item models shared between Paper (DataComponents.ITEM_MODEL)
  * and Geyser/Bedrock (CustomItemDefinition v2 + gamecraft-bedrock.mcpack).
  */
 public final class GameCraftGeyserModels {
@@ -24,7 +24,7 @@ public final class GameCraftGeyserModels {
     }
 
     private static List<ModelSpec> buildCatalog() {
-        List<ModelSpec> entries = new ArrayList<>(200);
+        List<ModelSpec> entries = new ArrayList<>(217);
         String[] chessPieces = {"pawn", "knight", "bishop", "rook", "queen", "king"};
         for (int i = 0; i < chessPieces.length; i++) {
             add(entries, 100 + i, "chess-white-" + chessPieces[i]);
@@ -72,12 +72,27 @@ public final class GameCraftGeyserModels {
         add(entries, 906, "action-end");
         add(entries, 907, "action-cancel");
 
-        String[] games = {"chess", "ludo", "chinese-checkers", "checkers", "monopoly", "uno", "solitaire", "sudoku"};
+        String[] games = {"chess", "ludo", "chinese-checkers", "checkers", "monopoly", "uno", "solitaire", "sudoku", "blackjack", "generic"};
         for (int i = 0; i < games.length; i++) {
             add(entries, 910 + i, "table-" + games[i]);
             add(entries, 920 + i, "chair-" + games[i]);
         }
         for (int face = 1; face <= 6; face++) add(entries, 930 + face, "dice-" + face);
+
+        // Blackjack chips, shoe, and action icons (1000..1016)
+        add(entries, 1000, "blackjack-chip-10");
+        add(entries, 1001, "blackjack-chip-25");
+        add(entries, 1002, "blackjack-chip-50");
+        add(entries, 1003, "blackjack-chip-100");
+        add(entries, 1004, "blackjack-chip-250");
+        add(entries, 1005, "blackjack-shoe");
+        add(entries, 1010, "action-hit");
+        add(entries, 1011, "action-stand");
+        add(entries, 1012, "action-double");
+        add(entries, 1013, "action-split");
+        add(entries, 1014, "action-deal");
+        add(entries, 1015, "action-insurance");
+        add(entries, 1016, "action-surrender");
 
         entries.sort((a, b) -> Integer.compare(a.customModelData(), b.customModelData()));
         return Collections.unmodifiableList(entries);

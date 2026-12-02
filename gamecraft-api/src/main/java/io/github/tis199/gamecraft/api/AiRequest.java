@@ -6,7 +6,7 @@ public record AiRequest(String systemPrompt, String prompt, double temperature, 
     public AiRequest {
         Objects.requireNonNull(systemPrompt, "systemPrompt");
         Objects.requireNonNull(prompt, "prompt");
-        if (temperature < 0 || temperature > 2 || maxOutputTokens < 1) {
+        if (!Double.isFinite(temperature) || temperature < 0 || temperature > 2 || maxOutputTokens < 1) {
             throw new IllegalArgumentException("Invalid AI generation settings");
         }
     }

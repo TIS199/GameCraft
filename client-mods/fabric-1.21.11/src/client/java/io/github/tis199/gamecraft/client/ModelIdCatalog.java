@@ -5,11 +5,14 @@ import net.minecraft.util.Identifier;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Generated from the client mod's bundled GameCraft item-model assets. */
+/** Generated from the client mod's bundled GameCraft item-model assets (217 models). */
 public final class ModelIdCatalog {
     private static final String[] MODEL_NAMES = new String[] {
-            "action-buy", "action-cancel", "action-end", "action-skip", "card-edge",
-            "chair-checkers", "chair-chess", "chair-chinese-checkers", "chair-ludo", "chair-monopoly", "chair-solitaire", "chair-sudoku", "chair-uno",
+            "action-buy", "action-cancel", "action-deal", "action-double", "action-end",
+            "action-hit", "action-insurance", "action-skip", "action-split", "action-stand", "action-surrender",
+            "blackjack-chip-10", "blackjack-chip-25", "blackjack-chip-50", "blackjack-chip-100", "blackjack-chip-250", "blackjack-shoe",
+            "card-edge",
+            "chair-blackjack", "chair-checkers", "chair-chess", "chair-chinese-checkers", "chair-generic", "chair-ludo", "chair-monopoly", "chair-solitaire", "chair-sudoku", "chair-uno",
             "checkers-black-king", "checkers-black-man", "checkers-red-king", "checkers-red-man",
             "chess-black-bishop", "chess-black-king", "chess-black-knight", "chess-black-pawn", "chess-black-queen", "chess-black-rook",
             "chess-move-marker", "chess-selected-marker", "chess-white-bishop", "chess-white-king", "chess-white-knight", "chess-white-pawn", "chess-white-queen", "chess-white-rook",
@@ -18,14 +21,14 @@ public final class ModelIdCatalog {
             "ludo-blue", "ludo-green", "ludo-red", "ludo-yellow",
             "monopoly-hotel", "monopoly-house", "monopoly-token-blue", "monopoly-token-green", "monopoly-token-purple", "monopoly-token-red", "monopoly-token-white", "monopoly-token-yellow",
             "solitaire-deck", "solitaire-slot",
-            "table-checkers", "table-chess", "table-chinese-checkers", "table-leg", "table-ludo", "table-monopoly", "table-solitaire", "table-sudoku", "table-uno", "table-wood",
+            "table-blackjack", "table-checkers", "table-chess", "table-chinese-checkers", "table-generic", "table-leg", "table-ludo", "table-monopoly", "table-solitaire", "table-sudoku", "table-uno", "table-wood",
             "uno-call", "uno-draw-pile", "uno-pass", "uno-wild-blue", "uno-wild-green", "uno-wild-red", "uno-wild-yellow"
     };
 
     private ModelIdCatalog() { }
 
     public static List<Identifier> all() {
-        ArrayList<Identifier> result = new ArrayList<>(200);
+        ArrayList<Identifier> result = new ArrayList<>(217);
         for (String name : MODEL_NAMES) result.add(Identifier.of("gamecraft", name));
         for (int d = 1; d <= 9; d++) {
             result.add(Identifier.of("gamecraft", "sudoku-" + d));

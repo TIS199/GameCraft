@@ -50,10 +50,14 @@ class SqliteStorageLeaderboardTest {
             assertTrue(foundByName.get().countryChosen());
             assertEquals(ProfileStatsStore.RenderMode.MODE_2D, foundByName.get().renderMode());
 
-            // Record 2 PvP Chess wins for Alice vs Bob + 1 vs-Computer Checkers win for Bob
+            // Record 2 PvP Chess wins for Alice vs Bob + duplicate matchId (must be ignored!) + 1 vs-Computer Checkers win for Bob
             long now = System.currentTimeMillis();
+            UUID match1 = UUID.randomUUID();
             db.recordMatch(new ProfileStatsStore.MatchOutcome(
-                    UUID.randomUUID(), "chess", true, alice, "Alice",
+                    match1, "chess", true, alice, "Alice",
+                    List.of(alice, bob), List.of("Alice", "Bob"), 180L, now)).toCompletableFuture().join();
+            db.recordMatch(new ProfileStatsStore.MatchOutcome(
+                    match1, "chess", true, alice, "Alice",
                     List.of(alice, bob), List.of("Alice", "Bob"), 180L, now)).toCompletableFuture().join();
             db.recordMatch(new ProfileStatsStore.MatchOutcome(
                     UUID.randomUUID(), "chess", true, alice, "Alice",

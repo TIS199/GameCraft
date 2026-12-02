@@ -6,6 +6,8 @@ import io.github.tis199.gamecraft.mod.flag.CountryCatalog;
 import io.github.tis199.gamecraft.mod.stats.ProfileStatsStore;
 import org.bukkit.plugin.java.JavaPlugin;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -14,6 +16,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -23,25 +26,29 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.Executor;
 
 /**
- * Hardened SQLite (WAL + busy_timeout + write lock) &amp; MariaDB database layer for GameCraft Paper.
- * Manages module KV storage, player profiles (country flags, 2D/3D render mode), ELO ratings,
- * per-game &amp; overall leaderboards, and match history with versioned schema migrations.
+ * Hardened SQLite (WAL + busy_timeout + connection reuse) &amp; MariaDB (bounded connection reuse) database layer.
  */
 public final class JdbcStorageService implements StorageService, ProfileStatsStore, AutoCloseable {
-    private static final int SCHEMA_VERSION = 2;
+    private static final int SCHEMA_VERSION = 3;
+    private static final int MAX_MARIADB_POOL = 4;
     private static final Gson GSON = new Gson();
 
     private final JavaPlugin plugin;
     private final Executor executor;
+    private final Path sqlitePath;
     private final String jdbcUrl;
     private final String username;
     private final String password;
     private final boolean mariadb;
-    private final Object sqliteWriteLock = new Object();
+    private final Object sqliteLock = new Object();
+    private final Deque<Connection> mariaPool = new ConcurrentLinkedDeque<>();
     private final Map<UUID, PlayerProfile> profileCache = new ConcurrentHashMap<>();
+    private Connection sqliteConnection;
+    private volatile boolean closed;
 
     public JdbcStorageService(JavaPlugin plugin, Executor executor) {
         this.plugin = plugin;
@@ -53,17 +60,19 @@ public final class JdbcStorageService implements StorageService, ProfileStatsSto
             if (!dbPath.startsWith(plugin.getDataFolder().toPath().normalize())) {
                 throw new IllegalArgumentException("storage.sqlite-file must stay inside the plugin folder");
             }
+            this.sqlitePath = dbPath;
             this.jdbcUrl = "jdbc:sqlite:" + dbPath;
             this.username = "";
             this.password = "";
             this.mariadb = false;
         } else if (type.equals("mariadb")) {
+            this.sqlitePath = null;
             String host = plugin.getConfig().getString("storage.mariadb.host", "127.0.0.1");
             int port = plugin.getConfig().getInt("storage.mariadb.port", 3306);
             String database = plugin.getConfig().getString("storage.mariadb.database", "gamecraft");
             boolean ssl = plugin.getConfig().getBoolean("storage.mariadb.use-ssl", false);
             this.jdbcUrl = "jdbc:mariadb://" + host + ":" + port + "/" + database
-                    + "?useUnicode=true&characterEncoding=utf8&connectTimeout=5000&socketTimeout=10000&sslMode="
+                    + "?useUnicode=true&connectTimeout=5000&socketTimeout=10000&sslMode="
                     + (ssl ? "verify-full" : "disable");
             this.username = plugin.getConfig().getString("storage.mariadb.username", "gamecraft");
             this.password = plugin.getConfig().getString("storage.mariadb.password", "");
@@ -77,7 +86,8 @@ public final class JdbcStorageService implements StorageService, ProfileStatsSto
     JdbcStorageService(Path sqliteFile, Executor executor) {
         this.plugin = null;
         this.executor = executor;
-        this.jdbcUrl = "jdbc:sqlite:" + sqliteFile.toAbsolutePath().normalize();
+        this.sqlitePath = sqliteFile.toAbsolutePath().normalize();
+        this.jdbcUrl = "jdbc:sqlite:" + this.sqlitePath;
         this.username = "";
         this.password = "";
         this.mariadb = false;
@@ -88,24 +98,27 @@ public final class JdbcStorageService implements StorageService, ProfileStatsSto
     }
 
     public void initialize() throws SQLException {
+        if (!mariadb && sqlitePath != null && sqlitePath.getParent() != null) {
+            try {
+                Files.createDirectories(sqlitePath.getParent());
+            } catch (IOException ex) {
+                throw new SQLException("Could not create SQLite parent directory", ex);
+            }
+        }
         try {
             Class.forName(mariadb ? "org.mariadb.jdbc.Driver" : "org.sqlite.JDBC");
         } catch (ClassNotFoundException ex) {
             throw new SQLException("JDBC driver missing for " + (mariadb ? "MariaDB" : "SQLite"), ex);
         }
-        runWrite(connection -> {
+        String blobCol = mariadb ? "MEDIUMBLOB" : "BLOB";
+        String tableSuffix = mariadb ? " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci" : "";
+        withConnection(connection -> {
             try (Statement st = connection.createStatement()) {
-                if (!mariadb) {
-                    st.execute("PRAGMA journal_mode=WAL");
-                    st.execute("PRAGMA synchronous=NORMAL");
-                    st.execute("PRAGMA busy_timeout=5000");
-                    st.execute("PRAGMA foreign_keys=ON");
-                }
                 st.executeUpdate("CREATE TABLE IF NOT EXISTS gc_schema_version ("
-                        + "version INT PRIMARY KEY, applied_at BIGINT NOT NULL)");
+                        + "version INT PRIMARY KEY, applied_at BIGINT NOT NULL)" + tableSuffix);
                 st.executeUpdate("CREATE TABLE IF NOT EXISTS gc_module_data ("
                         + "namespace VARCHAR(64) NOT NULL, data_key VARCHAR(191) NOT NULL, "
-                        + "data_value BLOB NOT NULL, PRIMARY KEY(namespace, data_key))");
+                        + "data_value " + blobCol + " NOT NULL, PRIMARY KEY(namespace, data_key))" + tableSuffix);
                 st.executeUpdate("CREATE TABLE IF NOT EXISTS gc_players ("
                         + "player_uuid VARCHAR(36) PRIMARY KEY, "
                         + "player_name VARCHAR(32) NOT NULL, "
@@ -113,7 +126,7 @@ public final class JdbcStorageService implements StorageService, ProfileStatsSto
                         + "country_chosen TINYINT(1) NOT NULL DEFAULT 0, "
                         + "render_mode VARCHAR(12) NOT NULL DEFAULT 'AUTO', "
                         + "first_seen BIGINT NOT NULL, "
-                        + "updated_at BIGINT NOT NULL)");
+                        + "updated_at BIGINT NOT NULL)" + tableSuffix);
                 st.executeUpdate("CREATE TABLE IF NOT EXISTS gc_player_stats ("
                         + "player_uuid VARCHAR(36) NOT NULL, "
                         + "game_id VARCHAR(32) NOT NULL, "
@@ -125,7 +138,7 @@ public final class JdbcStorageService implements StorageService, ProfileStatsSto
                         + "win_streak INT NOT NULL DEFAULT 0, "
                         + "best_streak INT NOT NULL DEFAULT 0, "
                         + "last_played BIGINT NOT NULL DEFAULT 0, "
-                        + "PRIMARY KEY(player_uuid, game_id))");
+                        + "PRIMARY KEY(player_uuid, game_id))" + tableSuffix);
                 st.executeUpdate("CREATE TABLE IF NOT EXISTS gc_match_history ("
                         + "match_id VARCHAR(36) PRIMARY KEY, "
                         + "game_id VARCHAR(32) NOT NULL, "
@@ -134,7 +147,8 @@ public final class JdbcStorageService implements StorageService, ProfileStatsSto
                         + "winner_name VARCHAR(64), "
                         + "participants_json TEXT NOT NULL, "
                         + "duration_seconds BIGINT NOT NULL DEFAULT 0, "
-                        + "finished_at BIGINT NOT NULL)");
+                        + "finished_at BIGINT NOT NULL)" + tableSuffix);
+                createIndexQuietly(st, "CREATE INDEX IF NOT EXISTS idx_gc_players_name ON gc_players(player_name)");
                 createIndexQuietly(st, "CREATE INDEX IF NOT EXISTS idx_gc_stats_game_elo ON gc_player_stats(game_id, elo_rating DESC, wins DESC)");
                 createIndexQuietly(st, "CREATE INDEX IF NOT EXISTS idx_gc_stats_game_wins ON gc_player_stats(game_id, wins DESC, elo_rating DESC)");
                 createIndexQuietly(st, "CREATE INDEX IF NOT EXISTS idx_gc_history_game_time ON gc_match_history(game_id, finished_at DESC)");
@@ -154,20 +168,18 @@ public final class JdbcStorageService implements StorageService, ProfileStatsSto
     private void createIndexQuietly(Statement st, String sql) {
         try {
             st.executeUpdate(mariadb ? sql.replace("IF NOT EXISTS ", "") : sql);
-        } catch (SQLException ignored) {
-            // MariaDB older than 10.1 throws duplicate key name if index already exists.
-        }
+        } catch (SQLException ignored) { }
     }
 
-    /** Non-blocking profile snapshot for main/entity threads (falls back to default until async load finishes). */
+    /** Non-blocking profile snapshot for main/entity threads (does NOT leak offline UUIDs into cache). */
     public PlayerProfile getCachedProfile(UUID playerId, String fallbackName) {
+        String safeName = fallbackName == null ? "Player" : fallbackName;
         if (playerId == null) {
-            return new PlayerProfile(new UUID(0, 0), fallbackName == null ? "Player" : fallbackName,
-                    CountryCatalog.EARTH, false, RenderMode.AUTO, 0L);
+            return new PlayerProfile(new UUID(0, 0), safeName, CountryCatalog.EARTH, false, RenderMode.AUTO, 0L);
         }
-        return profileCache.computeIfAbsent(playerId, id -> new PlayerProfile(
-                id, fallbackName == null ? "Player" : fallbackName,
-                CountryCatalog.EARTH, false, RenderMode.AUTO, 0L));
+        PlayerProfile cached = profileCache.get(playerId);
+        if (cached != null) return cached;
+        return new PlayerProfile(playerId, safeName, CountryCatalog.EARTH, false, RenderMode.AUTO, 0L);
     }
 
     public void evictProfile(UUID playerId) {
@@ -182,14 +194,17 @@ public final class JdbcStorageService implements StorageService, ProfileStatsSto
         String ns = checkedNamespace(namespace);
         String k = checkedKey(key);
         return CompletableFuture.supplyAsync(() -> {
-            try (Connection connection = connect();
-                 PreparedStatement ps = connection.prepareStatement(
-                         "SELECT data_value FROM gc_module_data WHERE namespace=? AND data_key=?")) {
-                ps.setString(1, ns);
-                ps.setString(2, k);
-                try (ResultSet rs = ps.executeQuery()) {
-                    return rs.next() ? Optional.of(rs.getBytes(1)) : Optional.empty();
-                }
+            try {
+                return withConnection(connection -> {
+                    try (PreparedStatement ps = connection.prepareStatement(
+                            "SELECT data_value FROM gc_module_data WHERE namespace=? AND data_key=?")) {
+                        ps.setString(1, ns);
+                        ps.setString(2, k);
+                        try (ResultSet rs = ps.executeQuery()) {
+                            return rs.next() ? Optional.of(rs.getBytes(1)) : Optional.empty();
+                        }
+                    }
+                });
             } catch (SQLException ex) {
                 throw new IllegalStateException("GameCraft storage read failed", ex);
             }
@@ -208,7 +223,7 @@ public final class JdbcStorageService implements StorageService, ProfileStatsSto
                     : "INSERT INTO gc_module_data(namespace,data_key,data_value) VALUES(?,?,?) "
                     + "ON CONFLICT(namespace,data_key) DO UPDATE SET data_value=excluded.data_value";
             try {
-                runWrite(connection -> {
+                withConnection(connection -> {
                     try (PreparedStatement ps = connection.prepareStatement(sql)) {
                         ps.setString(1, ns);
                         ps.setString(2, k);
@@ -229,7 +244,7 @@ public final class JdbcStorageService implements StorageService, ProfileStatsSto
         String k = checkedKey(key);
         return CompletableFuture.runAsync(() -> {
             try {
-                runWrite(connection -> {
+                withConnection(connection -> {
                     try (PreparedStatement ps = connection.prepareStatement(
                             "DELETE FROM gc_module_data WHERE namespace=? AND data_key=?")) {
                         ps.setString(1, ns);
@@ -245,14 +260,14 @@ public final class JdbcStorageService implements StorageService, ProfileStatsSto
     }
 
     // -------------------------------------------------------------------------
-    // ProfileStatsStore (Profiles, Flags, 2D/3D Mode, ELO, Leaderboards, History)
+    // ProfileStatsStore
     // -------------------------------------------------------------------------
     @Override
     public CompletionStage<PlayerProfile> loadOrCreateProfile(UUID playerId, String playerName) {
         String safeName = (playerName == null || playerName.isBlank()) ? "Player" : trimName(playerName);
         return CompletableFuture.supplyAsync(() -> {
             try {
-                PlayerProfile loaded = runWrite(connection -> {
+                PlayerProfile loaded = withConnection(connection -> {
                     PlayerProfile existing = selectProfile(connection, playerId);
                     long now = System.currentTimeMillis();
                     if (existing != null) {
@@ -308,7 +323,7 @@ public final class JdbcStorageService implements StorageService, ProfileStatsSto
                     : "INSERT INTO gc_players(player_uuid,player_name,country_code,country_chosen,render_mode,first_seen,updated_at) VALUES(?,?,?,1,'AUTO',?,?) "
                     + "ON CONFLICT(player_uuid) DO UPDATE SET player_name=excluded.player_name, country_code=excluded.country_code, country_chosen=1, updated_at=excluded.updated_at";
             try {
-                runWrite(connection -> {
+                withConnection(connection -> {
                     try (PreparedStatement ps = connection.prepareStatement(sql)) {
                         ps.setString(1, playerId.toString());
                         ps.setString(2, safeName);
@@ -340,7 +355,7 @@ public final class JdbcStorageService implements StorageService, ProfileStatsSto
                     : "INSERT INTO gc_players(player_uuid,player_name,country_code,country_chosen,render_mode,first_seen,updated_at) VALUES(?,?,'EARTH',0,?,?,?) "
                     + "ON CONFLICT(player_uuid) DO UPDATE SET player_name=excluded.player_name, render_mode=excluded.render_mode, updated_at=excluded.updated_at";
             try {
-                runWrite(connection -> {
+                withConnection(connection -> {
                     try (PreparedStatement ps = connection.prepareStatement(sql)) {
                         ps.setString(1, playerId.toString());
                         ps.setString(2, safeName);
@@ -366,26 +381,45 @@ public final class JdbcStorageService implements StorageService, ProfileStatsSto
             String game = outcome.gameId().toLowerCase(Locale.ROOT);
             long now = outcome.finishedAt() > 0 ? outcome.finishedAt() : System.currentTimeMillis();
             try {
-                runWrite(connection -> {
+                withConnection(connection -> {
                     boolean prevAuto = connection.getAutoCommit();
                     connection.setAutoCommit(false);
                     try {
+                        // Insert match history first to deduplicate matchId atomically before mutating stats!
+                        String histSql = mariadb
+                                ? "INSERT IGNORE INTO gc_match_history(match_id,game_id,pvp,winner_uuid,winner_name,participants_json,duration_seconds,finished_at) VALUES(?,?,?,?,?,?,?,?)"
+                                : "INSERT OR IGNORE INTO gc_match_history(match_id,game_id,pvp,winner_uuid,winner_name,participants_json,duration_seconds,finished_at) VALUES(?,?,?,?,?,?,?,?)";
+                        int inserted;
+                        try (PreparedStatement ps = connection.prepareStatement(histSql)) {
+                            ps.setString(1, outcome.matchId().toString());
+                            ps.setString(2, game);
+                            ps.setInt(3, outcome.pvp() ? 1 : 0);
+                            ps.setString(4, outcome.winnerId() == null ? null : outcome.winnerId().toString());
+                            ps.setString(5, outcome.winnerName());
+                            ps.setString(6, GSON.toJson(outcome.participantNames()));
+                            ps.setLong(7, Math.max(0L, outcome.durationSeconds()));
+                            ps.setLong(8, now);
+                            inserted = ps.executeUpdate();
+                        }
+                        if (inserted == 0) {
+                            connection.commit();
+                            return null;
+                        }
+
                         Map<UUID, PlayerGameStats> current = new HashMap<>();
                         for (UUID pid : outcome.humanPlayers()) {
-                            current.put(pid, selectPlayerGameStats(connection, pid, game));
+                            current.put(pid, selectPlayerGameStats(connection, pid, game, mariadb));
                         }
                         Map<UUID, Integer> nextElos = new HashMap<>();
                         if (outcome.pvp() && outcome.humanPlayers().size() >= 2) {
-                            int avg = (int) Math.round(current.values().stream()
-                                    .mapToInt(s -> s != null ? s.eloRating() : 1000).average().orElse(1000));
                             for (UUID pid : outcome.humanPlayers()) {
                                 int curElo = current.get(pid) != null ? current.get(pid).eloRating() : 1000;
                                 double score = outcome.winnerId() == null ? 0.5 : (pid.equals(outcome.winnerId()) ? 1.0 : 0.0);
-                                int oppElo = outcome.humanPlayers().size() == 2
-                                        ? outcome.humanPlayers().stream().filter(id -> !id.equals(pid))
-                                                .mapToInt(id -> current.get(id) != null ? current.get(id).eloRating() : 1000)
-                                                .findFirst().orElse(1000)
-                                        : avg;
+                                // Compute opponent average strictly excluding pid itself!
+                                int oppElo = (int) Math.round(outcome.humanPlayers().stream()
+                                        .filter(id -> !id.equals(pid))
+                                        .mapToInt(id -> current.get(id) != null ? current.get(id).eloRating() : 1000)
+                                        .average().orElse(1000.0));
                                 nextElos.put(pid, ProfileStatsStore.computeElo(curElo, oppElo, score)[0]);
                             }
                         }
@@ -424,21 +458,6 @@ public final class JdbcStorageService implements StorageService, ProfileStatsSto
                                 ps.executeUpdate();
                             }
                         }
-
-                        String histSql = mariadb
-                                ? "INSERT IGNORE INTO gc_match_history(match_id,game_id,pvp,winner_uuid,winner_name,participants_json,duration_seconds,finished_at) VALUES(?,?,?,?,?,?,?,?)"
-                                : "INSERT OR IGNORE INTO gc_match_history(match_id,game_id,pvp,winner_uuid,winner_name,participants_json,duration_seconds,finished_at) VALUES(?,?,?,?,?,?,?,?)";
-                        try (PreparedStatement ps = connection.prepareStatement(histSql)) {
-                            ps.setString(1, outcome.matchId().toString());
-                            ps.setString(2, game);
-                            ps.setInt(3, outcome.pvp() ? 1 : 0);
-                            ps.setString(4, outcome.winnerId() == null ? null : outcome.winnerId().toString());
-                            ps.setString(5, outcome.winnerName());
-                            ps.setString(6, GSON.toJson(outcome.participantNames()));
-                            ps.setLong(7, Math.max(0L, outcome.durationSeconds()));
-                            ps.setLong(8, now);
-                            ps.executeUpdate();
-                        }
                         connection.commit();
                     } catch (SQLException ex) {
                         connection.rollback();
@@ -457,24 +476,26 @@ public final class JdbcStorageService implements StorageService, ProfileStatsSto
     @Override
     public CompletionStage<Optional<PlayerGameStats>> loadPlayerStats(UUID playerId, String gameId) {
         return CompletableFuture.supplyAsync(() -> {
-            try (Connection connection = connect()) {
-                if ("overall".equalsIgnoreCase(gameId)) {
-                    String sql = "SELECT p.player_name, p.country_code, SUM(s.wins), SUM(s.losses), SUM(s.draws), "
-                            + "SUM(s.games_played), ROUND(AVG(s.elo_rating)), MAX(s.win_streak), MAX(s.best_streak), MAX(s.last_played) "
-                            + "FROM gc_player_stats s LEFT JOIN gc_players p ON p.player_uuid = s.player_uuid "
-                            + "WHERE s.player_uuid=? GROUP BY s.player_uuid, p.player_name, p.country_code";
-                    try (PreparedStatement ps = connection.prepareStatement(sql)) {
-                        ps.setString(1, playerId.toString());
-                        try (ResultSet rs = ps.executeQuery()) {
-                            if (!rs.next()) return Optional.empty();
-                            return Optional.of(new PlayerGameStats(playerId,
-                                    nonNull(rs.getString(1), "Player"), nonNull(rs.getString(2), CountryCatalog.EARTH),
-                                    "overall", rs.getInt(3), rs.getInt(4), rs.getInt(5), rs.getInt(6),
-                                    (int) Math.round(rs.getDouble(7)), rs.getInt(8), rs.getInt(9), rs.getLong(10)));
+            try {
+                return withConnection(connection -> {
+                    if ("overall".equalsIgnoreCase(gameId)) {
+                        String sql = "SELECT p.player_name, p.country_code, SUM(s.wins), SUM(s.losses), SUM(s.draws), "
+                                + "SUM(s.games_played), ROUND(AVG(s.elo_rating)), MAX(s.win_streak), MAX(s.best_streak), MAX(s.last_played) "
+                                + "FROM gc_player_stats s LEFT JOIN gc_players p ON p.player_uuid = s.player_uuid "
+                                + "WHERE s.player_uuid=? GROUP BY s.player_uuid, p.player_name, p.country_code";
+                        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+                            ps.setString(1, playerId.toString());
+                            try (ResultSet rs = ps.executeQuery()) {
+                                if (!rs.next()) return Optional.empty();
+                                return Optional.of(new PlayerGameStats(playerId,
+                                        nonNull(rs.getString(1), "Player"), nonNull(rs.getString(2), CountryCatalog.EARTH),
+                                        "overall", rs.getInt(3), rs.getInt(4), rs.getInt(5), rs.getInt(6),
+                                        (int) Math.round(rs.getDouble(7)), rs.getInt(8), rs.getInt(9), rs.getLong(10)));
+                            }
                         }
                     }
-                }
-                return Optional.ofNullable(selectPlayerGameStats(connection, playerId, gameId.toLowerCase(Locale.ROOT)));
+                    return Optional.ofNullable(selectPlayerGameStats(connection, playerId, gameId.toLowerCase(Locale.ROOT), false));
+                });
             } catch (SQLException ex) {
                 logWarn("Failed to query player stats: " + ex.getMessage());
                 return Optional.empty();
@@ -485,25 +506,30 @@ public final class JdbcStorageService implements StorageService, ProfileStatsSto
     @Override
     public CompletionStage<List<PlayerGameStats>> loadAllPlayerStats(UUID playerId) {
         return CompletableFuture.supplyAsync(() -> {
-            List<PlayerGameStats> list = new ArrayList<>();
             String sql = "SELECT s.game_id, p.player_name, p.country_code, s.wins, s.losses, s.draws, s.games_played, "
                     + "s.elo_rating, s.win_streak, s.best_streak, s.last_played "
                     + "FROM gc_player_stats s LEFT JOIN gc_players p ON p.player_uuid = s.player_uuid "
                     + "WHERE s.player_uuid=? ORDER BY s.wins DESC, s.elo_rating DESC";
-            try (Connection connection = connect(); PreparedStatement ps = connection.prepareStatement(sql)) {
-                ps.setString(1, playerId.toString());
-                try (ResultSet rs = ps.executeQuery()) {
-                    while (rs.next()) {
-                        list.add(new PlayerGameStats(playerId,
-                                nonNull(rs.getString(2), "Player"), nonNull(rs.getString(3), CountryCatalog.EARTH),
-                                rs.getString(1), rs.getInt(4), rs.getInt(5), rs.getInt(6), rs.getInt(7),
-                                rs.getInt(8), rs.getInt(9), rs.getInt(10), rs.getLong(11)));
+            try {
+                return withConnection(connection -> {
+                    List<PlayerGameStats> list = new ArrayList<>();
+                    try (PreparedStatement ps = connection.prepareStatement(sql)) {
+                        ps.setString(1, playerId.toString());
+                        try (ResultSet rs = ps.executeQuery()) {
+                            while (rs.next()) {
+                                list.add(new PlayerGameStats(playerId,
+                                        nonNull(rs.getString(2), "Player"), nonNull(rs.getString(3), CountryCatalog.EARTH),
+                                        rs.getString(1), rs.getInt(4), rs.getInt(5), rs.getInt(6), rs.getInt(7),
+                                        rs.getInt(8), rs.getInt(9), rs.getInt(10), rs.getLong(11)));
+                            }
+                        }
                     }
-                }
+                    return List.copyOf(list);
+                });
             } catch (SQLException ex) {
                 logWarn("Failed to query player game stats: " + ex.getMessage());
+                return List.of();
             }
-            return List.copyOf(list);
         }, executor);
     }
 
@@ -513,7 +539,6 @@ public final class JdbcStorageService implements StorageService, ProfileStatsSto
         int safeOff = Math.max(0, offset);
         boolean overall = gameId == null || gameId.isBlank() || "overall".equalsIgnoreCase(gameId);
         return CompletableFuture.supplyAsync(() -> {
-            List<PlayerGameStats> out = new ArrayList<>();
             String orderBy = switch (sort == null ? LeaderboardSort.ELO : sort) {
                 case WINS -> "total_wins DESC, avg_elo DESC";
                 case WINRATE -> "win_rate DESC, total_wins DESC";
@@ -535,24 +560,30 @@ public final class JdbcStorageService implements StorageService, ProfileStatsSto
                     + "(CASE WHEN s.games_played > 0 THEN (1.0 * s.wins / s.games_played) ELSE 0 END) AS win_rate "
                     + "FROM gc_player_stats s LEFT JOIN gc_players p ON p.player_uuid = s.player_uuid "
                     + "WHERE s.game_id=? ORDER BY " + orderBy + " LIMIT ? OFFSET ?";
-            try (Connection connection = connect(); PreparedStatement ps = connection.prepareStatement(sql)) {
-                int idx = 1;
-                if (!overall) ps.setString(idx++, gameId.toLowerCase(Locale.ROOT));
-                ps.setInt(idx++, safeLim);
-                ps.setInt(idx, safeOff);
-                try (ResultSet rs = ps.executeQuery()) {
-                    while (rs.next()) {
-                        out.add(new PlayerGameStats(UUID.fromString(rs.getString(1)),
-                                nonNull(rs.getString(2), "Player"), nonNull(rs.getString(3), CountryCatalog.EARTH),
-                                overall ? "overall" : gameId.toLowerCase(Locale.ROOT),
-                                rs.getInt(4), rs.getInt(5), rs.getInt(6), rs.getInt(7),
-                                (int) Math.round(rs.getDouble(8)), rs.getInt(9), rs.getInt(10), rs.getLong(11)));
+            try {
+                return withConnection(connection -> {
+                    List<PlayerGameStats> out = new ArrayList<>();
+                    try (PreparedStatement ps = connection.prepareStatement(sql)) {
+                        int idx = 1;
+                        if (!overall) ps.setString(idx++, gameId.toLowerCase(Locale.ROOT));
+                        ps.setInt(idx++, safeLim);
+                        ps.setInt(idx, safeOff);
+                        try (ResultSet rs = ps.executeQuery()) {
+                            while (rs.next()) {
+                                out.add(new PlayerGameStats(UUID.fromString(rs.getString(1)),
+                                        nonNull(rs.getString(2), "Player"), nonNull(rs.getString(3), CountryCatalog.EARTH),
+                                        overall ? "overall" : gameId.toLowerCase(Locale.ROOT),
+                                        rs.getInt(4), rs.getInt(5), rs.getInt(6), rs.getInt(7),
+                                        (int) Math.round(rs.getDouble(8)), rs.getInt(9), rs.getInt(10), rs.getLong(11)));
+                            }
+                        }
                     }
-                }
+                    return List.copyOf(out);
+                });
             } catch (SQLException ex) {
                 logWarn("Failed to load leaderboard: " + ex.getMessage());
+                return List.of();
             }
-            return List.copyOf(out);
         }, executor);
     }
 
@@ -575,32 +606,35 @@ public final class JdbcStorageService implements StorageService, ProfileStatsSto
         }
         String query = playerName.trim();
         return CompletableFuture.supplyAsync(() -> {
-            try (Connection connection = connect();
-                 PreparedStatement ps = connection.prepareStatement(
-                         "SELECT player_uuid, player_name, country_code, country_chosen, render_mode, updated_at "
-                                 + "FROM gc_players WHERE LOWER(player_name)=LOWER(?) ORDER BY updated_at DESC LIMIT 1")) {
-                ps.setString(1, query);
-                try (ResultSet rs = ps.executeQuery()) {
-                    if (!rs.next()) return Optional.empty();
-                    return Optional.of(new PlayerProfile(
-                            UUID.fromString(rs.getString(1)),
-                            nonNull(rs.getString(2), query),
-                            CountryCatalog.normalize(rs.getString(3)),
-                            rs.getInt(4) != 0,
-                            RenderMode.parse(rs.getString(5)),
-                            rs.getLong(6)));
-                }
+            try {
+                return withConnection(connection -> {
+                    try (PreparedStatement ps = connection.prepareStatement(
+                            "SELECT player_uuid, player_name, country_code, country_chosen, render_mode, updated_at "
+                                    + "FROM gc_players WHERE LOWER(player_name)=LOWER(?) ORDER BY updated_at DESC LIMIT 1")) {
+                        ps.setString(1, query);
+                        try (ResultSet rs = ps.executeQuery()) {
+                            if (!rs.next()) return Optional.empty();
+                            return Optional.of(new PlayerProfile(
+                                    UUID.fromString(rs.getString(1)),
+                                    nonNull(rs.getString(2), query),
+                                    CountryCatalog.normalize(rs.getString(3)),
+                                    rs.getInt(4) != 0,
+                                    RenderMode.parse(rs.getString(5)),
+                                    rs.getLong(6)));
+                        }
+                    }
+                });
             } catch (SQLException | IllegalArgumentException ex) {
                 return Optional.empty();
             }
         }, executor);
     }
 
-    private PlayerGameStats selectPlayerGameStats(Connection connection, UUID playerId, String gameId) throws SQLException {
+    private PlayerGameStats selectPlayerGameStats(Connection connection, UUID playerId, String gameId, boolean forUpdate) throws SQLException {
         String sql = "SELECT p.player_name, p.country_code, s.wins, s.losses, s.draws, s.games_played, "
                 + "s.elo_rating, s.win_streak, s.best_streak, s.last_played "
                 + "FROM gc_player_stats s LEFT JOIN gc_players p ON p.player_uuid = s.player_uuid "
-                + "WHERE s.player_uuid=? AND s.game_id=?";
+                + "WHERE s.player_uuid=? AND s.game_id=?" + (forUpdate ? " FOR UPDATE" : "");
         try (PreparedStatement ps = connection.prepareStatement(sql)) {
             ps.setString(1, playerId.toString());
             ps.setString(2, gameId);
@@ -619,28 +653,62 @@ public final class JdbcStorageService implements StorageService, ProfileStatsSto
         T run(Connection connection) throws SQLException;
     }
 
-    private <T> T runWrite(SqlWork<T> work) throws SQLException {
+    private <T> T withConnection(SqlWork<T> work) throws SQLException {
+        if (closed) throw new SQLException("GameCraft storage is closed");
         if (!mariadb) {
-            synchronized (sqliteWriteLock) {
-                try (Connection conn = connect()) {
-                    return work.run(conn);
+            synchronized (sqliteLock) {
+                if (closed) throw new SQLException("GameCraft storage is closed");
+                if (sqliteConnection == null || sqliteConnection.isClosed()) {
+                    Connection conn = DriverManager.getConnection(jdbcUrl);
+                    try (Statement st = conn.createStatement()) {
+                        st.execute("PRAGMA journal_mode=WAL");
+                        st.execute("PRAGMA synchronous=NORMAL");
+                        st.execute("PRAGMA busy_timeout=5000");
+                        st.execute("PRAGMA foreign_keys=ON");
+                    }
+                    sqliteConnection = conn;
                 }
+                return work.run(sqliteConnection);
             }
         }
-        try (Connection conn = connect()) {
+        Connection conn = borrowMariaConnection();
+        boolean broken = false;
+        try {
             return work.run(conn);
+        } catch (SQLException ex) {
+            broken = true;
+            throw ex;
+        } finally {
+            releaseMariaConnection(conn, broken);
         }
     }
 
-    private Connection connect() throws SQLException {
-        if (!mariadb) {
-            Connection conn = DriverManager.getConnection(jdbcUrl);
-            try (Statement st = conn.createStatement()) {
-                st.execute("PRAGMA busy_timeout=5000");
-            }
-            return conn;
+    private Connection borrowMariaConnection() throws SQLException {
+        while (true) {
+            Connection pooled = mariaPool.pollFirst();
+            if (pooled == null) break;
+            try {
+                if (!pooled.isClosed() && pooled.isValid(2)) {
+                    return pooled;
+                }
+            } catch (SQLException ignored) { }
+            try { pooled.close(); } catch (SQLException ignored) { }
         }
         return DriverManager.getConnection(jdbcUrl, username, password);
+    }
+
+    private void releaseMariaConnection(Connection conn, boolean broken) {
+        if (conn == null) return;
+        if (broken || closed || mariaPool.size() >= MAX_MARIADB_POOL) {
+            try { conn.close(); } catch (SQLException ignored) { }
+            return;
+        }
+        try {
+            if (!conn.getAutoCommit()) conn.setAutoCommit(true);
+            mariaPool.offerFirst(conn);
+        } catch (SQLException ignored) {
+            try { conn.close(); } catch (SQLException ignored2) { }
+        }
     }
 
     private void logWarn(String message) {
@@ -671,6 +739,17 @@ public final class JdbcStorageService implements StorageService, ProfileStatsSto
 
     @Override
     public void close() {
+        closed = true;
+        synchronized (sqliteLock) {
+            if (sqliteConnection != null) {
+                try { sqliteConnection.close(); } catch (SQLException ignored) { }
+                sqliteConnection = null;
+            }
+        }
+        Connection c;
+        while ((c = mariaPool.pollFirst()) != null) {
+            try { c.close(); } catch (SQLException ignored) { }
+        }
         profileCache.clear();
     }
 }

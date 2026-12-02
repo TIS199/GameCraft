@@ -6,11 +6,13 @@ import io.github.tis199.gamecraft.mod.manifest.ManifestData;
 import io.github.tis199.gamecraft.paper.GameCraftPlugin;
 import net.kyori.adventure.resource.ResourcePackInfo;
 import net.kyori.adventure.resource.ResourcePackRequest;
-import net.kyori.adventure.text.minimessage.MiniMessage;
+import net.kyori.adventure.text.Component;
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -21,48 +23,30 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.regex.Pattern;
 
 /**
- * Delivers the unified Java resource pack (2D Rhea board fonts + 249 country flags + 200 3D models).
- *
- * <p>Supports {@code resource-pack.source}:
- * <ul>
- *   <li>{@code manifest} (default): prompts players using the URL &amp; SHA-1 from {@code manifest.xml}
- *       (falling back to {@code custom} / {@code public-url} if configured).</li>
- *   <li>{@code custom}: uses {@code resource-pack.public-url} + {@code resource-pack.sha1}.</li>
- *   <li>{@code self-hosted}: serves the embedded {@code packs/gamecraft-resource-pack.zip} over HTTP.</li>
- *   <li>{@code disabled}: disables automatic prompting.</li>
- * </ul>
+ * Delivers the unified Java resource pack (2D Rhea board fonts + 64 custom emoji icons + 249 country flags + 217 3D models).
  */
 public final class ResourcePackService implements Listener, AutoCloseable {
     private static final String RESOURCE = "packs/gamecraft-resource-pack.zip";
     private static final String ROUTE = "/gamecraft.zip";
-    private static final MiniMessage MINI = MiniMessage.miniMessage();
     private static final Pattern SHA1_HEX = Pattern.compile("^[a-fA-F0-9]{40}$");
 
     private final GameCraftPlugin plugin;
-    private final byte[] embeddedPack;
-    private final String embeddedSha1Hex;
+    private final Set<UUID> waitingForManifestPrompt = ConcurrentHashMap.newKeySet();
+    private volatile byte[] embeddedPack;
+    private volatile String embeddedSha1Hex = "";
     private HttpServer http;
     private ExecutorService httpExecutor;
 
     public ResourcePackService(GameCraftPlugin plugin) {
         this.plugin = plugin;
-        byte[] loaded = readPack();
-        this.embeddedPack = loaded;
-        if (loaded != null) {
-            try {
-                this.embeddedSha1Hex = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-1").digest(loaded));
-            } catch (NoSuchAlgorithmException impossible) {
-                throw new IllegalStateException("SHA-1 unavailable", impossible);
-            }
-        } else {
-            this.embeddedSha1Hex = "";
-        }
         startSelfHostIfEnabled();
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
     }
@@ -70,6 +54,18 @@ public final class ResourcePackService implements Listener, AutoCloseable {
     public synchronized void reload() {
         stopSelfHost();
         startSelfHostIfEnabled();
+    }
+
+    private synchronized void ensureEmbeddedPackLoaded() {
+        if (embeddedPack != null) return;
+        byte[] loaded = readPack();
+        if (loaded == null) return;
+        try {
+            this.embeddedSha1Hex = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-1").digest(loaded));
+            this.embeddedPack = loaded;
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException("SHA-1 unavailable", impossible);
+        }
     }
 
     private synchronized void stopSelfHost() {
@@ -88,7 +84,9 @@ public final class ResourcePackService implements Listener, AutoCloseable {
         String source = plugin.getConfig().getString("resource-pack.source", "manifest").trim().toLowerCase(Locale.ROOT);
         boolean hostEnabled = plugin.getConfig().getBoolean("resource-pack.host.enabled", false)
                 || "self-hosted".equals(source);
-        if (!hostEnabled || embeddedPack == null) return;
+        if (!hostEnabled) return;
+        ensureEmbeddedPackLoaded();
+        if (embeddedPack == null) return;
         try {
             String bind = plugin.getConfig().getString("resource-pack.host.bind-address", "0.0.0.0");
             int port = Math.max(1, Math.min(65535, plugin.getConfig().getInt("resource-pack.host.port", 8765)));
@@ -110,12 +108,13 @@ public final class ResourcePackService implements Listener, AutoCloseable {
                 plugin.getLogger().warning("Self-hosted GameCraft resource pack is active on port " + port
                         + ", but resource-pack.public-url is blank or invalid — players will not be prompted until it is set.");
             }
-        } catch (IOException ex) {
+        } catch (IOException | RuntimeException ex) {
             plugin.getLogger().warning("Could not start GameCraft pack HTTP host: " + ex.getMessage());
         }
     }
 
     public String sha1Hex() {
+        if (embeddedSha1Hex.isEmpty()) ensureEmbeddedPackLoaded();
         return embeddedSha1Hex;
     }
 
@@ -147,11 +146,36 @@ public final class ResourcePackService implements Listener, AutoCloseable {
         }
 
         if (validUrl(cfgUrl)) {
+            if ("self-hosted".equals(source)) ensureEmbeddedPackLoaded();
             String sha1 = SHA1_HEX.matcher(cfgSha1).matches() ? cfgSha1.toLowerCase(Locale.ROOT)
                     : ("self-hosted".equals(source) ? embeddedSha1Hex : "");
             return new ResolvedPack(cfgUrl, sha1, cfgRequired, cfgPrompt);
         }
         return null;
+    }
+
+    /** Called once manifest.xml finishes downloading on cold boot so early joiners receive their pack prompt. */
+    public void onManifestLoaded() {
+        if (!plugin.isEnabled() || waitingForManifestPrompt.isEmpty()) return;
+        if (!plugin.getConfig().getBoolean("resource-pack.enabled", true)
+                || !plugin.getConfig().getBoolean("resource-pack.prompt-on-join", true)) {
+            waitingForManifestPrompt.clear();
+            return;
+        }
+        for (UUID playerId : Set.copyOf(waitingForManifestPrompt)) {
+            waitingForManifestPrompt.remove(playerId);
+            Player player = Bukkit.getPlayer(playerId);
+            if (player == null || !player.isOnline()) continue;
+            player.getScheduler().run(plugin, task -> {
+                if (!player.isOnline()) return;
+                if (plugin.getConfig().getBoolean("resource-pack.skip-if-modded", true)
+                        && plugin.boardService() != null
+                        && plugin.boardService().isClientModReady(player.getUniqueId())) {
+                    return;
+                }
+                sendPackPrompt(player);
+            }, null);
+        }
     }
 
     /** Sends the configured Java resource pack prompt to a player (never to Bedrock players). */
@@ -168,9 +192,12 @@ public final class ResourcePackService implements Listener, AutoCloseable {
             String promptText = (resolved.prompt() == null || resolved.prompt().isBlank())
                     ? "Download the GameCraft 2D Boards, Flags & 3D Pieces pack?"
                     : resolved.prompt();
+            Component promptComp = plugin.miniMessage() != null
+                    ? plugin.miniMessage().parse(promptText, player)
+                    : Component.text(promptText);
             ResourcePackRequest request = ResourcePackRequest.resourcePackRequest()
                     .packs(info)
-                    .prompt(MINI.deserialize(promptText))
+                    .prompt(promptComp)
                     .required(resolved.required())
                     .build();
             player.sendResourcePacks(request);
@@ -196,8 +223,18 @@ public final class ResourcePackService implements Listener, AutoCloseable {
                     && plugin.boardService().isClientModReady(player.getUniqueId())) {
                 return;
             }
-            sendPackPrompt(player);
+            if (!sendPackPrompt(player) && "manifest".equalsIgnoreCase(
+                    plugin.getConfig().getString("resource-pack.source", "manifest").trim())
+                    && plugin.manifestService() != null
+                    && plugin.manifestService().cached().isEmpty()) {
+                waitingForManifestPrompt.add(player.getUniqueId());
+            }
         }, null, 35L);
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        waitingForManifestPrompt.remove(event.getPlayer().getUniqueId());
     }
 
     private byte[] readPack() {
@@ -212,10 +249,19 @@ public final class ResourcePackService implements Listener, AutoCloseable {
 
     private void serve(HttpExchange exchange) throws IOException {
         try {
+            if (!ROUTE.equals(exchange.getRequestURI().getPath())) {
+                exchange.sendResponseHeaders(404, -1);
+                return;
+            }
             String method = exchange.getRequestMethod();
             if (!method.equals("GET") && !method.equals("HEAD")) {
                 exchange.getResponseHeaders().set("Allow", "GET, HEAD");
                 exchange.sendResponseHeaders(405, -1);
+                return;
+            }
+            byte[] data = embeddedPack;
+            if (data == null) {
+                exchange.sendResponseHeaders(404, -1);
                 return;
             }
             exchange.getResponseHeaders().set("Content-Type", "application/zip");
@@ -225,8 +271,8 @@ public final class ResourcePackService implements Listener, AutoCloseable {
             if (method.equals("HEAD")) {
                 exchange.sendResponseHeaders(200, -1);
             } else {
-                exchange.sendResponseHeaders(200, embeddedPack.length);
-                try (var out = exchange.getResponseBody()) { out.write(embeddedPack); }
+                exchange.sendResponseHeaders(200, data.length);
+                try (var out = exchange.getResponseBody()) { out.write(data); }
             }
         } finally {
             exchange.close();
@@ -246,6 +292,7 @@ public final class ResourcePackService implements Listener, AutoCloseable {
 
     @Override
     public synchronized void close() {
+        waitingForManifestPrompt.clear();
         stopSelfHost();
     }
 }

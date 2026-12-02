@@ -560,6 +560,12 @@
     "gamecraft_table_sudoku": {
       "textures": "textures/items/gamecraft_table_sudoku"
     },
+    "gamecraft_table_blackjack": {
+      "textures": "textures/items/gamecraft_table_blackjack"
+    },
+    "gamecraft_table_generic": {
+      "textures": "textures/items/gamecraft_table_generic"
+    },
     "gamecraft_chair_chess": {
       "textures": "textures/items/gamecraft_chair_chess"
     },
@@ -584,6 +590,12 @@
     "gamecraft_chair_sudoku": {
       "textures": "textures/items/gamecraft_chair_sudoku"
     },
+    "gamecraft_chair_blackjack": {
+      "textures": "textures/items/gamecraft_chair_blackjack"
+    },
+    "gamecraft_chair_generic": {
+      "textures": "textures/items/gamecraft_chair_generic"
+    },
     "gamecraft_dice_1": {
       "textures": "textures/items/gamecraft_dice_1"
     },
@@ -601,6 +613,45 @@
     },
     "gamecraft_dice_6": {
       "textures": "textures/items/gamecraft_dice_6"
+    },
+    "gamecraft_blackjack_chip_10": {
+      "textures": "textures/items/gamecraft_blackjack_chip_10"
+    },
+    "gamecraft_blackjack_chip_25": {
+      "textures": "textures/items/gamecraft_blackjack_chip_25"
+    },
+    "gamecraft_blackjack_chip_50": {
+      "textures": "textures/items/gamecraft_blackjack_chip_50"
+    },
+    "gamecraft_blackjack_chip_100": {
+      "textures": "textures/items/gamecraft_blackjack_chip_100"
+    },
+    "gamecraft_blackjack_chip_250": {
+      "textures": "textures/items/gamecraft_blackjack_chip_250"
+    },
+    "gamecraft_blackjack_shoe": {
+      "textures": "textures/items/gamecraft_blackjack_shoe"
+    },
+    "gamecraft_action_hit": {
+      "textures": "textures/items/gamecraft_action_hit"
+    },
+    "gamecraft_action_stand": {
+      "textures": "textures/items/gamecraft_action_stand"
+    },
+    "gamecraft_action_double": {
+      "textures": "textures/items/gamecraft_action_double"
+    },
+    "gamecraft_action_split": {
+      "textures": "textures/items/gamecraft_action_split"
+    },
+    "gamecraft_action_deal": {
+      "textures": "textures/items/gamecraft_action_deal"
+    },
+    "gamecraft_action_insurance": {
+      "textures": "textures/items/gamecraft_action_insurance"
+    },
+    "gamecraft_action_surrender": {
+      "textures": "textures/items/gamecraft_action_surrender"
     }
   }
 }

@@ -20,4 +20,10 @@ tasks.test {
 
 tasks.jar {
     archiveBaseName.set("gamecraft-mod-common")
+    manifest {
+        attributes(
+            "FMLModType" to "GAMELIBRARY",
+            "Automatic-Module-Name" to "io.github.tis199.gamecraft.mod"
+        )
+    }
 }

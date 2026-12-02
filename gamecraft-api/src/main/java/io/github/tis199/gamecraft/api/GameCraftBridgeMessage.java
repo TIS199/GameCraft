@@ -64,6 +64,9 @@ public record GameCraftBridgeMessage(Type type, UUID playerId, String requestId,
             if (input.available() != 0) {
                 throw new IOException("Unexpected trailing bridge payload");
             }
+            if (requestId.length() > 64 || payload.length() > MAX_TEXT_LENGTH) {
+                throw new IOException("Bridge message fields exceed allowed length");
+            }
             return new GameCraftBridgeMessage(Type.values()[typeIndex], playerId, requestId, payload);
         }
     }

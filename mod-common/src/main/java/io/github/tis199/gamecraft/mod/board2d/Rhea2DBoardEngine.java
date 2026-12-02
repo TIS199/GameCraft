@@ -16,11 +16,11 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Pure-Java Rhea-engine 2D interactive board renderer for ALL 8 GameCraft games.
+ * Pure-Java Rhea-engine 2D interactive board renderer for all 9 official GameCraft games plus generic 3rd-party games.
  *
  * <p>Uses Rhea's pixel-exact 9px sliced bitmap-font technique ({@code gamecraft:board2d} + {@code U+F000..U+F017})
  * so vanilla Java players on Paper, Fabric, and NeoForge servers play directly inside native Minecraft Dialogs
- * by clicking squares, pieces, cards, dice, and keypad tiles — with zero client mod required.
+ * by clicking squares, pieces, cards, chips, dice, and keypad tiles — with zero client mod required.
  */
 public final class Rhea2DBoardEngine {
     private static final Pattern BOARD_ROW = Pattern.compile("\\|([^|]+)\\|");
@@ -31,6 +31,7 @@ public final class Rhea2DBoardEngine {
     private static final Pattern SOLITAIRE_COL = Pattern.compile("Col\\s+(\\d+):\\s*hidden=(\\d+)\\s*\\|\\s*(.*)");
     private static final Pattern SOLITAIRE_SYMBOL = Pattern.compile("(?i)(10|[2-9]|[ajqk])\\s*([♥♦♣♠])");
     private static final Pattern SOLITAIRE_WORDS = Pattern.compile("(?i)(ace|[2-9]|10|jack|queen|king)\\s+(?:of\\s+)?(hearts|diamonds|clubs|spades)");
+    private static final Pattern BRACKET_CARDS = Pattern.compile("\\[([^\\]]+)\\]");
     private static final int[][] LUDO_TRACK = buildLudoTrack();
 
     private Rhea2DBoardEngine() { }
@@ -59,6 +60,7 @@ public final class Rhea2DBoardEngine {
             case "uno" -> buildUno(sessionId, title, status, options, actionType, yourTurn, clientModInstalled, extraHeaderMini);
             case "solitaire" -> buildSolitaire(sessionId, title, status, options, actionType, yourTurn, clientModInstalled, extraHeaderMini);
             case "sudoku" -> buildSudoku(sessionId, title, options, actionType, yourTurn, clientModInstalled, extraHeaderMini);
+            case "blackjack" -> buildBlackjack(sessionId, title, status, options, actionType, yourTurn, clientModInstalled, extraHeaderMini);
             default -> buildGenericFallback(sessionId, game, title, status, options, actionType, yourTurn, clientModInstalled, extraHeaderMini);
         };
     }
@@ -351,8 +353,17 @@ public final class Rhea2DBoardEngine {
             }
         }
         addStandardButtons(buttons, sid, actionType, optMap, modded, false);
+        String ludoHeader = buildHeader(title, status, yourTurn, extraHeader);
+        if (status != null) {
+            for (String line : status.description()) {
+                if (line.startsWith("Move:")) {
+                    ludoHeader += "\n<#FFD43B>🎲 " + MiniMessageParser.escape(line) + "</#FFD43B>";
+                    break;
+                }
+            }
+        }
         return new Board2DPage("<gradient:#FF6B6B:#51CF66><bold>🎲 Ludo • 2D Board</bold></gradient>",
-                buildHeader(title, status, yourTurn, extraHeader), 160, rows,
+                ludoHeader, 160, rows,
                 canRoll ? "<#51CF66>Click the center die or Roll Dice button!</#51CF66>"
                         : yourTurn ? "<#FFD43B>Click a gold-ringed token to move it.</#FFD43B>"
                         : "<#ADB5BD>Waiting for opponent's turn...</#ADB5BD>", buttons);
@@ -458,7 +469,7 @@ public final class Rhea2DBoardEngine {
                     }
                     continue;
                 }
-                if (line.toLowerCase(Locale.ROOT).contains("bankrupt")) continue;
+                if (line.contains("[BANKRUPT]") || line.toLowerCase(Locale.ROOT).contains("• bankrupt")) continue;
                 posM.reset(line);
                 if (posM.find()) {
                     int seat = Integer.parseInt(posM.group(1)) - 1;
@@ -530,8 +541,17 @@ public final class Rhea2DBoardEngine {
             if (optMap.containsKey("end")) buttons.add(new ModDialogSpec.ButtonSpec("<#74C0FC><bold>✔ End Turn</bold></#74C0FC>", "Finish turn", 110, choiceCmd(sid, actionType, "end"), false));
         }
         addStandardButtons(buttons, sid, actionType, optMap, modded, false);
+        String monoHeader = buildHeader(title, status, yourTurn, extraHeader);
+        if (status != null) {
+            for (String line : status.description()) {
+                if (line.startsWith("Last:")) {
+                    monoHeader += "\n<#FFD43B>🎩 " + MiniMessageParser.escape(line) + "</#FFD43B>";
+                    break;
+                }
+            }
+        }
         return new Board2DPage("<gradient:#51CF66:#FFD43B><bold>🎩 Monopoly • 2D Board</bold></gradient>",
-                buildHeader(title, status, yourTurn, extraHeader), 220, rows,
+                monoHeader, 220, rows,
                 yourTurn ? "<#63E6BE>Click the center dice/pads or buttons below to play your turn.</#63E6BE>"
                         : "<#ADB5BD>Waiting for opponent's turn...</#ADB5BD>", buttons);
     }
@@ -628,8 +648,17 @@ public final class Rhea2DBoardEngine {
             buttons.add(new ModDialogSpec.ButtonSpec("<#FFD43B><bold>⏭ Pass Turn</bold></#FFD43B>", "End turn without playing drawn card", 110, choiceCmd(sid, actionType, "pass"), false));
         }
         addStandardButtons(buttons, sid, actionType, optMap, modded, false);
+        String unoHeader = buildHeader(title, status, yourTurn, extraHeader);
+        if (status != null) {
+            for (String line : status.description()) {
+                if (line.startsWith("Last:")) {
+                    unoHeader += "\n<#FFD43B>🃏 " + MiniMessageParser.escape(line) + "</#FFD43B>";
+                    break;
+                }
+            }
+        }
         return new Board2DPage("<gradient:#FF6B6B:#FFD43B><bold>🃏 UNO • 2D Table & Hand</bold></gradient>",
-                buildHeader(title, status, yourTurn, extraHeader), 230, rows,
+                unoHeader, 230, rows,
                 yourTurn ? "<#51CF66>Click any green-bordered card in your hand to play it, or click the Draw Pile.</#51CF66>"
                         : "<#ADB5BD>Waiting for opponent's move...</#ADB5BD>", buttons);
     }
@@ -889,20 +918,188 @@ public final class Rhea2DBoardEngine {
                         : "<#63E6BE>Click any unlocked square on the 9×9 board to enter a digit.</#63E6BE>", buttons);
     }
 
-    private static Board2DPage buildGenericFallback(UUID sid, String game, String title, MenuOption status,
-                                                    List<MenuOption> options, String actionType,
-                                                    boolean yourTurn, boolean modded, String extraHeader) {
+    // -------------------------------------------------------------------------
+    // 9. BLACKJACK (20x27 Playing Cards + Clickable Casino Action & Chip Pads)
+    // -------------------------------------------------------------------------
+    private static Board2DPage buildBlackjack(UUID sid, String title, MenuOption status, List<MenuOption> options,
+                                              String actionType, boolean yourTurn, boolean modded, String extraHeader) {
+        Map<String, MenuOption> optMap = indexOptions(options);
+        List<String> dealerCards = new ArrayList<>();
+        List<String> activeCards = new ArrayList<>();
+        String rulesLine = "";
+        String dealerText = "Dealer: Waiting for bets";
+        String lastLine = "";
+        List<String> seatLines = new ArrayList<>();
+
+        if (status != null) {
+            for (String line : status.description()) {
+                if (line.startsWith("Rules:")) {
+                    rulesLine = line;
+                } else if (line.startsWith("Dealer:")) {
+                    dealerText = line;
+                    Matcher bm = BRACKET_CARDS.matcher(line);
+                    if (bm.find()) {
+                        for (String tok : bm.group(1).split(",\\s*")) {
+                            if (!tok.isBlank()) dealerCards.add(tok.trim());
+                        }
+                    }
+                } else if (line.startsWith("Last:")) {
+                    lastLine = line;
+                } else if (line.startsWith("> Seat ") || line.startsWith("Seat ")) {
+                    seatLines.add(line);
+                    if (line.startsWith("> Seat ") || activeCards.isEmpty()) {
+                        List<String> extracted = new ArrayList<>();
+                        Matcher bm = BRACKET_CARDS.matcher(line);
+                        while (bm.find()) {
+                            for (String tok : bm.group(1).split(",\\s*")) {
+                                if (!tok.isBlank()) extracted.add(tok.trim());
+                            }
+                        }
+                        if (!extracted.isEmpty()) activeCards = extracted;
+                    }
+                }
+            }
+        }
+
+        List<List<Board2DPage.Span>> rows = new ArrayList<>();
+        // Row block 1 (3 strips = 27px): Dealer's Hand (card sprites or emerald felt slots)
+        int dealerSlots = Math.max(2, Math.min(7, dealerCards.size()));
+        for (int s = 0; s < 3; s++) {
+            List<Board2DPage.Span> row = new ArrayList<>();
+            if (s == 0) row.add(Board2DPage.Span.spacer(8));
+            for (int i = 0; i < dealerSlots; i++) {
+                String tok = i < dealerCards.size() ? dealerCards.get(i) : "";
+                char ch;
+                String hover;
+                if (tok.isEmpty()) {
+                    ch = Board2DGlyphs.strip3(Board2DGlyphs.BLACKJACK_BASE, 0, s);
+                    hover = "<#ADB5BD>Dealer Card Slot</#ADB5BD>";
+                } else if (tok.equals("??")) {
+                    ch = Board2DGlyphs.strip3(Board2DGlyphs.SOLITAIRE_BASE, 52, s);
+                    hover = "<#FFD43B>Dealer Hole Card (Hidden)</#FFD43B>";
+                } else {
+                    ch = Board2DGlyphs.strip3(Board2DGlyphs.SOLITAIRE_BASE, solitaireCardIndex(tok), s);
+                    hover = "<#FFD43B>Dealer: " + MiniMessageParser.escape(tok) + "</#FFD43B>";
+                }
+                row.add(Board2DPage.Span.sprite(Board2DGlyphs.tile(ch), null, hover));
+                if (i + 1 < dealerSlots) row.add(Board2DPage.Span.spacer(3));
+            }
+            if (s == 0) row.add(Board2DPage.Span.spacer(8));
+            rows.add(row);
+        }
+
+        rows.add(List.of(Board2DPage.Span.spacer(4)));
+
+        // Row block 2 (3 strips = 27px): Active Player's Hand
+        int playerSlots = Math.max(2, Math.min(8, activeCards.size()));
+        for (int s = 0; s < 3; s++) {
+            List<Board2DPage.Span> row = new ArrayList<>();
+            if (s == 0) row.add(Board2DPage.Span.spacer(8));
+            for (int i = 0; i < playerSlots; i++) {
+                String tok = i < activeCards.size() ? activeCards.get(i) : "";
+                char ch = tok.isEmpty()
+                        ? Board2DGlyphs.strip3(Board2DGlyphs.BLACKJACK_BASE, 0, s)
+                        : Board2DGlyphs.strip3(Board2DGlyphs.SOLITAIRE_BASE, solitaireCardIndex(tok), s);
+                String hover = tok.isEmpty() ? "<#ADB5BD>Your Card Slot</#ADB5BD>"
+                        : "<#51CF66>Card: " + MiniMessageParser.escape(tok) + "</#51CF66>";
+                row.add(Board2DPage.Span.sprite(Board2DGlyphs.tile(ch), null, hover));
+                if (i + 1 < playerSlots) row.add(Board2DPage.Span.spacer(3));
+            }
+            if (s == 0) row.add(Board2DPage.Span.spacer(8));
+            rows.add(row);
+        }
+
+        // Row block 3 (3 strips = 27px): Interactive Casino Chips or Action Pads
+        List<String[]> pads = new ArrayList<>(); // [optionId, spriteIdx, hoverMini]
+        if (yourTurn) {
+            if (optMap.containsKey("rebet")) pads.add(new String[]{"rebet", "13", "<#CC5DE8><bold>Click: " + MiniMessageParser.escape(optMap.get("rebet").title()) + "</bold></#CC5DE8>"});
+            String[][] chipPads = {{"bet:10","8"},{"bet:25","9"},{"bet:50","10"},{"bet:100","11"},{"bet:250","12"}};
+            for (String[] cp : chipPads) {
+                if (optMap.containsKey(cp[0])) {
+                    pads.add(new String[]{cp[0], cp[1], "<#FFD43B><bold>Click: " + MiniMessageParser.escape(optMap.get(cp[0]).title()) + "</bold></#FFD43B>"});
+                }
+            }
+            String[][] actPads = {
+                    {"hit","1","#51CF66"}, {"stand","2","#FF6B6B"}, {"double","3","#FFD43B"},
+                    {"split","4","#74C0FC"}, {"surrender","7","#ADB5BD"},
+                    {"insurance:yes","6","#63E6BE"}, {"insurance:no","2","#FF8787"},
+                    {"deal","5","#51CF66"}
+            };
+            for (String[] ap : actPads) {
+                if (optMap.containsKey(ap[0])) {
+                    pads.add(new String[]{ap[0], ap[1], "<" + ap[2] + "><bold>Click: " + MiniMessageParser.escape(optMap.get(ap[0]).title()) + "</bold></" + ap[2] + ">"});
+                }
+            }
+        }
+        if (!pads.isEmpty()) {
+            rows.add(List.of(Board2DPage.Span.spacer(4)));
+            for (int s = 0; s < 3; s++) {
+                List<Board2DPage.Span> row = new ArrayList<>();
+                if (s == 0) row.add(Board2DPage.Span.spacer(8));
+                for (int i = 0; i < pads.size(); i++) {
+                    String[] pad = pads.get(i);
+                    int sprite = Integer.parseInt(pad[1]);
+                    row.add(Board2DPage.Span.sprite(
+                            Board2DGlyphs.tile(Board2DGlyphs.strip3(Board2DGlyphs.BLACKJACK_BASE, sprite, s)),
+                            choiceCmd(sid, actionType, pad[0]), pad[2]));
+                    if (i + 1 < pads.size()) row.add(Board2DPage.Span.spacer(3));
+                }
+                if (s == 0) row.add(Board2DPage.Span.spacer(8));
+                rows.add(row);
+            }
+        }
+
         List<ModDialogSpec.ButtonSpec> buttons = new ArrayList<>();
         if (yourTurn) {
             for (MenuOption o : options) {
-                if (o.id().equals("status") || o.id().equals("board")) continue;
+                if (o.id().equals("status")) continue;
+                String color = o.id().equals("hit") || o.id().equals("deal") ? "#51CF66"
+                        : o.id().equals("stand") ? "#FF6B6B"
+                        : o.id().startsWith("bet:") || o.id().equals("double") || o.id().equals("rebet") ? "#FFD43B"
+                        : "#74C0FC";
+                buttons.add(new ModDialogSpec.ButtonSpec(
+                        "<" + color + "><bold>" + MiniMessageParser.escape(o.title()) + "</bold></" + color + ">",
+                        o.description().isEmpty() ? "" : o.description().get(0),
+                        115, choiceCmd(sid, actionType, o.id()), false));
+            }
+        }
+        addStandardButtons(buttons, sid, actionType, optMap, modded, false);
+
+        StringBuilder header = new StringBuilder(buildHeader(title, status, yourTurn, extraHeader));
+        if (!rulesLine.isEmpty()) header.append("\n<#ADB5BD>").append(MiniMessageParser.escape(rulesLine)).append("</#ADB5BD>");
+        header.append("\n<#FFD43B>🎰 ").append(MiniMessageParser.escape(dealerText)).append("</#FFD43B>");
+        if (!lastLine.isEmpty()) header.append("\n<#63E6BE>").append(MiniMessageParser.escape(lastLine)).append("</#63E6BE>");
+        for (String sl : seatLines) {
+            header.append("\n<white>").append(MiniMessageParser.escape(sl)).append("</white>");
+        }
+        return new Board2DPage("<gradient:#51CF66:#FFD43B><bold>🎰 Blackjack • 2D Casino Table</bold></gradient>",
+                header.toString(), 230, rows,
+                yourTurn ? "<#51CF66>Click the chips/action pads above or buttons below to play your hand.</#51CF66>"
+                        : "<#ADB5BD>Waiting for the other player / dealer...</#ADB5BD>", buttons);
+    }
+
+    private static Board2DPage buildGenericFallback(UUID sid, String game, String title, MenuOption status,
+                                                    List<MenuOption> options, String actionType,
+                                                    boolean yourTurn, boolean modded, String extraHeader) {
+        Map<String, MenuOption> optMap = indexOptions(options);
+        List<ModDialogSpec.ButtonSpec> buttons = new ArrayList<>();
+        if (yourTurn) {
+            for (MenuOption o : options) {
+                if (o.id().equals("status") || o.id().equals("board") || o.id().equals("draw-offer")) continue;
                 buttons.add(new ModDialogSpec.ButtonSpec("<#FFD43B>" + MiniMessageParser.escape(o.title()) + "</#FFD43B>",
                         o.description().isEmpty() ? "" : o.description().get(0), 140, choiceCmd(sid, actionType, o.id()), false));
             }
         }
-        addStandardButtons(buttons, sid, actionType, indexOptions(options), modded, false);
+        addStandardButtons(buttons, sid, actionType, optMap, modded, optMap.containsKey("draw-offer"));
+        StringBuilder header = new StringBuilder(buildHeader(title, status, yourTurn, extraHeader));
+        if (status != null && !status.description().isEmpty()) {
+            int limit = Math.min(12, status.description().size());
+            for (int i = 0; i < limit; i++) {
+                header.append("\n<#E9ECEF>").append(MiniMessageParser.escape(status.description().get(i))).append("</#E9ECEF>");
+            }
+        }
         return new Board2DPage("<gradient:#FFB703:#FB8500><bold>✦ " + MiniMessageParser.escape(game) + " • 2D</bold></gradient>",
-                buildHeader(title, status, yourTurn, extraHeader), 220, List.of(),
+                header.toString(), 220, List.of(),
                 "<#ADB5BD>Choose an action below.</#ADB5BD>", buttons);
     }
 
@@ -1008,8 +1205,8 @@ public final class Rhea2DBoardEngine {
     private static int[] ludoCell(int seat, int token, String value, int totalSeats) {
         int[][] yardPads = {{1, 1}, {4, 1}, {1, 4}, {4, 4}};
         int[][] yardOff = {{0, 0}, {9, 0}, {9, 9}, {0, 9}};
-        int startSq = seat * 52 / Math.max(2, totalSeats);
-        int quad = Math.floorMod((int) Math.round(startSq / 13.0), 4);
+        int startSq = totalSeats == 2 ? (seat == 0 ? 0 : 26) : Math.floorMod(seat * 13, 52);
+        int quad = Math.floorMod(startSq / 13, 4);
         if (value.equalsIgnoreCase("base")) {
             int[] o = yardOff[quad];
             int[] p = yardPads[Math.floorMod(token, 4)];
@@ -1025,10 +1222,10 @@ public final class Rhea2DBoardEngine {
         if (prog >= 56) return switch (quad) {
             case 0 -> new int[]{6, 7}; case 1 -> new int[]{7, 6}; case 2 -> new int[]{8, 7}; default -> new int[]{7, 8};
         };
-        if (prog >= 52) {
-            int st = prog - 52;
+        if (prog >= 51) {
+            int st = prog - 51;
             return switch (quad) {
-                case 0 -> new int[]{2 + st, 7}; case 1 -> new int[]{7, 2 + st}; case 2 -> new int[]{12 - st, 7}; default -> new int[]{7, 12 - st};
+                case 0 -> new int[]{1 + st, 7}; case 1 -> new int[]{7, 1 + st}; case 2 -> new int[]{13 - st, 7}; default -> new int[]{7, 13 - st};
             };
         }
         return LUDO_TRACK[Math.floorMod(startSq + prog, 52)];

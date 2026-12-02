@@ -1,4 +1,4 @@
-config-version: 3
+config-version: 4
 
 # Central manifest.xml for announcements, update reminders, version/module downloads, client mod links, and default resource pack URL/SHA-1.
 manifest:
@@ -20,6 +20,14 @@ modules:
   manifest-url: https://raw.githubusercontent.com/TIS199/GameCraft/main/modules/manifest.json
   enabled-games: []
   check-for-updates: true
+  # Third-party community GameModule JARs (disabled by default for safety; opt-in by admins).
+  third-party:
+    enabled: false
+    directory: third-party
+    scan-main-modules-dir: true
+    allow-unverified-jars: true
+    allowed-ids: []
+    blocked-ids: []
 
 gameplay:
   # Players WITHOUT the GameCraft Fabric/NeoForge client mod automatically play in 2D Rhea Dialogs.
@@ -186,6 +194,9 @@ ui:
   toasts: true
   tablist: true
   bossbar: true
+  # Render custom 16x16 pixel-art bitmap icons (gamecraft:icons) instead of raw Unicode emojis in text & dialogs.
+  # Automatically falls back to crisp non-tofu symbols on Bedrock, <1.16 ViaVersion, declined packs, and console.
+  custom-emoji-textures: true
 
 ai:
   enabled: false
@@ -220,6 +231,8 @@ ai:
 proxy:
   # Set to velocity or bungeecord on backend servers that use gc-velocity.jar or gc-bungeecord.jar.
   type: none
+  # Optional shared HMAC secret (must match the proxy's secret.txt / GAMECRAFT_PROXY_SECRET if set).
+  secret: ""
 
 messages:
   prefix: "<gold>[GameCraft]</gold> "

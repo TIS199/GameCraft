@@ -14,10 +14,12 @@ import io.github.tis199.gamecraft.mod.compat.WorldPolicyRules;
 import io.github.tis199.gamecraft.mod.config.ModConfig;
 import io.github.tis199.gamecraft.mod.config.YamlModuleConfiguration;
 import io.github.tis199.gamecraft.mod.flag.CountryCatalog;
+import io.github.tis199.gamecraft.mod.furniture.ModFurnitureManager;
 import io.github.tis199.gamecraft.mod.manifest.ManifestData;
 import io.github.tis199.gamecraft.mod.manifest.ManifestService;
 import io.github.tis199.gamecraft.mod.stats.ModDatabaseStore;
 import io.github.tis199.gamecraft.mod.stats.ProfileStatsStore;
+import io.github.tis199.gamecraft.mod.text.GameCraftIcons;
 import io.github.tis199.gamecraft.mod.text.MiniMessageParser;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -73,6 +75,18 @@ class ModCommonTest {
         assertTrue(cfg.toastsEnabled());
         assertTrue(cfg.tablistEnabled());
         assertTrue(cfg.bossbarEnabled());
+        assertTrue(cfg.customEmojiTexturesEnabled());
+        assertFalse(cfg.thirdPartyEnabled(), "3rd-party modules must default to false");
+        assertEquals("third-party", cfg.thirdPartyDirectory());
+
+        cfg.setThirdPartyEnabled(true);
+        assertTrue(cfg.thirdPartyEnabled());
+        cfg.setThirdPartyAllowed("connect-four", true);
+        assertTrue(cfg.thirdPartyAllowedIds().contains("connect-four"));
+        cfg.setThirdPartyBlocked("bad-mod", true);
+        assertTrue(cfg.thirdPartyBlockedIds().contains("bad-mod"));
+        cfg.setThirdPartyBlocked("bad-mod", false);
+        assertFalse(cfg.thirdPartyBlockedIds().contains("bad-mod"));
 
         cfg.setModuleEnabled("chess", false);
         assertTrue(cfg.disabledGames().contains("chess"));
@@ -122,7 +136,7 @@ class ModCommonTest {
         ManifestData data = ManifestService.parseXml(xml);
         assertNotNull(data);
         assertFalse(data.latestCoreVersion().isBlank());
-        assertEquals(8, data.modules().size(), "manifest.xml should list all 8 game modules");
+        assertEquals(9, data.modules().size(), "manifest.xml should list all 9 official game modules");
         assertFalse(data.clientMods().isEmpty(), "manifest.xml should list client mods");
         assertNotNull(data.javaResourcePack());
         assertNotNull(data.bedrockResourcePack());
@@ -409,7 +423,7 @@ class ModCommonTest {
         assertEquals(unlimited, MatchTimerConfig.fromProperties(java.util.Map.of(), "chess"));
 
         // Every game offers Unlimited first and Brigadier-word-safe preset IDs that round-trip cleanly
-        List<String> games = List.of("chess", "checkers", "uno", "ludo", "chinese-checkers", "monopoly", "sudoku", "solitaire");
+        List<String> games = List.of("chess", "checkers", "uno", "ludo", "chinese-checkers", "monopoly", "sudoku", "solitaire", "blackjack");
         for (String game : games) {
             List<MatchTimerConfig.Preset> presets = MatchTimerConfig.presetsForGame(game);
             assertFalse(presets.isEmpty(), "Missing presets for " + game);
@@ -581,5 +595,278 @@ class ModCommonTest {
         assertEquals("8 | r n b k q b n r |", flippedText.get(7));
         assertTrue(flippedText.get(8).startsWith("Files: h g f e d c b a"));
         assertEquals("Clocks: White 5:00 • Black 5:00 (+3s)", flippedText.get(9));
+    }
+
+    @Test
+    void customEmojiIconsConvertToBitmapFontAndFallbackCleanly() {
+        assertEquals(64, GameCraftIcons.allIcons().size());
+        String custom = GameCraftIcons.toMiniMessage("<gold>🏆 Victory! ★</gold>", true);
+        assertTrue(custom.contains("<white><font:gamecraft:icons>\uE700</font></white>"));
+        // Tintable star keeps surrounding color without forcing <white>
+        assertTrue(custom.contains("<font:gamecraft:icons>\uE73C</font>"));
+        assertFalse(custom.contains("<white><font:gamecraft:icons>\uE73C"));
+
+        String fallback = GameCraftIcons.toMiniMessage("<gold>🏆 Victory! 🎰</gold>", false);
+        assertEquals("<gold>[WIN] Victory! [BJ]</gold>", fallback);
+
+        // Must never rewrite glyphs already inside gamecraft:board2d or gamecraft:flags spans
+        String preserved = GameCraftIcons.toMiniMessage("<font:gamecraft:flags>\uE6FF</font> 🎲", true);
+        assertTrue(preserved.startsWith("<font:gamecraft:flags>\uE6FF</font> "));
+        assertTrue(preserved.contains("\uE702"));
+
+        // Span-level expansion for Fabric/NeoForge MiniMessageParser
+        List<MiniMessageParser.Span> spans = MiniMessageParser.parseForDisplay("<#FF6B6B>⚠ Alert ★</#FF6B6B>", true);
+        assertTrue(spans.stream().anyMatch(s -> "\uE707".equals(s.text()) && "gamecraft:icons".equals(s.font()) && s.rgb() == 0xFFFFFF));
+        assertTrue(spans.stream().anyMatch(s -> "\uE73C".equals(s.text()) && "gamecraft:icons".equals(s.font()) && s.rgb() == 0xFF6B6B));
+    }
+
+    @Test
+    void blackjack2DBoardAndGenericThirdPartyFurnitureModelsWork() {
+        UUID sid = UUID.randomUUID();
+        Board2DPage bj = Rhea2DBoardEngine.render(sid, "blackjack", "Your Hand • Round 1/5", List.of(
+                new MenuOption("status", "Blackjack • Round 1/5 • Chips: $950 • Phase: PLAYER_TURN", List.of(
+                        "Rules: 5R • $1000 • S17 • 6D • Surrender",
+                        "Dealer: [A♠, ??] (11+)",
+                        "Last: You wagered $50",
+                        "> Seat 1 • You • $950 • *Bet $50 [K♥, 9♦] (19)"
+                )),
+                new MenuOption("hit", "Hit (+1 Card)", List.of("Draw card")),
+                new MenuOption("stand", "Stand (19)", List.of("Hold")),
+                new MenuOption("double", "Double Down (+$50)", List.of("Double"))
+        ), "blackjack", true, false, "");
+        assertFalse(bj.boardRows().isEmpty());
+        assertTrue(bj.boardRows().stream().flatMap(List::stream)
+                .anyMatch(s -> ("/gc _choice " + sid + " blackjack hit").equals(s.clickCommand())));
+        assertTrue(bj.actionButtons().stream().anyMatch(b -> ("/gc _choice " + sid + " blackjack stand").equals(b.command())));
+
+        assertEquals("table-blackjack", ModFurnitureManager.tableModelFor("blackjack"));
+        assertEquals("chair-blackjack", ModFurnitureManager.chairModelFor("blackjack"));
+        assertEquals("connect-four", ModFurnitureManager.requireSupportedGame("connect-four"));
+        assertEquals("table-generic", ModFurnitureManager.tableModelFor("connect-four"));
+        assertEquals("chair-generic", ModFurnitureManager.chairModelFor("connect-four"));
+    }
+
+    @Test
+    void endToEndLaunchFlowWorksAcrossSoloCpuRoomAndNeverSendsBlankErrors(@TempDir Path tempDir) throws Exception {
+        // 1. Copy all 9 built official module JARs if present in the monorepo, otherwise generate a valid test module JAR
+        Path modulesDir = tempDir.resolve("modules");
+        Files.createDirectories(modulesDir);
+        Path gamesRoot = Path.of("..").resolve("games").toAbsolutePath().normalize();
+        int copiedOfficial = 0;
+        if (Files.isDirectory(gamesRoot)) {
+            for (String dirName : List.of("gc-chess", "gc-checkers", "gc-ludo", "gc-chinese-checkers",
+                    "gc-monopoly", "gc-uno", "gc-solitaire", "gc-sudoku", "gc-blackjack")) {
+                Path libs = gamesRoot.resolve(dirName).resolve("build").resolve("libs");
+                if (!Files.isDirectory(libs)) continue;
+                try (var stream = Files.list(libs)) {
+                    Path jar = stream.filter(p -> Files.isRegularFile(p) && p.getFileName().toString().endsWith(".jar")
+                            && !p.getFileName().toString().contains("-sources")
+                            && !p.getFileName().toString().contains("-javadoc")).findFirst().orElse(null);
+                    if (jar != null) {
+                        Files.copy(jar, modulesDir.resolve(jar.getFileName()));
+                        copiedOfficial++;
+                    }
+                }
+            }
+        }
+        if (copiedOfficial == 0) {
+            writeMinimalModuleJar(modulesDir.resolve("sudoku.jar"), SampleTestGameModule.class);
+        }
+
+        UUID worldId = UUID.nameUUIDFromBytes("gamecraft-world:minecraft:overworld".getBytes());
+        UUID hostId = UUID.randomUUID();
+        UUID guestId = UUID.randomUUID();
+        FakePlatform platform = new FakePlatform(tempDir, worldId);
+        platform.addPlayer(hostId, "TIS", true);
+        platform.addPlayer(guestId, "Alex", false);
+
+        try (ModGameEngine engine = new ModGameEngine(platform)) {
+            engine.start();
+            assertFalse(engine.moduleManager().loadedModules().isEmpty(), "At least one game module must load");
+
+            // 2. Player join preserves real username and never overwrites with generic "Player"
+            engine.onPlayerJoin(hostId, "TIS");
+            engine.database().loadOrCreateProfile(hostId, "TIS").toCompletableFuture().join();
+            engine.onPlayerJoin(hostId, "Player");
+            engine.database().loadOrCreateProfile(hostId, "Player").toCompletableFuture().join();
+            assertEquals("TIS", engine.database().getCachedProfile(hostId, "TIS").playerName());
+
+            // 3. Simulate modded 3D client handshake for host (singleplayer / modded client) and vanilla 2D for guest
+            engine.boardService().onClientMessage(hostId, "{\"protocol\":1,\"kind\":\"hello\"}");
+            assertTrue(engine.boardService().isClientModReady(hostId));
+            assertFalse(engine.boardService().uses2DMode(hostId));
+            assertTrue(engine.boardService().uses2DMode(guestId));
+
+            // 4. Null player ID guard must throw IllegalArgumentException (never null-message NPE)
+            List<UUID> withNull = new java.util.ArrayList<>();
+            withNull.add(null);
+            String firstId = engine.moduleManager().loadedModules().get(0).descriptor().id();
+            IllegalArgumentException nullEx = assertThrows(IllegalArgumentException.class, () ->
+                    engine.sessionManager().createSession(firstId, withNull, "medium",
+                            new GameLocation(worldId, 0.5, 65.0, 0.5), false, 1));
+            assertNotNull(nullEx.getMessage());
+            assertFalse(nullEx.getMessage().isBlank());
+
+            // 5. Launch EVERY loaded game in every supported mode (Solo with float slider "2.0", vs Computer, Multiplayer Room)
+            for (io.github.tis199.gamecraft.api.GameModule mod : engine.moduleManager().loadedModules()) {
+                String id = mod.descriptor().id();
+                String extras = id.equals("blackjack") ? "bj:5:1000:stand:6:true" : "";
+                if (mod.minPlayers() <= 1) {
+                    platform.clearCaptured();
+                    engine.launchGame(hostId, id, "solo", "medium", "2.0", "0", false, "unlimited", "skip-turn", extras);
+                    assertTrue(engine.sessionManager().inGame(hostId), "Solo match failed to start for " + id + "; chat=" + platform.chats);
+                    assertFalse(platform.scenePackets.isEmpty(), "Expected 3D scene packet for " + id);
+                    assertTrue(platform.furniturePackets.size() >= 1, "Expected furniture snapshot for " + id);
+                    // Verify no blank "[✦ GameCraft] " error chat lines
+                    assertBlankErrorsAbsent(platform.chats, id + " solo");
+                    // Also test vanilla 2D client starting solo
+                    engine.sessionManager().forfeit(hostId);
+                    assertFalse(engine.sessionManager().inGame(hostId));
+
+                    platform.clearCaptured();
+                    engine.launchGame(guestId, id, "solo", "medium", "1.0", "0", false, "unlimited", "skip-turn", extras);
+                    assertTrue(engine.sessionManager().inGame(guestId), "2D Solo match failed to start for " + id + "; chat=" + platform.chats);
+                    assertFalse(platform.board2DPages.isEmpty(), "Expected 2D board dialog for vanilla player in " + id);
+                    assertBlankErrorsAbsent(platform.chats, id + " 2d-solo");
+                    engine.sessionManager().forfeit(guestId);
+                    assertFalse(engine.sessionManager().inGame(guestId));
+                }
+                if (mod.supportsComputer()) {
+                    platform.clearCaptured();
+                    engine.launchGame(hostId, id, "computer", "medium", "2.0", "0", false, "unlimited", "auto-move", extras);
+                    assertTrue(engine.sessionManager().inGame(hostId), "vs-CPU match failed to start for " + id + "; chat=" + platform.chats);
+                    assertBlankErrorsAbsent(platform.chats, id + " cpu");
+                    engine.sessionManager().forfeit(hostId);
+                    assertFalse(engine.sessionManager().inGame(hostId));
+                }
+                if (mod.maxPlayers() >= 2) {
+                    platform.clearCaptured();
+                    engine.launchGame(hostId, id, "room", "medium", "2.0", "0", false, "unlimited", "auto-move", extras);
+                    engine.roomManager().invite(hostId, "Alex");
+                    engine.roomManager().accept(guestId, "TIS");
+                    engine.roomManager().start(hostId);
+                    assertTrue(engine.sessionManager().inGame(hostId), "Room match failed to start for host in " + id);
+                    assertTrue(engine.sessionManager().inGame(guestId), "Room match failed to start for guest in " + id);
+                    assertBlankErrorsAbsent(platform.chats, id + " room");
+                    engine.sessionManager().forfeit(hostId);
+                    assertFalse(engine.sessionManager().inGame(hostId));
+                    assertFalse(engine.sessionManager().inGame(guestId));
+                }
+            }
+        }
+    }
+
+    private static void assertBlankErrorsAbsent(List<String> chats, String context) {
+        for (String line : chats) {
+            String plain = MiniMessageParser.plainText(line).trim();
+            assertFalse(plain.equals("[✦ GameCraft]"), "Blank [✦ GameCraft] error emitted during " + context + ": " + line);
+        }
+    }
+
+    private static void writeMinimalModuleJar(Path jarPath, Class<?> moduleClass) throws IOException {
+        try (var jos = new java.util.jar.JarOutputStream(Files.newOutputStream(jarPath))) {
+            jos.putNextEntry(new java.util.jar.JarEntry("META-INF/services/io.github.tis199.gamecraft.api.GameModule"));
+            jos.write((moduleClass.getName() + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            jos.closeEntry();
+        }
+    }
+
+    public static final class SampleTestGameModule implements io.github.tis199.gamecraft.api.GameModule {
+        private io.github.tis199.gamecraft.api.GameCraftServices services;
+
+        @Override public io.github.tis199.gamecraft.api.GameModuleDescriptor descriptor() {
+            return new io.github.tis199.gamecraft.api.GameModuleDescriptor("sudoku", "Sudoku", "3.3.2", 1, "Test Sudoku");
+        }
+        @Override public int minPlayers() { return 1; }
+        @Override public int maxPlayers() { return 4; }
+        @Override public boolean supportsComputer() { return true; }
+        @Override public void onLoad(io.github.tis199.gamecraft.api.GameModuleContext context) { this.services = context.services(); }
+        @Override public void onEnable() { }
+        @Override public void onDisable() { }
+        @Override public void onSessionStart(GameSession session) {
+            services.boards().publish(session, session.players().get(0), "Test Turn",
+                    List.of(new MenuOption("board", "Sudoku", List.of("Grid r0: 5 3 0 0 7 0 0 0 0", "Clues r0: 110010000")),
+                            new MenuOption("cell:0:2", "Cell (1,3)", List.of("Select"))), "move");
+        }
+        @Override public void onPlayerAction(GameAction action) { }
+        @Override public void onSessionEnd(GameSession session) { }
+    }
+
+    private static final class FakePlatform implements ModPlatform {
+        private final Path configDir;
+        private final UUID worldId;
+        private final java.util.logging.Logger logger = java.util.logging.Logger.getLogger("GameCraftTest");
+        private final java.util.Map<UUID, String> players = new java.util.LinkedHashMap<>();
+        private final java.util.Set<UUID> admins = new java.util.HashSet<>();
+        final List<String> chats = new java.util.concurrent.CopyOnWriteArrayList<>();
+        final List<String> scenePackets = new java.util.concurrent.CopyOnWriteArrayList<>();
+        final List<String> furniturePackets = new java.util.concurrent.CopyOnWriteArrayList<>();
+        final List<Board2DPage> board2DPages = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+        FakePlatform(Path configDir, UUID worldId) {
+            this.configDir = configDir;
+            this.worldId = worldId;
+        }
+
+        void addPlayer(UUID id, String name, boolean admin) {
+            players.put(id, name);
+            if (admin) admins.add(id);
+        }
+
+        void clearCaptured() {
+            chats.clear();
+            scenePackets.clear();
+            furniturePackets.clear();
+            board2DPages.clear();
+        }
+
+        @Override public Path configDir() { return configDir; }
+        @Override public java.util.logging.Logger logger() { return logger; }
+        @Override public String platformName() { return "Fabric"; }
+        @Override public String mcVersion() { return "26.3"; }
+        @Override public String version() { return "3.3.2"; }
+        @Override public void runMainThread(Runnable task) { task.run(); }
+        @Override public void runDelayedTicks(long delayTicks, Runnable task) { }
+        @Override public boolean isOnline(UUID playerId) { return playerId != null && players.containsKey(playerId); }
+        @Override public String playerName(UUID playerId) { return players.getOrDefault(playerId, "Player"); }
+        @Override public UUID findPlayerByName(String exactName) {
+            return players.entrySet().stream()
+                    .filter(e -> e.getValue().equalsIgnoreCase(exactName))
+                    .map(java.util.Map.Entry::getKey).findFirst().orElse(null);
+        }
+        @Override public java.util.Collection<UUID> onlinePlayerIds() { return List.copyOf(players.keySet()); }
+        @Override public boolean isAdmin(UUID playerId) { return admins.contains(playerId); }
+        @Override public PlayerPos playerPosition(UUID playerId) {
+            return new PlayerPos(worldId, "minecraft:overworld", 0.5, 64.0, 0.5, 0f, false, 0, 64, 0);
+        }
+        @Override public UUID worldIdForKey(String worldKey) { return "minecraft:overworld".equals(worldKey) ? worldId : null; }
+        @Override public String worldKeyForId(UUID id) { return worldId.equals(id) ? "minecraft:overworld" : null; }
+        @Override public void sendChat(UUID playerId, String miniMessage) { chats.add(miniMessage); }
+        @Override public void sendClickableChat(UUID playerId, String prefixMini, String buttonMini, String command, String hoverMini) { chats.add(prefixMini + buttonMini); }
+        @Override public void sendUrlChat(UUID playerId, String prefixMini, String buttonMini, String url, String hoverMini) { chats.add(prefixMini + buttonMini); }
+        @Override public void sendActionBar(UUID playerId, String miniMessage) { }
+        @Override public void sendTitle(UUID playerId, String titleMini, String subtitleMini) { }
+        @Override public void playSound(UUID playerId, String soundId, float volume, float pitch) { }
+        @Override public void updateBossBar(UUID playerId, String titleMini, String color) { }
+        @Override public void clearBossBar(UUID playerId) { }
+        @Override public void updateTabList(UUID playerId, String headerMini, String footerMini) { }
+        @Override public void clearTabList(UUID playerId) { }
+        @Override public void sendScenePacket(UUID playerId, String json) { scenePackets.add(json); }
+        @Override public void sendFurniturePacket(UUID playerId, String json) { furniturePackets.add(json); }
+        @Override public void sendFallbackToast(UUID playerId, String iconModel, String titleMini, String subtitleMini, String frame) { }
+        @Override public void openDialog(UUID playerId, ModDialogSpec spec) { }
+        @Override public void openBoard2DDialog(UUID playerId, Board2DPage page) { board2DPages.add(page); }
+        @Override public void closeDialog(UUID playerId) { }
+        @Override public void sendResourcePackPrompt(UUID playerId, String url, String sha1, boolean required, String promptMini) { }
+        @Override public boolean snapshotAndClearInventory(UUID playerId) { return true; }
+        @Override public void restoreInventory(UUID playerId) { }
+        @Override public void setHotbarControl(UUID playerId, int slot, String baseItem, String itemModel, String nameMini, String loreMini, String control, String actionType, String choice, boolean glint) { }
+        @Override public void giveFurnitureItem(UUID playerId, String kind, String gameId, String displayName, String itemModel) { }
+        @Override public String placeFurnitureBlock(UUID worldId, int x, int y, int z, String kind) { return "minecraft:air"; }
+        @Override public void restoreBlock(UUID worldId, int x, int y, int z, String savedBlockId) { }
+        @Override public UUID spawnSeatMarker(UUID worldId, double x, double y, double z, float yaw) { return UUID.randomUUID(); }
+        @Override public void removeEntity(UUID worldId, UUID entityId) { }
+        @Override public boolean sitPlayerOnMarker(UUID playerId, UUID worldId, UUID markerId) { return true; }
+        @Override public void standPlayer(UUID playerId) { }
     }
 }

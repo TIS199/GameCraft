@@ -57,8 +57,8 @@ tasks.named<Jar>("jar") {
 
 tasks.processResources {
     inputs.property("version", project.version)
-    dependsOn(":resource-packs:javaPack")
-    from(rootProject.file("resource-packs/build/packs/gamecraft-resource-pack.zip")) {
+    dependsOn(":resource-packs:buildPacks")
+    from(project(":resource-packs").tasks.named<Zip>("javaPack").flatMap { it.archiveFile }) {
         into("packs")
     }
     filesMatching("paper-plugin.yml") {

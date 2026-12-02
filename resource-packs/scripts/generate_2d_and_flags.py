@@ -3,7 +3,7 @@
 
 Outputs inside <java_pack_root>/assets/gamecraft/:
   - textures/flags/*.png + font/flags.json      (249 ISO-3166 country flags + Earth flag, PUA 0xE000..0xE6FF)
-  - textures/board2d/*.png + font/board2d.json  (Rhea space glyphs 0xF000..0xF017 + 8-game sliced 9px sprite atlases)
+  - textures/board2d/*.png + font/board2d.json  (Rhea space glyphs 0xF000..0xF017 + 9-game sliced 9px sprite atlases)
 """
 
 from __future__ import annotations
@@ -53,6 +53,7 @@ CHINESE_BASE = 0xE0E0       # 12 single-row 9x9 tiles (E0E0..E0EB)
 # Every 20x27 card sprite uses 3 consecutive codepoints: (top, mid, bot) 20x9 strips
 UNO_BASE = 0xE100           # 54 cards + 10 extras (back, slot, glow, sel, call, pass, wildR/Y/G/B) = 64 * 3 = 192 glyphs (E100..E1BF)
 SOLITAIRE_BASE = 0xE200     # 52 cards + 6 extras (back, slot, glow, sel, cancel, aceSlot) = 58 * 3 = 174 glyphs (E200..E2AD)
+BLACKJACK_BASE = 0xE300     # 14 casino action & chip sprites (felt, HIT, STAY, 2X, SPLIT, DEAL, INS, FOLD, $10..$250, REBET) = 14 * 3 = 42 glyphs (E300..E329)
 
 
 def flag_glyph_for(code: str) -> str:
@@ -176,6 +177,7 @@ def draw_pixel_text(draw: ImageDraw.ImageDraw, text: str, cx: float, cy: float, 
         "$": ("00100", "01111", "10100", "01110", "00101", "11110", "00100"),
         "!": ("00100", "00100", "00100", "00100", "00100", "00000", "00100"),
         "-": ("00000", "00000", "00000", "11111", "00000", "00000", "00000"),
+        "+": ("00000", "00100", "00100", "11111", "00100", "00100", "00000"),
     }
     text = text.upper()
     total_w = len(text) * 6 * scale - scale
@@ -680,8 +682,61 @@ def _solitaire_sprites(java_dir: Path) -> list[Image.Image]:
     return out
 
 
+def _blackjack_sprites() -> list[Image.Image]:
+    """14 casino Blackjack action & chip sprites at 80x108 (sliced into 3 strips of 20x9 -> 20x27)."""
+    CW, CH = 80, 108
+    out: list[Image.Image] = []
+
+    # 0: emerald casino felt card slot
+    felt = Image.new("RGBA", (CW, CH), (18, 72, 44, 215))
+    fd = ImageDraw.Draw(felt)
+    fd.rounded_rectangle((4, 4, CW - 5, CH - 5), radius=8, outline=(212, 175, 55, 220), width=3)
+    out.append(felt)
+
+    # 1..7: HIT, STAY, 2X, SPLIT, DEAL, INS, FOLD
+    action_specs = [
+        ((38, 168, 76, 255), (180, 255, 200, 255), "HIT", 3),
+        ((206, 52, 52, 255), (255, 210, 210, 255), "STAY", 2),
+        ((222, 168, 32, 255), (255, 245, 190, 255), "2X", 4),
+        ((46, 118, 220, 255), (200, 232, 255, 255), "SPLT", 2),
+        ((34, 156, 92, 255), (255, 226, 112, 255), "DEAL", 2),
+        ((34, 152, 166, 255), (200, 250, 255, 255), "INS", 3),
+        ((96, 104, 118, 255), (220, 226, 236, 255), "FOLD", 2),
+    ]
+    for bg, border, lbl, scale in action_specs:
+        b = Image.new("RGBA", (CW, CH), (0, 0, 0, 0))
+        d = ImageDraw.Draw(b)
+        d.rounded_rectangle((4, 16, CW - 5, CH - 17), radius=10, fill=bg, outline=border, width=4)
+        draw_pixel_text(d, lbl, CW / 2, CH / 2, scale, (255, 255, 255, 255), shadow=(20, 24, 30, 200))
+        out.append(b)
+
+    # 8..12: casino betting chips ($10, $25, $50, $100, $250)
+    chip_specs = [
+        ((46, 118, 216, 255), "$10", 3),
+        ((38, 164, 72, 255), "$25", 3),
+        ((212, 52, 52, 255), "$50", 3),
+        ((42, 46, 58, 255), "$100", 2),
+        ((152, 58, 208, 255), "$250", 2),
+    ]
+    for col, lbl, scale in chip_specs:
+        c = Image.new("RGBA", (CW, CH), (0, 0, 0, 0))
+        d = ImageDraw.Draw(c)
+        d.ellipse((6, 20, CW - 7, CH - 21), fill=col, outline=(255, 255, 255, 255), width=5)
+        d.ellipse((14, 28, CW - 15, CH - 29), fill=col, outline=(245, 212, 92, 235), width=3)
+        draw_pixel_text(d, lbl, CW / 2, CH / 2, scale, (255, 255, 255, 255), shadow=(18, 20, 26, 220))
+        out.append(c)
+
+    # 13: REBET pad
+    rb = Image.new("RGBA", (CW, CH), (0, 0, 0, 0))
+    rd = ImageDraw.Draw(rb)
+    rd.rounded_rectangle((4, 16, CW - 5, CH - 17), radius=10, fill=(128, 66, 196, 255), outline=(255, 222, 108, 255), width=4)
+    draw_pixel_text(rd, "SAME", CW / 2, CH / 2, 2, (255, 255, 255, 255), shadow=(24, 18, 36, 200))
+    out.append(rb)
+    return out
+
+
 def make_board2d_font(java_dir: Path) -> int:
-    """Build Rhea space provider + all 8 games' 2D sliced sprite atlases into assets/gamecraft/font/board2d.json."""
+    """Build Rhea space provider + all 9 games' 2D sliced sprite atlases into assets/gamecraft/font/board2d.json."""
     out_dir = java_dir / "assets/gamecraft/textures/board2d"
     out_dir.mkdir(parents=True, exist_ok=True)
     providers: list[dict] = [{"type": "space", "advances": RHEA_SPACES}]
@@ -707,6 +762,10 @@ def make_board2d_font(java_dir: Path) -> int:
         providers.append(pack_atlas(chunk, 3, SOLITAIRE_BASE + chunk_idx * 3, 8,
                                     out_dir / f"solitaire_{chunk_idx // 16}.png",
                                     f"gamecraft:board2d/solitaire_{chunk_idx // 16}.png"))
+    bj = _blackjack_sprites()
+    providers.append(pack_atlas(bj, 3, BLACKJACK_BASE, 8,
+                                out_dir / "blackjack.png",
+                                "gamecraft:board2d/blackjack.png"))
 
     font_path = java_dir / "assets/gamecraft/font/board2d.json"
     font_path.parent.mkdir(parents=True, exist_ok=True)

@@ -23,6 +23,13 @@ class GameCraftVelocityPluginTest {
         assertNotNull(decoded);
         assertEquals(4, decoded.get("activeGames").getAsInt());
 
+        byte[] signed = GameCraftVelocityPlugin.encodePacket(packet, "network-secret");
+        assertNotNull(signed);
+        assertNull(GameCraftVelocityPlugin.decodePacket(signed, "bad-secret"));
+        JsonObject verified = GameCraftVelocityPlugin.decodePacket(signed, "network-secret");
+        assertNotNull(verified);
+        assertEquals(4, verified.get("activeGames").getAsInt());
+
         assertNull(GameCraftVelocityPlugin.decodePacket(null));
         assertNull(GameCraftVelocityPlugin.decodePacket(new byte[0]));
         assertNull(GameCraftVelocityPlugin.decodePacket(new byte[17_000]));

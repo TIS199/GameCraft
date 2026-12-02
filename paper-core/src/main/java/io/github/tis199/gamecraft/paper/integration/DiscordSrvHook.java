@@ -11,15 +11,13 @@ import java.awt.Color;
 import java.lang.reflect.Array;
 import java.lang.reflect.Method;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
 /**
  * Pure-reflection DiscordSRV hook (zero GPL-3.0 DiscordSRV code bundled).
- * Posts styled Discord embeds (or plain-text summaries) on match completions, win-streak milestones,
- * and optional room invitations into any configured DiscordSRV channel name or numeric Discord channel ID.
- * Supports both shaded DiscordSRV JDA ({@code github.scarsz.discordsrv.dependencies.jda.api.*}) and unshaded JDA.
  */
 public final class DiscordSrvHook {
     private static final String DISCORD_SRV_CLASS = "github.scarsz.discordsrv.DiscordSRV";
@@ -46,7 +44,6 @@ public final class DiscordSrvHook {
         return hooked && plugin.getConfig().getBoolean("integrations.discordsrv.enabled", true);
     }
 
-    /** Announces a finished match (and optional win-streak milestone) to DiscordSRV asynchronously. */
     public void announceMatchEnd(GameSession session, UUID winnerId, String winnerDisplayName,
                                  long durationSeconds, int winnerNewElo, int winnerStreak) {
         String worldName = session != null && Bukkit.getWorld(session.origin().worldId()) != null
@@ -57,7 +54,6 @@ public final class DiscordSrvHook {
         announceMatchEnd(session, winnerId, winnerDisplayName, durationSeconds, winnerNewElo, winnerStreak, worldName);
     }
 
-    /** Overload accepting a pre-resolved world alias so async callbacks avoid touching Bukkit/Multiverse off-thread. */
     public void announceMatchEnd(GameSession session, UUID winnerId, String winnerDisplayName,
                                  long durationSeconds, int winnerNewElo, int winnerStreak, String preResolvedWorldName) {
         if (!isHooked() || session == null) return;
@@ -84,39 +80,42 @@ public final class DiscordSrvHook {
             return fl + escapeMarkdown(n);
         }).toList();
         String roster = String.join(" vs ", playersDesc)
-                + (session.isComputerOpponent() ? " vs 🤖 Computer (" + session.difficulty() + ")" : "");
+                + (session.isComputerOpponent() ? " vs 🤖 Computer (" + escapeMarkdown(session.difficulty()) + ")" : "");
         String durationStr = formatDuration(durationSeconds);
         String worldName = preResolvedWorldName == null ? "" : preResolvedWorldName;
         String modeLabel = pvp ? "PvP"
                 : session.isComputerOpponent() ? ("vs Computer (" + session.difficulty() + ")") : "Solo";
 
+        int safeStreak = winnerId == null ? 0 : Math.max(0, winnerStreak);
         int milestone = plugin.getConfig().getInt("integrations.discordsrv.announce-streak-milestone", 5);
-        boolean hitMilestone = winnerId != null && milestone > 0 && winnerStreak >= milestone && (winnerStreak % milestone == 0);
+        boolean hitMilestone = winnerId != null && milestone > 0 && safeStreak >= milestone && (safeStreak % milestone == 0);
 
         String title = hitMilestone
-                ? "🔥 " + gameName + " • " + winnerStreak + "-Win Streak!"
+                ? "🔥 " + gameName + " • " + safeStreak + "-Win Streak!"
                 : "🏆 " + gameName + " Match Finished";
-        String desc = formatMatchSummaryText(gameName, winnerField, roster, pvp, modeLabel, durationStr, winnerNewElo, winnerStreak);
+        String desc = formatMatchSummaryText(gameName, winnerField, roster, pvp, modeLabel, durationStr, winnerNewElo, safeStreak);
 
         if (plugin.getConfig().getBoolean("integrations.discordsrv.use-embeds", true)) {
             Color color = parseHexColor(plugin.getConfig().getString("integrations.discordsrv.embed-color", "#FFB703"));
             String footer = "GameCraft" + (worldName.isBlank() ? "" : " • World: " + worldName);
-            sendEmbed(title, winnerField + " won **" + gameName + "**!", color,
-                    List.of(
-                            new Field("Players", roster, false),
-                            new Field("Mode", modeLabel, true),
-                            new Field("Duration", durationStr, true),
-                            new Field(pvp ? "Winner ELO" : "Win Streak",
-                                    pvp ? (winnerNewElo + " ELO" + (winnerStreak >= 2 ? " (🔥 " + winnerStreak + ")" : ""))
-                                            : ("🔥 " + Math.max(1, winnerStreak)),
-                                    true)),
-                    footer);
+            List<Field> fields = new ArrayList<>();
+            fields.add(new Field("Players", roster, false));
+            fields.add(new Field("Mode", modeLabel, true));
+            fields.add(new Field("Duration", durationStr, true));
+            if (pvp && winnerId != null) {
+                fields.add(new Field("Winner ELO",
+                        winnerNewElo + " ELO" + (safeStreak >= 2 ? " (🔥 " + safeStreak + ")" : ""), true));
+            } else if (winnerId != null) {
+                fields.add(new Field("Win Streak", "🔥 " + Math.max(1, safeStreak), true));
+            } else {
+                fields.add(new Field("Result", "Computer Victory", true));
+            }
+            sendEmbed(title, winnerField + " won **" + gameName + "**!", color, fields, footer);
         } else {
             sendPlainText(desc);
         }
     }
 
-    /** Optionally announces a newly hosted multiplayer room waiting for players. */
     public void announceRoomCreated(Player host, String gameId, int capacity) {
         if (!isHooked() || host == null) return;
         if (!plugin.getConfig().getBoolean("integrations.discordsrv.announce-rooms", false)) return;
@@ -188,8 +187,7 @@ public final class DiscordSrvHook {
             builderClass.getMethod("setTimestamp", java.time.temporal.TemporalAccessor.class).invoke(builder, Instant.now());
             Object embed = builderClass.getMethod("build").invoke(builder);
 
-            // Try JDA 4.4+ sendMessageEmbeds(MessageEmbed, MessageEmbed...) first, fallback to sendMessage(MessageEmbed)
-            Object action = null;
+            Object action;
             try {
                 Class<?> embedArrayType = Array.newInstance(embedClass, 0).getClass();
                 Method sendEmbeds = channel.getClass().getMethod("sendMessageEmbeds", embedClass, embedArrayType);
@@ -278,11 +276,21 @@ public final class DiscordSrvHook {
         return switch (id.toLowerCase(Locale.ROOT)) {
             case "uno" -> "UNO";
             case "chinese-checkers" -> "Chinese Checkers";
+            case "blackjack" -> "Blackjack";
             default -> Character.toUpperCase(id.charAt(0)) + id.substring(1).replace('-', ' ');
         };
     }
 
-    private static String escapeMarkdown(String s) {
-        return s == null ? "" : s.replace("\\", "\\\\").replace("*", "\\*").replace("_", "\\_").replace("`", "\\`");
+    public static String escapeMarkdown(String s) {
+        if (s == null) return "";
+        return s.replace("\\", "\\\\")
+                .replace("*", "\\*")
+                .replace("_", "\\_")
+                .replace("`", "\\`")
+                .replace("~", "\\~")
+                .replace("|", "\\|")
+                .replace("@everyone", "@\u200Beveryone")
+                .replace("@here", "@\u200Bhere")
+                .replace("<@", "<@\u200B");
     }
 }

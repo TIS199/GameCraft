@@ -1,11 +1,15 @@
 package io.github.tis199.gamecraft.neoforge.client.screen;
 
+import io.github.tis199.gamecraft.mod.text.MiniMessageParser;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.toasts.Toast;
 import net.minecraft.client.gui.components.toasts.ToastManager;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FontDescription;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
 
@@ -15,19 +19,25 @@ import java.util.Locale;
 /** Clean headerless top-right GameCraft notification toast inspired by open-toast. */
 public final class GameCraftToast implements Toast {
     private static final long DISPLAY_MS = 3_800L;
-    private static final int WIDTH = 188;
+    private static final int WIDTH = 196;
 
     private final Identifier iconTexture;
-    private final String title;
-    private final String subtitle;
+    private final Component titleComponent;
+    private final Component subtitleComponent;
+    private final boolean hasSubtitle;
+    private final int subtitleLen;
     private final int accentColor;
     private Visibility visibility = Visibility.SHOW;
 
     public GameCraftToast(String iconModel, String title, String subtitle, int accentColor) {
         this.iconTexture = resolveTexture(iconModel);
-        this.title = title == null ? "GameCraft" : title;
-        this.subtitle = subtitle == null ? "" : subtitle;
+        String t = title == null ? "GameCraft" : title;
+        String s = subtitle == null ? "" : subtitle;
         this.accentColor = (accentColor | 0xFF000000);
+        this.titleComponent = toStyled(t, this.accentColor & 0x00FFFFFF);
+        this.subtitleComponent = toStyled(s, 0xE9ECEF);
+        this.hasSubtitle = !s.isEmpty();
+        this.subtitleLen = s.length();
     }
 
     @Override
@@ -47,7 +57,7 @@ public final class GameCraftToast implements Toast {
 
     @Override
     public int height() {
-        return subtitle.length() > 28 ? 44 : 32;
+        return subtitleLen > 28 ? 44 : 32;
     }
 
     @Override
@@ -61,10 +71,12 @@ public final class GameCraftToast implements Toast {
         context.fill(7, iconY - 1, 29, iconY + 21, 0xFF0B0E13);
         context.blit(RenderPipelines.GUI_TEXTURED, iconTexture, 8, iconY, 0.0f, 0.0f, 20, 20, 20, 20);
 
-        String clippedTitle = font.plainSubstrByWidth(title, WIDTH - 38);
-        context.text(font, clippedTitle, 34, subtitle.isEmpty() ? (h - 8) / 2 : 6, accentColor, true);
-        if (!subtitle.isEmpty()) {
-            List<FormattedCharSequence> lines = font.split(Component.literal(subtitle), WIDTH - 38);
+        List<FormattedCharSequence> titleLines = font.split(titleComponent, WIDTH - 38);
+        if (!titleLines.isEmpty()) {
+            context.text(font, titleLines.get(0), 34, hasSubtitle ? 6 : (h - 8) / 2, accentColor, true);
+        }
+        if (hasSubtitle) {
+            List<FormattedCharSequence> lines = font.split(subtitleComponent, WIDTH - 38);
             int maxLines = h > 32 ? 2 : 1;
             for (int i = 0; i < Math.min(maxLines, lines.size()); i++) {
                 context.text(font, lines.get(i), 34, 18 + i * 10, 0xFFE9ECEF, true);
@@ -72,8 +84,24 @@ public final class GameCraftToast implements Toast {
         }
     }
 
+    private static Component toStyled(String raw, int defaultRgb) {
+        MutableComponent root = Component.empty();
+        for (MiniMessageParser.Span span : MiniMessageParser.parseForDisplay(raw, true)) {
+            Style style = Style.EMPTY.withItalic(span.italic())
+                    .withColor(span.rgb() >= 0 ? span.rgb() : defaultRgb);
+            if (span.bold()) style = style.withBold(true);
+            if (span.font() != null && !span.font().isBlank()) {
+                Identifier fid = Identifier.tryParse(span.font());
+                if (fid != null) style = style.withFont(new FontDescription.Resource(fid));
+            }
+            root.append(Component.literal(span.text()).setStyle(style));
+        }
+        return root;
+    }
+
     private static Identifier resolveTexture(String model) {
-        String safe = (model == null || model.isBlank()) ? "gamecraft-control" : model.toLowerCase(Locale.ROOT);
+        String safe = (model == null || model.isBlank()) ? "gamecraft-control" : model.trim().toLowerCase(Locale.ROOT);
+        if (!safe.matches("[a-z0-9_-]+")) safe = "gamecraft-control";
         if (safe.startsWith("chess-white-") || safe.startsWith("chess-black-")) {
             safe = "table-chess";
         }

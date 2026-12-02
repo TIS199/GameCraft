@@ -10,6 +10,7 @@ package io.github.tis199.gamecraft.mod.board2d;
 public final class Board2DGlyphs {
     public static final String FONT_KEY = "gamecraft:board2d";
     public static final String FLAGS_FONT_KEY = "gamecraft:flags";
+    public static final String ICONS_FONT_KEY = "gamecraft:icons";
 
     // Rhea spacing glyphs (exact match to Rhea.java & generate_2d_and_flags.py)
     public static final char MINUS_ONE = '\uF000';
@@ -38,6 +39,7 @@ public final class Board2DGlyphs {
     // 20x27 card sprites -> 3 strips (strip 0 = top 20x9, strip 1 = mid 20x9, strip 2 = bot 20x9)
     public static final int UNO_BASE = 0xE100;           // 0..53:cards, 54:back, 55:slot, 56:playGlow, 57:selGlow, 58:UNO, 59:PASS, 60..63:wild R/Y/G/B
     public static final int SOLITAIRE_BASE = 0xE200;     // 0..51:cards, 52:back, 53:slot, 54:targetGlow, 55:selGlow, 56:cancel, 57:aceSlot
+    public static final int BLACKJACK_BASE = 0xE300;     // 0:felt, 1:HIT, 2:STAY, 3:2X, 4:SPLIT, 5:DEAL, 6:INS, 7:FOLD, 8..12:chips($10..$250), 13:REBET
 
     private Board2DGlyphs() { }
 

@@ -11,5 +11,26 @@ public interface ModuleConfiguration {
 
     int getInt(String path, int defaultValue);
 
+    default long getLong(String path, long defaultValue) {
+        return getString(path).map(v -> {
+            try {
+                return Long.parseLong(v.trim());
+            } catch (NumberFormatException ignored) {
+                return defaultValue;
+            }
+        }).orElse(defaultValue);
+    }
+
+    default double getDouble(String path, double defaultValue) {
+        return getString(path).map(v -> {
+            try {
+                double parsed = Double.parseDouble(v.trim());
+                return Double.isFinite(parsed) ? parsed : defaultValue;
+            } catch (NumberFormatException ignored) {
+                return defaultValue;
+            }
+        }).orElse(defaultValue);
+    }
+
     List<String> getStringList(String path);
 }

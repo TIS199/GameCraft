@@ -7,7 +7,7 @@ import java.util.Objects;
 public record GameRenderView(String rendererId, Map<String, String> properties) {
     public GameRenderView {
         Objects.requireNonNull(rendererId, "rendererId");
-        properties = Map.copyOf(properties);
+        properties = properties == null ? Map.of() : Map.copyOf(properties);
         if (rendererId.isBlank()) {
             throw new IllegalArgumentException("Renderer id must not be blank");
         }

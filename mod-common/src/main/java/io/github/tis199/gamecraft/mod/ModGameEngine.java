@@ -55,8 +55,8 @@ import java.util.concurrent.ThreadLocalRandom;
 public final class ModGameEngine implements GameCraftServices, AutoCloseable {
     private static final String PREFIX =
             "<dark_gray>[</dark_gray><gradient:#FFB703:#FB8500><bold>✦ GameCraft</bold></gradient><dark_gray>]</dark_gray> ";
-    private static final List<String> LEADERBOARD_GAMES = List.of(
-            "overall", "chess", "checkers", "ludo", "chinese-checkers", "monopoly", "uno", "solitaire", "sudoku");
+    public static final List<String> DEFAULT_OFFICIAL_GAMES = List.of(
+            "chess", "checkers", "ludo", "chinese-checkers", "monopoly", "uno", "solitaire", "sudoku", "blackjack");
 
     private final ModPlatform platform;
     private final ExecutorService asyncPool;
@@ -72,6 +72,10 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
     private final ModRoomManager rooms;
     private final ModModuleManager modules;
     private final Set<UUID> matchChatEnabled = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> pendingPackPrompts = ConcurrentHashMap.newKeySet();
+    private volatile boolean coreStarted;
+    private volatile boolean furnitureLoaded;
+    private int tickCounter;
 
     public ModGameEngine(ModPlatform platform) {
         this.platform = platform;
@@ -96,20 +100,47 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
         this.sessions.attachFeatures(database, this::onMultiplayerMatchStart, this::onMatchEnd);
     }
 
-    public void start() {
-        furniture.loadPersisted();
+    /** Loads modules &amp; manifest immediately during SERVER_STARTING (before singleplayer/LAN clients connect). */
+    public void startCore() {
+        if (coreStarted) return;
+        coreStarted = true;
         modules.loadAllModules();
         if (config.manifestEnabled()) {
             manifestService.refreshAsync().thenAccept(opt -> opt.ifPresent(this::onManifestLoaded));
         }
         platform.logger().info("GameCraft " + platform.platformName() + " server core ready ("
-                + modules.loadedModules().size() + " module(s) loaded; 2D Rhea Dialogs + 3D Mod Protocol + Flags + Leaderboards + Manifest).");
+                + modules.loadedModules().size() + " module(s) loaded; 2D Rhea Dialogs + 3D Mod Protocol + Custom Icons + Flags + Leaderboards).");
+    }
+
+    /** Loads persisted world furniture once server worlds are initialized (SERVER_STARTED). */
+    public void onServerStarted() {
+        if (!coreStarted) startCore();
+        if (furnitureLoaded) return;
+        furnitureLoaded = true;
+        furniture.loadPersisted();
+    }
+
+    public void start() {
+        startCore();
+        onServerStarted();
     }
 
     private void onManifestLoaded(ManifestData data) {
         if (manifestService.isUpdateAvailable(platform.version())) {
             platform.logger().info("A newer GameCraft version (" + data.latestCoreVersion()
                     + ") is available in manifest.xml! Run /gc update core to download it.");
+        }
+        // Fulfill any deferred resource pack prompts for unmodded players who joined before manifest finished loading
+        if (!pendingPackPrompts.isEmpty() && config.resourcePackEnabled() && config.resourcePackPromptOnJoin()) {
+            List<UUID> waiting = List.copyOf(pendingPackPrompts);
+            pendingPackPrompts.clear();
+            platform.runMainThread(() -> {
+                for (UUID pid : waiting) {
+                    if (!platform.isOnline(pid) || boards.isBedrockPlayer(pid)) continue;
+                    if (config.resourcePackSkipIfModded() && boards.isClientModReady(pid)) continue;
+                    pushConfiguredResourcePack(pid);
+                }
+            });
         }
         if (config.autoDownloadModules()) {
             Path modDir = platform.configDir().resolve("modules");
@@ -146,7 +177,12 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
     // ---- Player Lifecycle & Standalone Match Chat ----
 
     public void onPlayerJoin(UUID playerId) {
-        database.loadOrCreateProfile(playerId, platform.playerName(playerId));
+        onPlayerJoin(playerId, null);
+    }
+
+    public void onPlayerJoin(UUID playerId, String playerName) {
+        String resolvedName = (playerName != null && !playerName.isBlank()) ? playerName : platform.playerName(playerId);
+        database.loadOrCreateProfile(playerId, resolvedName);
         platform.runDelayedTicks(20L, () -> {
             if (platform.isOnline(playerId)) furniture.sync(playerId);
         });
@@ -155,7 +191,10 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
             platform.runDelayedTicks(35L, () -> {
                 if (!platform.isOnline(playerId) || boards.isBedrockPlayer(playerId)) return;
                 if (config.resourcePackSkipIfModded() && boards.isClientModReady(playerId)) return;
-                pushConfiguredResourcePack(playerId);
+                if (!pushConfiguredResourcePack(playerId) && "manifest".equalsIgnoreCase(config.resourcePackSource())
+                        && manifestService.cached().isEmpty()) {
+                    pendingPackPrompts.add(playerId);
+                }
             });
         }
         // Admin update reminder & active manifest announcements
@@ -196,14 +235,37 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
 
     public void onPlayerQuit(UUID playerId) {
         matchChatEnabled.remove(playerId);
+        pendingPackPrompts.remove(playerId);
         manifestService.clearPlayer(playerId);
         rooms.onPlayerQuit(playerId);
         sessions.onPlayerQuit(playerId);
         boards.onPlayerQuit(playerId);
     }
 
-    /** Periodic main-thread tick (invoked by Fabric/NeoForge every 10 server ticks) enforcing world-change policies. */
+    /** Returns true if combat between {@code attackerId} and {@code victimId} must be cancelled. */
+    public boolean handlePlayerCombat(UUID attackerId, UUID victimId) {
+        if (!config.preventCombatInMatch()) return false;
+        return (attackerId != null && sessions.inGame(attackerId))
+                || (victimId != null && sessions.inGame(victimId));
+    }
+
+    /** Restores saved inventory and cleanly removes/forfeits a player who dies mid-match. */
+    public void handlePlayerDeath(UUID playerId) {
+        if (playerId == null) return;
+        sessions.onPlayerDeath(playerId);
+    }
+
+    /** Tracks whether a vanilla Java player accepted or declined the GameCraft resource pack for icon fallbacks. */
+    public void handleResourcePackStatus(UUID playerId, boolean accepted) {
+        boards.setResourcePackAccepted(playerId, accepted);
+    }
+
+    /** Periodic main-thread tick (invoked by Fabric/NeoForge every 10 server ticks) enforcing world-change policies &amp; 3D scene sync. */
     public void tick() {
+        tickCounter++;
+        if (tickCounter % 4 == 0) {
+            boards.syncNearbyScenesForAll();
+        }
         if (!config.endMatchOnWorldChange()) return;
         List<GameSession> active = sessions.getActiveSessions();
         if (active.isEmpty()) return;
@@ -214,11 +276,7 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
                 if (!platform.isOnline(pid)) continue;
                 UUID currentWorld = platform.playerWorldId(pid);
                 if (currentWorld != null && !currentWorld.equals(originWorld)) {
-                    UUID winner = session.players().size() == 2 && !session.isComputerOpponent()
-                            ? session.players().stream().filter(id -> !id.equals(pid)).findFirst().orElse(null)
-                            : null;
-                    session.broadcastMessage("<#FFD43B>" + esc(session.playerName(pid)) + " left the match dimension.</#FFD43B>");
-                    session.end(winner);
+                    sessions.onPlayerLeftDimension(session, pid);
                     break;
                 }
             }
@@ -273,7 +331,8 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
             return false;
         }
         String globalPrefix = config.globalChatPrefix();
-        if (!globalPrefix.isEmpty() && rawMessage.startsWith(globalPrefix) && rawMessage.length() > globalPrefix.length()) {
+        if (!globalPrefix.isEmpty() && rawMessage.startsWith(globalPrefix)
+                && !rawMessage.substring(globalPrefix.length()).isBlank()) {
             return false; // Let normal server chat broadcast the global message
         }
         String gameName = pretty(session.moduleId());
@@ -367,7 +426,7 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
                 tell(playerId, "<#51CF66>✦ Placed " + esc(pretty(gameId)) + " chair! Right-click to sit.</#51CF66>");
             }
         } catch (IllegalArgumentException ex) {
-            tell(playerId, "<#FF6B6B>" + esc(ex.getMessage()) + "</#FF6B6B>");
+            tell(playerId, "<#FF6B6B>" + esc(safeErrorMessage(ex)) + "</#FF6B6B>");
         }
         return true;
     }
@@ -381,8 +440,9 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
         tell(playerId, "<#63E6BE>/gc flag [country]</#63E6BE> <dark_gray>•</dark_gray> <#FFD43B>/gc lb [game] [sort]</#FFD43B> <dark_gray>•</dark_gray> <#74C0FC>/gc stats [player]</#74C0FC>");
         tell(playerId, "<#4DABF7>/gc invite ‹player›</#4DABF7> <dark_gray>•</dark_gray> <#51CF66>/gc accept [host]</#51CF66> <dark_gray>•</dark_gray> <#FFD43B>/gc timer [unlimited|5+3|30s]</#FFD43B> <dark_gray>•</dark_gray> <#63E6BE>/gc start</#63E6BE> <dark_gray>•</dark_gray> <#FF6B6B>/gc forfeit</#FF6B6B>");
         tell(playerId, "<#74C0FC>/gc chat [match|global]</#74C0FC> <dark_gray>•</dark_gray> <#74C0FC>/gc news</#74C0FC> <dark_gray>•</dark_gray> <#74C0FC>/gc pack</#74C0FC> <dark_gray>•</dark_gray> <#E599F7>/gc clientmod</#E599F7>");
-        tell(playerId, "<#74C0FC>/gc status</#74C0FC> <dark_gray>•</dark_gray> <#74C0FC>/gc modules</#74C0FC> <dark_gray>•</dark_gray> <#E599F7>/gc sit</#E599F7> <dark_gray>•</dark_gray> <#E599F7>/gc stand</#E599F7>");
+        tell(playerId, "<#74C0FC>/gc status</#74C0FC> <dark_gray>•</dark_gray> <#74C0FC>/gc modules [list|info|official|thirdparty]</#74C0FC> <dark_gray>•</dark_gray> <#E599F7>/gc sit</#E599F7> <dark_gray>•</dark_gray> <#E599F7>/gc stand</#E599F7>");
         if (isAdmin(playerId)) {
+            tell(playerId, "<#FF922B>/gc thirdparty status|enable|disable|list|allow|block|unblock|reload</#FF922B>");
             tell(playerId, "<#FF922B>/gc update [check|core [ver]|module ‹id|all› [ver]]</#FF922B>");
             tell(playerId, "<#FF922B>/gc furniture table|chair|give|remove</#FF922B> <dark_gray>•</dark_gray> <#FF922B>/gc reload</#FF922B> <dark_gray>•</dark_gray> <#FF922B>/gc enable|disable ‹id›</#FF922B>");
         }
@@ -436,20 +496,128 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
                 + (manifestService.cached().isPresent() ? "<#51CF66>v" + esc(manifestService.cached().get().latestCoreVersion()) + "</#51CF66>" : "<gray>not loaded</gray>"));
         tell(playerId, "<#ADB5BD>In-Game HUD:</#ADB5BD> <#FFD43B>Toasts</#FFD43B>=" + onOff(config.toastsEnabled())
                 + " <dark_gray>•</dark_gray> <#74C0FC>TabList</#74C0FC>=" + onOff(config.tablistEnabled())
-                + " <dark_gray>•</dark_gray> <#E599F7>BossBar</#E599F7>=" + onOff(config.bossbarEnabled()));
+                + " <dark_gray>•</dark_gray> <#E599F7>BossBar</#E599F7>=" + onOff(config.bossbarEnabled())
+                + " <dark_gray>•</dark_gray> <#63E6BE>Icons</#63E6BE>=" + onOff(config.customEmojiTexturesEnabled()));
+        tell(playerId, "<#ADB5BD>3rd-Party Modules:</#ADB5BD> " + onOff(config.thirdPartyEnabled())
+                + " <dark_gray>(</dark_gray><#E9ECEF>" + esc(modules.thirdPartyDir().toString()) + "</#E9ECEF><dark_gray>)</dark_gray>");
     }
 
     public void cmdModules(UUID playerId) {
-        tell(playerId, "<gradient:#FFB703:#FB8500><bold>✦ GAMECRAFT LIBRARY</bold></gradient>");
-        List<GameModule> list = modules.loadedModules();
-        if (list.isEmpty()) {
-            tell(playerId, "<#ADB5BD>No game module JARs loaded. Run <#FFD43B>/gc update module all</#FFD43B> or drop JARs into <#FFD43B>config/gamecraft/modules/</#FFD43B>.</#ADB5BD>");
+        cmdModules(playerId, "list", null);
+    }
+
+    public void cmdModules(UUID playerId, String sub, String arg) {
+        String action = (sub == null || sub.isBlank()) ? "list" : sub.trim().toLowerCase(Locale.ROOT);
+        if (action.equals("reload")) {
+            if (!isAdmin(playerId)) {
+                tell(playerId, "<#FF6B6B>Only operators can reload GameCraft modules.</#FF6B6B>");
+                return;
+            }
+            config.reload();
+            tell(playerId, "<#51CF66>✓ " + esc(modules.reloadModules()) + "</#51CF66>");
             return;
         }
-        for (GameModule m : list) {
-            tell(playerId, "<#63E6BE>◆ <bold>" + esc(m.descriptor().displayName()) + "</bold></#63E6BE> "
-                    + "<#FFD43B>v" + esc(m.descriptor().version()) + "</#FFD43B> <dark_gray>—</dark_gray> <#E9ECEF>"
-                    + esc(m.descriptor().description()) + "</#E9ECEF>");
+        if (action.equals("info") && arg != null && !arg.isBlank()) {
+            ModModuleManager.DiscoveredModule rec = modules.getDiscovered(arg).orElse(null);
+            if (rec == null) {
+                tell(playerId, "<#FF6B6B>No module found with ID '" + esc(arg) + "'.</#FF6B6B>");
+                return;
+            }
+            String badge = rec.origin() == ModModuleManager.ModuleOrigin.OFFICIAL
+                    ? "<#51CF66>[Official]</#51CF66>" : "<#E599F7>[3rd-Party]</#E599F7>";
+            tell(playerId, "<gradient:#FFB703:#FB8500><bold>✦ " + esc(rec.displayName()) + "</bold></gradient> " + badge);
+            tell(playerId, "<#ADB5BD>ID:</#ADB5BD> <#FFD43B>" + esc(rec.id()) + "</#FFD43B> <dark_gray>•</dark_gray> <#ADB5BD>Version:</#ADB5BD> <#E9ECEF>v" + esc(rec.version())
+                    + "</#E9ECEF> <dark_gray>•</dark_gray> <#ADB5BD>Author:</#ADB5BD> <#74C0FC>" + esc(rec.author()) + "</#74C0FC>");
+            tell(playerId, "<#ADB5BD>Status:</#ADB5BD> <#E9ECEF>" + esc(rec.status().name()) + "</#E9ECEF> <dark_gray>—</dark_gray> <gray>" + esc(rec.note()) + "</gray>");
+            tell(playerId, "<#ADB5BD>JAR:</#ADB5BD> <gray>" + esc(rec.jarPath().getFileName().toString()) + "</gray>");
+            tell(playerId, "<#ADB5BD>About:</#ADB5BD> <#E9ECEF>" + esc(rec.description()) + "</#E9ECEF>");
+            return;
+        }
+        boolean onlyOfficial = action.equals("official");
+        boolean onlyThirdParty = action.equals("thirdparty") || action.equals("3rdparty");
+        tell(playerId, "<gradient:#FFB703:#FB8500><bold>✦ GAMECRAFT MODULES</bold></gradient>"
+                + (onlyOfficial ? " <gray>(Official)</gray>" : onlyThirdParty ? " <gray>(3rd-Party)</gray>" : ""));
+        List<ModModuleManager.DiscoveredModule> list = modules.discoveredModules().stream()
+                .filter(d -> !onlyOfficial || d.origin() == ModModuleManager.ModuleOrigin.OFFICIAL)
+                .filter(d -> !onlyThirdParty || d.origin() == ModModuleManager.ModuleOrigin.THIRD_PARTY)
+                .toList();
+        if (list.isEmpty()) {
+            tell(playerId, onlyThirdParty
+                    ? "<#ADB5BD>No 3rd-party module JARs found in <#FFD43B>config/gamecraft/modules/" + esc(config.thirdPartyDirectory()) + "/</#FFD43B>.</#ADB5BD>"
+                    : "<#ADB5BD>No game module JARs found. Run <#FFD43B>/gc update module all</#FFD43B> or drop JARs into <#FFD43B>config/gamecraft/modules/</#FFD43B>.</#ADB5BD>");
+            return;
+        }
+        for (ModModuleManager.DiscoveredModule d : list) {
+            String originTag = d.origin() == ModModuleManager.ModuleOrigin.OFFICIAL
+                    ? "<#51CF66>[Official]</#51CF66>" : "<#E599F7>[3rd-Party]</#E599F7>";
+            String statusTag = d.status() == ModModuleManager.LoadStatus.LOADED
+                    ? "<#51CF66>✓</#51CF66>" : "<#FF6B6B>✕ " + esc(d.status().name()) + "</#FF6B6B>";
+            tell(playerId, statusTag + " " + originTag + " <#63E6BE><bold>" + esc(d.displayName()) + "</bold></#63E6BE> "
+                    + "<#FFD43B>v" + esc(d.version()) + "</#FFD43B> <gray>by " + esc(d.author()) + "</gray> <dark_gray>—</dark_gray> <#E9ECEF>"
+                    + esc(d.status() == ModModuleManager.LoadStatus.LOADED ? d.description() : d.note()) + "</#E9ECEF>");
+        }
+    }
+
+    public void cmdThirdParty(UUID playerId, String sub, String arg) {
+        if (!isAdmin(playerId)) {
+            tell(playerId, "<#FF6B6B>Only operators can manage 3rd-party GameCraft modules.</#FF6B6B>");
+            return;
+        }
+        String action = (sub == null || sub.isBlank()) ? "status" : sub.trim().toLowerCase(Locale.ROOT);
+        try {
+            switch (action) {
+                case "status" -> {
+                    long tpLoaded = modules.discoveredModules().stream()
+                            .filter(d -> d.origin() == ModModuleManager.ModuleOrigin.THIRD_PARTY
+                                    && d.status() == ModModuleManager.LoadStatus.LOADED).count();
+                    long tpBlocked = modules.discoveredModules().stream()
+                            .filter(d -> d.origin() == ModModuleManager.ModuleOrigin.THIRD_PARTY
+                                    && d.status() != ModModuleManager.LoadStatus.LOADED).count();
+                    tell(playerId, "<gradient:#E599F7:#74C0FC><bold>✦ 3RD-PARTY MODULES</bold></gradient>");
+                    tell(playerId, "<#ADB5BD>Enabled:</#ADB5BD> " + onOff(config.thirdPartyEnabled())
+                            + " <dark_gray>•</dark_gray> <#ADB5BD>Loaded:</#ADB5BD> <#51CF66>" + tpLoaded + "</#51CF66>"
+                            + " <dark_gray>•</dark_gray> <#ADB5BD>Blocked/Skipped:</#ADB5BD> <#FFD43B>" + tpBlocked + "</#FFD43B>");
+                    tell(playerId, "<#ADB5BD>Folder:</#ADB5BD> <#E9ECEF>" + esc(modules.thirdPartyDir().toString()) + "</#E9ECEF>");
+                    tell(playerId, "<#ADB5BD>Allowlist:</#ADB5BD> <#74C0FC>" + (config.thirdPartyAllowedIds().isEmpty() ? "(any non-blocked)" : esc(String.join(", ", config.thirdPartyAllowedIds()))) + "</#74C0FC>");
+                    tell(playerId, "<#ADB5BD>Blocklist:</#ADB5BD> <#FF6B6B>" + (config.thirdPartyBlockedIds().isEmpty() ? "(none)" : esc(String.join(", ", config.thirdPartyBlockedIds()))) + "</#FF6B6B>");
+                }
+                case "enable" -> {
+                    config.setThirdPartyEnabled(true);
+                    tell(playerId, "<#51CF66>✓ Enabled 3rd-party GameCraft modules in config.yml.</#51CF66>");
+                    tell(playerId, "<#74C0FC>" + esc(modules.reloadModules()) + "</#74C0FC>");
+                }
+                case "disable" -> {
+                    config.setThirdPartyEnabled(false);
+                    tell(playerId, "<#FFD43B>✓ Disabled 3rd-party GameCraft modules in config.yml.</#FFD43B>");
+                    tell(playerId, "<#74C0FC>" + esc(modules.reloadModules()) + "</#74C0FC>");
+                }
+                case "list" -> cmdModules(playerId, "thirdparty", null);
+                case "reload" -> {
+                    config.reload();
+                    tell(playerId, "<#51CF66>✓ " + esc(modules.reloadModules()) + "</#51CF66>");
+                }
+                case "allow", "block", "unblock" -> {
+                    if (arg == null || !arg.toLowerCase(Locale.ROOT).matches("[a-z][a-z0-9-]{1,31}")) {
+                        tell(playerId, "<#FF6B6B>Provide a valid module ID (e.g. /gc thirdparty " + esc(action) + " my-game).</#FF6B6B>");
+                        return;
+                    }
+                    String id = arg.toLowerCase(Locale.ROOT);
+                    if (action.equals("allow")) {
+                        config.setThirdPartyAllowed(id, true);
+                        tell(playerId, "<#51CF66>✓ Added <#FFD43B>" + esc(id) + "</#FFD43B> to 3rd-party allowlist.</#51CF66>");
+                    } else if (action.equals("block")) {
+                        config.setThirdPartyBlocked(id, true);
+                        tell(playerId, "<#FF6B6B>✓ Blocked 3rd-party module <#FFD43B>" + esc(id) + "</#FFD43B>.</#FF6B6B>");
+                    } else {
+                        config.setThirdPartyBlocked(id, false);
+                        tell(playerId, "<#51CF66>✓ Unblocked 3rd-party module <#FFD43B>" + esc(id) + "</#FFD43B>.</#51CF66>");
+                    }
+                    tell(playerId, "<#74C0FC>" + esc(modules.reloadModules()) + "</#74C0FC>");
+                }
+                default -> tell(playerId, "<#FFD43B>Usage: /gc thirdparty <status|enable|disable|list|allow <id>|block <id>|unblock <id>|reload></#FFD43B>");
+            }
+        } catch (IOException ex) {
+            tell(playerId, "<#FF6B6B>Failed updating config.yml: " + esc(ex.getMessage()) + "</#FF6B6B>");
         }
     }
 
@@ -648,7 +816,7 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
             List<String> targets = manifestService.cached()
                     .map(d -> d.modules().stream().map(ManifestData.ModuleCatalogEntry::id).toList())
                     .filter(l -> !l.isEmpty())
-                    .orElse(List.of("chess", "checkers", "ludo", "chinese-checkers", "monopoly", "uno", "solitaire", "sudoku"));
+                    .orElse(DEFAULT_OFFICIAL_GAMES);
             tell(playerId, "<#74C0FC>Downloading all " + targets.size() + " game modules (" + esc(version) + ")…</#74C0FC>");
             for (String id : targets) {
                 manifestService.downloadModuleAsync(id, version, modDir, config.requireUpdateChecksum())
@@ -817,6 +985,10 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
         } else {
             buttons.add(ModDialogSpec.ButtonSpec.runCommand("<#63E6BE>↺ Clear Search</#63E6BE>", "", 130,
                     "/gc _flag_ui " + contFlag + " 0"));
+            if (offset + pageSize < entries.size()) {
+                buttons.add(ModDialogSpec.ButtonSpec.runCommand("<#63E6BE>Next Page →</#63E6BE>", "", 130,
+                        "/gc _flag_ui " + contFlag + " " + (page + 1) + " " + safeQuery));
+            }
         }
 
         for (Map.Entry<String, String> e : slice) {
@@ -890,7 +1062,7 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
                                 (active ? "<#FFD43B><bold>● " : "<#74C0FC>") + s.name() + (active ? "</bold></#FFD43B>" : "</#74C0FC>"),
                                 "", 84, "/gc _lb " + gameId + " " + s.name().toLowerCase(Locale.ROOT) + " 0"));
                     }
-                    for (String g : LEADERBOARD_GAMES) {
+                    for (String g : leaderboardGames()) {
                         boolean active = g.equalsIgnoreCase(gameId);
                         buttons.add(ModDialogSpec.ButtonSpec.runCommand(
                                 (active ? "<#51CF66><bold>✦ " : "<white>") + pretty(g) + (active ? "</bold></#51CF66>" : "</white>"),
@@ -971,7 +1143,7 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
     public void openClientModDialog(UUID playerId) {
         List<String> body = List.of(
                 "<gradient:#74C0FC:#63E6BE><bold>🎲 Upgrade to 3D Tabletops!</bold></gradient>\n"
-                        + "<#E9ECEF>Vanilla Java clients can play all 8 games in 2D right away. "
+                        + "<#E9ECEF>Vanilla Java clients can play all 9 official games (plus 3rd-party modules) in 2D right away. "
                         + "Install the optional Fabric or NeoForge GameCraft mod to unlock full animated 3D tables, pieces, cards & toasts — and switch freely between 2D and 3D!</#E9ECEF>");
         List<ModDialogSpec.ButtonSpec> buttons = new ArrayList<>();
         ManifestData data = manifestService.cached().orElse(null);
@@ -1028,6 +1200,9 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
         if (module.minPlayers() <= 1) modeEntries.add(new ModDialogSpec.OptionEntry("solo", "<#51CF66>Solo</#51CF66>", modeEntries.isEmpty()));
         if (module.supportsComputer()) modeEntries.add(new ModDialogSpec.OptionEntry("computer", "<#E599F7>vs Computer</#E599F7>", modeEntries.isEmpty()));
         if (module.maxPlayers() >= 2) modeEntries.add(new ModDialogSpec.OptionEntry("room", "<#63E6BE>Multiplayer Room</#63E6BE>", modeEntries.isEmpty()));
+        if (modeEntries.isEmpty()) {
+            modeEntries.add(new ModDialogSpec.OptionEntry("solo", "<#51CF66>Solo</#51CF66>", true));
+        }
         String defaultMode = modeEntries.get(0).id();
         boolean hasModeInput = modeEntries.size() > 1;
         if (hasModeInput) {
@@ -1097,6 +1272,32 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
             inputs.add(new ModDialogSpec.BoolToggle("teams", "<#FFD43B>2 vs 2 Team Mode (4 seats)</#FFD43B>", false, "true", "false"));
         }
 
+        boolean isBlackjack = id.equals("blackjack");
+        if (isBlackjack) {
+            inputs.add(new ModDialogSpec.SingleOption("bj_rounds", "<#FFD43B>🎰 Match Rounds</#FFD43B>", 220, List.of(
+                    new ModDialogSpec.OptionEntry("3", "<#74C0FC>3 Rounds (Quick)</#74C0FC>", false),
+                    new ModDialogSpec.OptionEntry("5", "<#51CF66>5 Rounds (Standard)</#51CF66>", true),
+                    new ModDialogSpec.OptionEntry("7", "<#FFD43B>7 Rounds (Extended)</#FFD43B>", false),
+                    new ModDialogSpec.OptionEntry("10", "<#FF922B>10 Rounds (High Roller)</#FF922B>", false)
+            )));
+            inputs.add(new ModDialogSpec.SingleOption("bj_bankroll", "<#FFD43B>💰 Starting Bankroll</#FFD43B>", 220, List.of(
+                    new ModDialogSpec.OptionEntry("500", "<#74C0FC>$500 Chips</#74C0FC>", false),
+                    new ModDialogSpec.OptionEntry("1000", "<#51CF66>$1,000 Chips (Standard)</#51CF66>", true),
+                    new ModDialogSpec.OptionEntry("2500", "<#FFD43B>$2,500 Chips</#FFD43B>", false),
+                    new ModDialogSpec.OptionEntry("5000", "<#FF922B>$5,000 VIP Stack</#FF922B>", false)
+            )));
+            inputs.add(new ModDialogSpec.SingleOption("bj_soft17", "<#74C0FC>🃏 Dealer Soft 17 Rule</#74C0FC>", 220, List.of(
+                    new ModDialogSpec.OptionEntry("stand", "<#51CF66>Stand on Soft 17 (S17)</#51CF66>", true),
+                    new ModDialogSpec.OptionEntry("hit", "<#FFD43B>Hit on Soft 17 (H17)</#FFD43B>", false)
+            )));
+            inputs.add(new ModDialogSpec.SingleOption("bj_decks", "<#74C0FC>🃏 Casino Shoe Size</#74C0FC>", 220, List.of(
+                    new ModDialogSpec.OptionEntry("1", "<#FFD43B>1 Deck</#FFD43B>", false),
+                    new ModDialogSpec.OptionEntry("2", "<#74C0FC>2 Decks</#74C0FC>", false),
+                    new ModDialogSpec.OptionEntry("6", "<#51CF66>6 Decks (Casino Shoe)</#51CF66>", true)
+            )));
+            inputs.add(new ModDialogSpec.BoolToggle("bj_surrender", "<#63E6BE>Allow Late Surrender (50% back)</#63E6BE>", true, "true", "false"));
+        }
+
         List<MatchTimerConfig.Preset> timerPresets = MatchTimerConfig.presetsForGame(id);
         List<ModDialogSpec.OptionEntry> timerEntries = new ArrayList<>();
         for (int i = 0; i < timerPresets.size(); i++) {
@@ -1119,6 +1320,9 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
             inputs.add(new ModDialogSpec.SingleOption("timeout", "<#FF6B6B>On Time Out</#FF6B6B>", 220, behaviorEntries));
         }
 
+        String extrasToken = isBlackjack
+                ? " bj:$(bj_rounds):$(bj_bankroll):$(bj_soft17):$(bj_decks):$(bj_surrender)"
+                : "";
         String template = "/gc _launch " + id
                 + " " + (hasModeInput ? "$(mode)" : defaultMode)
                 + " " + (hasDiffInput ? "$(difficulty)" : defaultDiff)
@@ -1126,7 +1330,8 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
                 + " " + (hasSeatColor ? "$(seat)" : "0")
                 + " " + (hasTeams ? "$(teams)" : "false")
                 + " $(timer)"
-                + " " + (hasTimeoutInput ? "$(timeout)" : defaultBehavior.id());
+                + " " + (hasTimeoutInput ? "$(timeout)" : defaultBehavior.id())
+                + extrasToken;
 
         ModDialogSpec.ButtonSpec confirm = inputs.isEmpty()
                 ? ModDialogSpec.ButtonSpec.runCommand("<#51CF66>▶ Play / Create Room</#51CF66>", "", 150, template)
@@ -1141,12 +1346,18 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
 
     public void launchGame(UUID playerId, String gameId, String modeRaw, String difficultyRaw,
                            String seatsRaw, String seatRaw, boolean teamMode) {
-        launchGame(playerId, gameId, modeRaw, difficultyRaw, seatsRaw, seatRaw, teamMode, "unlimited", "");
+        launchGame(playerId, gameId, modeRaw, difficultyRaw, seatsRaw, seatRaw, teamMode, "unlimited", "", "");
     }
 
     public void launchGame(UUID playerId, String gameId, String modeRaw, String difficultyRaw,
                            String seatsRaw, String seatRaw, boolean teamMode,
                            String timerRaw, String timeoutRaw) {
+        launchGame(playerId, gameId, modeRaw, difficultyRaw, seatsRaw, seatRaw, teamMode, timerRaw, timeoutRaw, "");
+    }
+
+    public void launchGame(UUID playerId, String gameId, String modeRaw, String difficultyRaw,
+                           String seatsRaw, String seatRaw, boolean teamMode,
+                           String timerRaw, String timeoutRaw, String extrasRaw) {
         if (!hasPermission(playerId, "gamecraft.use", true)) {
             tell(playerId, "<#FF6B6B>You do not have permission to use GameCraft.</#FF6B6B>");
             return;
@@ -1190,6 +1401,8 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
         }
         String difficulty = difficultyRaw == null ? "medium" : difficultyRaw.toLowerCase(Locale.ROOT);
         int seats = parseRoundedInt(seatsRaw, Math.max(2, module.minPlayers()));
+        boolean teams = teamMode && !isSolo && module.descriptor().id().equals("ludo");
+        if (teams) seats = 4;
         if (isSolo) seats = 1;
         else seats = Math.max(Math.max(2, module.minPlayers()), Math.min(module.maxPlayers(), seats));
 
@@ -1199,31 +1412,36 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
         } else {
             hostSeat = Math.max(0, Math.min(seats - 1, parseRoundedInt(seatRaw, 0)));
         }
-        boolean teams = teamMode && module.descriptor().id().equals("ludo") && seats == 4;
+        teams = teams && seats == 4;
         MatchTimerConfig timerConfig = MatchTimerConfig.unlimited();
         try {
             timerConfig = MatchTimerConfig.parseSpec(id, timerRaw, MatchTimerConfig.TimeoutBehavior.parse(timeoutRaw));
         } catch (IllegalArgumentException ignored) { }
 
+        Map<String, String> customProps = parseLaunchExtras(extrasRaw);
+
         if (isRoom) {
             try {
-                rooms.create(playerId, module, seats, difficulty, teams, hostSeat, timerConfig);
+                rooms.create(playerId, module, seats, difficulty, teams, hostSeat, timerConfig, customProps);
                 openRoomDialog(playerId);
             } catch (IllegalArgumentException | IllegalStateException ex) {
-                tell(playerId, ex.getMessage());
+                tell(playerId, safeRawOrError(ex));
             }
             return;
         }
-        Map<String, String> props = new HashMap<>();
+        Map<String, String> props = new HashMap<>(customProps);
         if (computer) props.put("human-seat-order", Integer.toString(hostSeat));
         if (teams) props.put("team-mode", "true");
         props.putAll(timerConfig.toProperties());
 
         ModFurnitureManager.GameTablePlacement table;
         try {
-            table = furniture.findOrPlaceGameTableForMatch(module.descriptor().id(), playerId);
+            List<GameLocation> activeOrigins = sessions.getActiveSessions().stream()
+                    .map(GameSession::origin).toList();
+            table = furniture.findOrPlaceGameTableForMatch(module.descriptor().id(), playerId, activeOrigins);
         } catch (RuntimeException ex) {
-            tell(playerId, "<#FF6B6B>" + esc(ex.getMessage()) + "</#FF6B6B>");
+            logIfUnexpected("placing table for " + module.descriptor().id(), ex);
+            tell(playerId, "<#FF6B6B>" + esc(safeErrorMessage(ex)) + "</#FF6B6B>");
             return;
         }
         try {
@@ -1233,7 +1451,8 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
             session.broadcastMessage("<#63E6BE>✦ Press <bold><#FFD43B>TAB</#FFD43B></bold> anytime to see every player, computer bot, and live standings!</#63E6BE>");
         } catch (RuntimeException ex) {
             if (table.temporary()) furniture.remove(table.furnitureId());
-            tell(playerId, "<#FF6B6B>" + esc(ex.getMessage()) + "</#FF6B6B>");
+            logIfUnexpected("starting match " + module.descriptor().id(), ex);
+            tell(playerId, "<#FF6B6B>" + esc(safeErrorMessage(ex)) + "</#FF6B6B>");
         }
     }
 
@@ -1319,7 +1538,7 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
         try {
             rooms.setTimer(playerId, specRaw, behaviorRaw);
         } catch (IllegalArgumentException | IllegalStateException ex) {
-            tell(playerId, ex.getMessage());
+            tell(playerId, safeRawOrError(ex));
         }
     }
 
@@ -1402,7 +1621,7 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
             rooms.setTimer(hostId, specRaw, null);
             openRoomTimerDialog(hostId);
         } catch (IllegalArgumentException | IllegalStateException ex) {
-            tell(hostId, ex.getMessage());
+            tell(hostId, safeRawOrError(ex));
         }
     }
 
@@ -1416,7 +1635,7 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
             rooms.setTimeoutBehavior(hostId, b);
             openRoomTimerDialog(hostId);
         } catch (IllegalArgumentException | IllegalStateException ex) {
-            tell(hostId, ex.getMessage());
+            tell(hostId, safeRawOrError(ex));
         }
     }
 
@@ -1425,7 +1644,7 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
             rooms.setTimer(hostId, specRaw == null ? "unlimited" : specRaw.trim(), behaviorRaw);
             openRoomDialog(hostId);
         } catch (IllegalArgumentException | IllegalStateException ex) {
-            tell(hostId, "<#FF6B6B>" + esc(ex.getMessage()) + "</#FF6B6B>");
+            tell(hostId, "<#FF6B6B>" + esc(safeErrorMessage(ex)) + "</#FF6B6B>");
             openCustomTimerDialog(hostId);
         }
     }
@@ -1436,7 +1655,7 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
         try {
             candidates = rooms.onlineInviteCandidates(playerId);
         } catch (IllegalArgumentException | IllegalStateException ex) {
-            tell(playerId, ex.getMessage());
+            tell(playerId, safeRawOrError(ex));
             return;
         }
         if (candidates.isEmpty()) {
@@ -1481,11 +1700,11 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
         try {
             String game = ModFurnitureManager.requireSupportedGame(gameId);
             String label = pretty(game) + ("table".equals(kind) ? " Table" : " Chair");
-            String model = ("table".equals(kind) ? "table-" : "chair-") + game;
+            String model = "table".equals(kind) ? ModFurnitureManager.tableModelFor(game) : ModFurnitureManager.chairModelFor(game);
             platform.giveFurnitureItem(target, kind, game, label, model);
             tell(senderId, "<#51CF66>✦ Gave " + esc(label) + " to <#4DABF7>" + esc(platform.playerName(target)) + "</#4DABF7>.</#51CF66>");
         } catch (IllegalArgumentException ex) {
-            tell(senderId, "<#FF6B6B>" + esc(ex.getMessage()) + "</#FF6B6B>");
+            tell(senderId, "<#FF6B6B>" + esc(safeErrorMessage(ex)) + "</#FF6B6B>");
         }
     }
 
@@ -1522,7 +1741,37 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
         config.reload();
         manifestService.reconfigure(config.manifestUrl(), config.manifestAllowCustomHosts());
         if (config.manifestEnabled()) manifestService.refreshAsync();
-        tell(senderId, "<#51CF66>✓ GameCraft config.yml & manifest settings reloaded.</#51CF66>");
+        String modMsg = modules.reloadModules();
+        tell(senderId, "<#51CF66>✓ GameCraft config.yml & manifest reloaded.</#51CF66> <#74C0FC>" + esc(modMsg) + "</#74C0FC>");
+    }
+
+    public List<String> leaderboardGames() {
+        java.util.LinkedHashSet<String> set = new java.util.LinkedHashSet<>();
+        set.add("overall");
+        set.addAll(DEFAULT_OFFICIAL_GAMES);
+        for (GameModule m : modules.loadedModules()) set.add(m.descriptor().id().toLowerCase(Locale.ROOT));
+        return List.copyOf(set);
+    }
+
+    public List<String> allKnownGameIds() {
+        java.util.LinkedHashSet<String> set = new java.util.LinkedHashSet<>(DEFAULT_OFFICIAL_GAMES);
+        for (GameModule m : modules.loadedModules()) set.add(m.descriptor().id().toLowerCase(Locale.ROOT));
+        return List.copyOf(set);
+    }
+
+    private static Map<String, String> parseLaunchExtras(String raw) {
+        if (raw == null || raw.isBlank()) return Map.of();
+        Map<String, String> out = new HashMap<>();
+        String trimmed = raw.trim();
+        if (trimmed.startsWith("bj:")) {
+            String[] p = trimmed.split(":");
+            if (p.length >= 2 && !p[1].isBlank()) out.put("bj-rounds", p[1]);
+            if (p.length >= 3 && !p[2].isBlank()) out.put("bj-bankroll", p[2]);
+            if (p.length >= 4 && !p[3].isBlank()) out.put("bj-soft17", p[3]);
+            if (p.length >= 5 && !p[4].isBlank()) out.put("bj-decks", p[4]);
+            if (p.length >= 6 && !p[5].isBlank()) out.put("bj-surrender", p[5]);
+        }
+        return out;
     }
 
     private void tell(UUID playerId, String mini) {
@@ -1545,6 +1794,30 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
             case "chinese-checkers" -> "Chinese Checkers";
             default -> Character.toUpperCase(s.charAt(0)) + s.substring(1).replace('-', ' ');
         };
+    }
+
+    private void logIfUnexpected(String context, Throwable ex) {
+        boolean expectedUserError = (ex instanceof IllegalArgumentException || ex instanceof IllegalStateException)
+                && ex.getMessage() != null && !ex.getMessage().isBlank() && ex.getCause() == null;
+        if (!expectedUserError) {
+            platform.logger().log(java.util.logging.Level.WARNING, "Unexpected error while " + context, ex);
+        }
+    }
+
+    private static String safeErrorMessage(Throwable ex) {
+        if (ex == null) return "An unexpected error occurred.";
+        String msg = ex.getMessage();
+        if (msg != null && !msg.isBlank()) return msg;
+        Throwable cause = ex.getCause();
+        if (cause != null && cause.getMessage() != null && !cause.getMessage().isBlank()) {
+            return cause.getMessage();
+        }
+        return "Unexpected error (" + ex.getClass().getSimpleName() + "). Check server logs for details.";
+    }
+
+    private static String safeRawOrError(Throwable ex) {
+        if (ex != null && ex.getMessage() != null && !ex.getMessage().isBlank()) return ex.getMessage();
+        return "<#FF6B6B>" + esc(safeErrorMessage(ex)) + "</#FF6B6B>";
     }
 
     private static String esc(String s) { return MiniMessageParser.escape(s == null ? "" : s); }

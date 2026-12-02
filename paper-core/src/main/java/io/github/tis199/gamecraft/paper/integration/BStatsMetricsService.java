@@ -173,6 +173,7 @@ public final class BStatsMetricsService implements AutoCloseable {
             case "uno" -> "UNO";
             case "solitaire" -> "Solitaire";
             case "sudoku" -> "Sudoku";
+            case "blackjack" -> "Blackjack";
             default -> "Other";
         };
     }

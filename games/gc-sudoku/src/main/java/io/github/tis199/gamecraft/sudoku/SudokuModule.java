@@ -28,6 +28,40 @@ public final class SudokuModule extends AbstractGameModule {
     @Override public List<String> supportedDifficulties() { return List.of("easy", "medium", "hard", "expert"); }
 
     @Override
+    public boolean onPlayerForfeit(GameSession session, UUID playerId) {
+        Puzzle puzzle = puzzles.get(session.sessionId());
+        if (puzzle == null || session.totalPlayers() <= 2) return false;
+        boolean reprompt = false;
+        synchronized (puzzle) {
+            if (isInactive(session)) return true;
+            int seat = -1;
+            for (int s = 0; s < session.totalPlayers(); s++) {
+                if (playerId != null && playerId.equals(humanAt(session, s))) { seat = s; break; }
+            }
+            if (seat < 0 || puzzle.eliminated[seat]) return false;
+            puzzle.eliminated[seat] = true;
+            int fSeat = seat;
+            broadcastPersonalized(session, viewer ->
+                    "<#FF8787>🏳</#FF8787> " + coloredActor(session, fSeat, viewer, null, null)
+                            + " <#ADB5BD>forfeited from the Sudoku race.</#ADB5BD>");
+            int remaining = 0, survivor = -1;
+            for (int s = 0; s < puzzle.eliminated.length; s++) {
+                if (!puzzle.eliminated[s]) { remaining++; survivor = s; }
+            }
+            if (remaining <= 1) {
+                session.end(survivor >= 0 ? humanAt(session, survivor) : null);
+                return true;
+            }
+            if (puzzle.currentSeat == seat) {
+                advanceSeat(session, puzzle);
+                reprompt = true;
+            }
+        }
+        if (reprompt && !isInactive(session)) prompt(session);
+        return true;
+    }
+
+    @Override
     public void onSessionStart(GameSession session) {
         Puzzle puzzle = new Puzzle(session.difficulty(), session.totalPlayers(), createMatchTimer(session));
         puzzles.put(session.sessionId(), puzzle);
@@ -175,52 +209,65 @@ public final class SudokuModule extends AbstractGameModule {
     private void prompt(GameSession session) {
         Puzzle puzzle = puzzles.get(session.sessionId());
         if (puzzle == null || isInactive(session)) return;
-        UUID player = humanAt(session, puzzle.currentSeat);
-        if (player == null) return;
+        UUID player;
+        int remaining;
+        boolean notifyTurn;
+        List<MenuOption> options = new ArrayList<>();
+        synchronized (puzzle) {
+            if (isInactive(session)) return;
+            player = humanAt(session, puzzle.currentSeat);
+            if (player == null) return;
+            remaining = puzzle.emptyCells - puzzle.moves;
+            updateHud(session, puzzle, player, remaining);
 
-        int remaining = puzzle.emptyCells - puzzle.moves;
-        updateHud(session, puzzle, player, remaining);
-
-        if (session.totalPlayers() > 1 && puzzle.lastNotifiedSeat != puzzle.currentSeat && puzzle.moves > 0) {
+            notifyTurn = session.totalPlayers() > 1 && puzzle.lastNotifiedSeat != puzzle.currentSeat && puzzle.moves > 0;
             puzzle.lastNotifiedSeat = puzzle.currentSeat;
+
+            if (puzzle.screen == Screen.ROW) {
+                options.add(new MenuOption("board", "Sudoku • " + remaining + " left", boardLines(puzzle)));
+                for (int row = 0; row < 9; row++) {
+                    options.add(new MenuOption("r" + row, "Row " + (row + 1), List.of(rowText(puzzle, row))));
+                }
+            } else if (puzzle.screen == Screen.CELL && puzzle.selectedRow >= 0 && puzzle.selectedRow < 9) {
+                options.add(new MenuOption("board", "Row " + (puzzle.selectedRow + 1), boardLines(puzzle)));
+                for (int column = 0; column < 9; column++) {
+                    int value = puzzle.board[puzzle.selectedRow][column];
+                    options.add(new MenuOption("c" + column, "Cell " + (column + 1) + (value == 0 ? " • empty" : " • " + value),
+                            List.of(puzzle.given[puzzle.selectedRow][column] ? "Clue" : "Select this cell")));
+                }
+                options.add(new MenuOption("rback", "Choose another row", List.of()));
+            } else if (puzzle.selectedRow >= 0 && puzzle.selectedRow < 9
+                    && puzzle.selectedColumn >= 0 && puzzle.selectedColumn < 9) {
+                options.add(new MenuOption("board", "Row " + (puzzle.selectedRow + 1) + ", Col "
+                        + (puzzle.selectedColumn + 1), boardLines(puzzle)));
+                options.add(new MenuOption("selected:" + puzzle.selectedRow + ":" + puzzle.selectedColumn,
+                        "Selected cell", List.of()));
+                for (int value = 1; value <= 9; value++) {
+                    options.add(new MenuOption("v" + value, "Place " + value, List.of()));
+                }
+                options.add(new MenuOption("vback", "Cancel selection", List.of()));
+            } else {
+                puzzle.screen = Screen.ROW;
+                puzzle.selectedRow = -1;
+                puzzle.selectedColumn = -1;
+                options.add(new MenuOption("board", "Sudoku • " + remaining + " left", boardLines(puzzle)));
+                for (int row = 0; row < 9; row++) {
+                    options.add(new MenuOption("r" + row, "Row " + (row + 1), List.of(rowText(puzzle, row))));
+                }
+            }
+            for (int r = 0; r < 9; r++) {
+                for (int c = 0; c < 9; c++) {
+                    if (puzzle.board[r][c] == 0) {
+                        options.add(new MenuOption("cell:" + r + ":" + c, "Row " + (r + 1) + ", Col " + (c + 1), List.of()));
+                    }
+                }
+            }
+        }
+        if (notifyTurn) {
             toast(session, player, "table-sudoku",
                     "<#51CF66><bold>🔢 Your Turn in Sudoku!</bold></#51CF66>",
                     "<#E9ECEF>" + remaining + " empty cells remaining</#E9ECEF>",
                     "turn");
-        } else {
-            puzzle.lastNotifiedSeat = puzzle.currentSeat;
-        }
-
-        List<MenuOption> options = new ArrayList<>();
-        if (puzzle.screen == Screen.ROW) {
-            options.add(new MenuOption("board", "Sudoku • " + remaining + " left", boardLines(puzzle)));
-            for (int row = 0; row < 9; row++) {
-                options.add(new MenuOption("r" + row, "Row " + (row + 1), List.of(rowText(puzzle, row))));
-            }
-        } else if (puzzle.screen == Screen.CELL) {
-            options.add(new MenuOption("board", "Row " + (puzzle.selectedRow + 1), boardLines(puzzle)));
-            for (int column = 0; column < 9; column++) {
-                int value = puzzle.board[puzzle.selectedRow][column];
-                options.add(new MenuOption("c" + column, "Cell " + (column + 1) + (value == 0 ? " • empty" : " • " + value),
-                        List.of(puzzle.given[puzzle.selectedRow][column] ? "Clue" : "Select this cell")));
-            }
-            options.add(new MenuOption("rback", "Choose another row", List.of()));
-        } else {
-            options.add(new MenuOption("board", "Row " + (puzzle.selectedRow + 1) + ", Col "
-                    + (puzzle.selectedColumn + 1), boardLines(puzzle)));
-            options.add(new MenuOption("selected:" + puzzle.selectedRow + ":" + puzzle.selectedColumn,
-                    "Selected cell", List.of()));
-            for (int value = 1; value <= 9; value++) {
-                options.add(new MenuOption("v" + value, "Place " + value, List.of()));
-            }
-            options.add(new MenuOption("vback", "Cancel selection", List.of()));
-        }
-        for (int r = 0; r < 9; r++) {
-            for (int c = 0; c < 9; c++) {
-                if (puzzle.board[r][c] == 0) {
-                    options.add(new MenuOption("cell:" + r + ":" + c, "Row " + (r + 1) + ", Col " + (c + 1), List.of()));
-                }
-            }
         }
         openMenu(session, player, "Sudoku • " + remaining + " cells left", options, "sudoku");
     }

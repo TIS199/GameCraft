@@ -1,6 +1,7 @@
 package io.github.tis199.gamecraft.fabric;
 
 import com.google.gson.JsonPrimitive;
+import com.mojang.authlib.GameProfile;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
@@ -15,10 +16,11 @@ import io.github.tis199.gamecraft.mod.ModGameEngine;
 import io.github.tis199.gamecraft.mod.ModPlatform;
 import io.github.tis199.gamecraft.mod.board2d.Board2DPage;
 import io.github.tis199.gamecraft.mod.flag.CountryCatalog;
-import io.github.tis199.gamecraft.mod.furniture.ModFurnitureManager;
 import io.github.tis199.gamecraft.mod.text.MiniMessageParser;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
@@ -36,6 +38,11 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtAccounter;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.NbtOps;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FontDescription;
@@ -97,9 +104,12 @@ import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 
+import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Iterator;
@@ -108,6 +118,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Queue;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -118,9 +129,35 @@ import java.util.logging.Logger;
  * Universal Fabric server + common entrypoint for GameCraft (Minecraft 26.1.2).
  */
 public final class GameCraftFabricMod implements ModInitializer {
-    private static final Logger LOGGER = Logger.getLogger("GameCraft");
+    private static final Logger LOGGER = createBridgedLogger();
     private static volatile ModGameEngine engine;
     private static volatile FabricPlatform activePlatform;
+
+    private static Logger createBridgedLogger() {
+        org.slf4j.Logger slf4j = org.slf4j.LoggerFactory.getLogger("GameCraft");
+        Logger jul = Logger.getLogger("GameCraft");
+        jul.setUseParentHandlers(false);
+        for (java.util.logging.Handler h : jul.getHandlers()) jul.removeHandler(h);
+        jul.addHandler(new java.util.logging.Handler() {
+            @Override
+            public void publish(java.util.logging.LogRecord record) {
+                if (record == null) return;
+                String msg = record.getMessage() == null ? "" : record.getMessage();
+                Throwable thrown = record.getThrown();
+                int lvl = record.getLevel().intValue();
+                if (lvl >= java.util.logging.Level.SEVERE.intValue()) {
+                    if (thrown != null) slf4j.error(msg, thrown); else slf4j.error(msg);
+                } else if (lvl >= java.util.logging.Level.WARNING.intValue()) {
+                    if (thrown != null) slf4j.warn(msg, thrown); else slf4j.warn(msg);
+                } else {
+                    if (thrown != null) slf4j.info(msg, thrown); else slf4j.info(msg);
+                }
+            }
+            @Override public void flush() { }
+            @Override public void close() { }
+        });
+        return jul;
+    }
 
     @Override
     public void onInitialize() {
@@ -135,10 +172,21 @@ public final class GameCraftFabricMod implements ModInitializer {
             }
         });
 
-        ServerLifecycleEvents.SERVER_STARTED.register(server -> {
+        ServerLifecycleEvents.SERVER_STARTING.register(server -> {
             activePlatform = new FabricPlatform(server);
             engine = new ModGameEngine(activePlatform);
-            engine.start();
+            engine.startCore();
+        });
+
+        ServerLifecycleEvents.SERVER_STARTED.register(server -> {
+            ModGameEngine eng = engine;
+            if (eng == null) {
+                activePlatform = new FabricPlatform(server);
+                engine = new ModGameEngine(activePlatform);
+                engine.start();
+                return;
+            }
+            eng.onServerStarted();
         });
 
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
@@ -159,12 +207,45 @@ public final class GameCraftFabricMod implements ModInitializer {
 
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
             ModGameEngine eng = engine;
-            if (eng != null) eng.onPlayerJoin(handler.player.getUUID());
+            FabricPlatform plat = activePlatform;
+            if (eng != null) {
+                UUID pid = handler.player.getUUID();
+                String name = handler.player.getGameProfile().name();
+                if (plat != null) {
+                    plat.rememberPlayerName(pid, name);
+                    if (!eng.sessionManager().inGame(pid)) {
+                        plat.restoreOrphanedInventoryOnJoin(handler.player);
+                    }
+                }
+                eng.onPlayerJoin(pid, name);
+            }
         });
 
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
             ModGameEngine eng = engine;
             if (eng != null) eng.onPlayerQuit(handler.player.getUUID());
+        });
+
+        ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> {
+            ModGameEngine eng = engine;
+            if (eng == null || !(entity instanceof ServerPlayer victim)) return true;
+            UUID attackerId = source != null && source.getEntity() instanceof ServerPlayer atk ? atk.getUUID() : null;
+            return !eng.handlePlayerCombat(victim.getUUID(), attackerId);
+        });
+
+        ServerLivingEntityEvents.ALLOW_DEATH.register((entity, source, damageAmount) -> {
+            ModGameEngine eng = engine;
+            FabricPlatform plat = activePlatform;
+            if (eng != null && entity instanceof ServerPlayer sp && eng.sessionManager().inGame(sp.getUUID())) {
+                if (plat != null) plat.prepareDeathInMatch(sp);
+                eng.handlePlayerDeath(sp.getUUID());
+            }
+            return true;
+        });
+
+        ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> {
+            FabricPlatform plat = activePlatform;
+            if (plat != null) plat.restoreDeferredInventoryOnRespawn(newPlayer);
         });
 
         ServerMessageEvents.ALLOW_CHAT_MESSAGE.register((message, sender, params) -> {
@@ -252,8 +333,7 @@ public final class GameCraftFabricMod implements ModInitializer {
         return Commands.literal(alias)
                 .executes(ctx -> withPlayer(ctx.getSource(), (eng, p) -> eng.openLeaderboardDialog(p.getUUID(), "overall", "elo", 0)))
                 .then(Commands.argument("game", StringArgumentType.word())
-                        .suggests((ctx, b) -> suggestWords(b, List.of("overall", "chess", "checkers", "ludo",
-                                "chinese-checkers", "monopoly", "uno", "solitaire", "sudoku")))
+                        .suggests((ctx, b) -> suggestLeaderboardGames(b))
                         .executes(ctx -> withPlayer(ctx.getSource(), (eng, p) ->
                                 eng.openLeaderboardDialog(p.getUUID(), StringArgumentType.getString(ctx, "game"), "elo", 0)))
                         .then(Commands.argument("sort", StringArgumentType.word())
@@ -264,13 +344,69 @@ public final class GameCraftFabricMod implements ModInitializer {
                                                 StringArgumentType.getString(ctx, "sort"), 0)))));
     }
 
+    private static LiteralArgumentBuilder<CommandSourceStack> buildModulesSubcommand(String literal) {
+        return Commands.literal(literal)
+                .executes(ctx -> withPlayer(ctx.getSource(), (eng, p) -> eng.cmdModules(p.getUUID(), "list", null)))
+                .then(Commands.literal("list")
+                        .executes(ctx -> withPlayer(ctx.getSource(), (eng, p) -> eng.cmdModules(p.getUUID(), "list", null))))
+                .then(Commands.literal("official")
+                        .executes(ctx -> withPlayer(ctx.getSource(), (eng, p) -> eng.cmdModules(p.getUUID(), "official", null))))
+                .then(Commands.literal("thirdparty")
+                        .executes(ctx -> withPlayer(ctx.getSource(), (eng, p) -> eng.cmdModules(p.getUUID(), "thirdparty", null))))
+                .then(Commands.literal("info")
+                        .then(Commands.argument("module", StringArgumentType.word())
+                                .suggests((ctx, b) -> suggestGames(b))
+                                .executes(ctx -> withPlayer(ctx.getSource(), (eng, p) ->
+                                        eng.cmdModules(p.getUUID(), "info", StringArgumentType.getString(ctx, "module"))))))
+                .then(Commands.literal("reload")
+                        .requires(GameCraftFabricMod::hasAdminPerm)
+                        .executes(ctx -> withPlayer(ctx.getSource(), (eng, p) -> eng.cmdModules(p.getUUID(), "reload", null))));
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> buildThirdPartySubcommand() {
+        return Commands.literal("thirdparty")
+                .executes(ctx -> withPlayer(ctx.getSource(), (eng, p) -> eng.cmdThirdParty(p.getUUID(), "status", null)))
+                .then(Commands.literal("status")
+                        .executes(ctx -> withPlayer(ctx.getSource(), (eng, p) -> eng.cmdThirdParty(p.getUUID(), "status", null))))
+                .then(Commands.literal("list")
+                        .executes(ctx -> withPlayer(ctx.getSource(), (eng, p) -> eng.cmdThirdParty(p.getUUID(), "list", null))))
+                .then(Commands.literal("enable")
+                        .requires(GameCraftFabricMod::hasAdminPerm)
+                        .executes(ctx -> withPlayer(ctx.getSource(), (eng, p) -> eng.cmdThirdParty(p.getUUID(), "enable", null))))
+                .then(Commands.literal("disable")
+                        .requires(GameCraftFabricMod::hasAdminPerm)
+                        .executes(ctx -> withPlayer(ctx.getSource(), (eng, p) -> eng.cmdThirdParty(p.getUUID(), "disable", null))))
+                .then(Commands.literal("reload")
+                        .requires(GameCraftFabricMod::hasAdminPerm)
+                        .executes(ctx -> withPlayer(ctx.getSource(), (eng, p) -> eng.cmdThirdParty(p.getUUID(), "reload", null))))
+                .then(Commands.literal("allow")
+                        .requires(GameCraftFabricMod::hasAdminPerm)
+                        .then(Commands.argument("id", StringArgumentType.word())
+                                .suggests((ctx, b) -> suggestGames(b))
+                                .executes(ctx -> withPlayer(ctx.getSource(), (eng, p) ->
+                                        eng.cmdThirdParty(p.getUUID(), "allow", StringArgumentType.getString(ctx, "id"))))))
+                .then(Commands.literal("block")
+                        .requires(GameCraftFabricMod::hasAdminPerm)
+                        .then(Commands.argument("id", StringArgumentType.word())
+                                .suggests((ctx, b) -> suggestGames(b))
+                                .executes(ctx -> withPlayer(ctx.getSource(), (eng, p) ->
+                                        eng.cmdThirdParty(p.getUUID(), "block", StringArgumentType.getString(ctx, "id"))))))
+                .then(Commands.literal("unblock")
+                        .requires(GameCraftFabricMod::hasAdminPerm)
+                        .then(Commands.argument("id", StringArgumentType.word())
+                                .suggests((ctx, b) -> suggestGames(b))
+                                .executes(ctx -> withPlayer(ctx.getSource(), (eng, p) ->
+                                        eng.cmdThirdParty(p.getUUID(), "unblock", StringArgumentType.getString(ctx, "id"))))));
+    }
+
     private static LiteralArgumentBuilder<CommandSourceStack> buildCommand(String root) {
         return Commands.literal(root)
                 .executes(ctx -> withPlayer(ctx.getSource(), (eng, p) -> eng.cmdHelp(p.getUUID())))
                 .then(Commands.literal("help").executes(ctx -> withPlayer(ctx.getSource(), (eng, p) -> eng.cmdHelp(p.getUUID()))))
                 .then(Commands.literal("status").executes(ctx -> withPlayer(ctx.getSource(), (eng, p) -> eng.cmdStatus(p.getUUID()))))
-                .then(Commands.literal("modules").executes(ctx -> withPlayer(ctx.getSource(), (eng, p) -> eng.cmdModules(p.getUUID()))))
-                .then(Commands.literal("games").executes(ctx -> withPlayer(ctx.getSource(), (eng, p) -> eng.cmdModules(p.getUUID()))))
+                .then(buildModulesSubcommand("modules"))
+                .then(buildModulesSubcommand("games"))
+                .then(buildThirdPartySubcommand())
                 .then(Commands.literal("menu").executes(ctx -> withPlayer(ctx.getSource(), (eng, p) -> eng.openLobbyDialog(p.getUUID()))))
                 .then(Commands.literal("play")
                         .executes(ctx -> withPlayer(ctx.getSource(), (eng, p) -> eng.openLobbyDialog(p.getUUID())))
@@ -337,8 +473,7 @@ public final class GameCraftFabricMod implements ModInitializer {
                                                 eng.cmdUpdateCore(p.getUUID(), StringArgumentType.getString(ctx, "version"))))))
                         .then(Commands.literal("module")
                                 .then(Commands.argument("moduleId", StringArgumentType.word())
-                                        .suggests((ctx, b) -> suggestWords(b, List.of("all", "chess", "checkers", "ludo",
-                                                "chinese-checkers", "monopoly", "uno", "solitaire", "sudoku")))
+                                        .suggests((ctx, b) -> suggestUpdateModules(b))
                                         .executes(ctx -> withPlayer(ctx.getSource(), (eng, p) ->
                                                 eng.cmdUpdateModule(p.getUUID(), StringArgumentType.getString(ctx, "moduleId"), "latest")))
                                         .then(Commands.argument("version", StringArgumentType.word())
@@ -400,6 +535,7 @@ public final class GameCraftFabricMod implements ModInitializer {
                 .then(Commands.literal("enable")
                         .requires(GameCraftFabricMod::hasAdminPerm)
                         .then(Commands.argument("module", StringArgumentType.word())
+                                .suggests((ctx, b) -> suggestGames(b))
                                 .executes(ctx -> withPlayer(ctx.getSource(), (eng, p) ->
                                         eng.cmdToggleModule(p.getUUID(), StringArgumentType.getString(ctx, "module"), true)))))
                 .then(Commands.literal("disable")
@@ -529,7 +665,19 @@ public final class GameCraftFabricMod implements ModInitializer {
                                                                                                         StringArgumentType.getString(ctx, "seat"),
                                                                                                         Boolean.parseBoolean(StringArgumentType.getString(ctx, "teams")),
                                                                                                         StringArgumentType.getString(ctx, "timer"),
-                                                                                                        StringArgumentType.getString(ctx, "timeout")))))))))))))
+                                                                                                        StringArgumentType.getString(ctx, "timeout"))))
+                                                                                        .then(Commands.argument("extras", StringArgumentType.greedyString())
+                                                                                                .executes(ctx -> withPlayer(ctx.getSource(), (eng, p) ->
+                                                                                                        eng.launchGame(p.getUUID(),
+                                                                                                                StringArgumentType.getString(ctx, "game"),
+                                                                                                                StringArgumentType.getString(ctx, "mode"),
+                                                                                                                StringArgumentType.getString(ctx, "difficulty"),
+                                                                                                                StringArgumentType.getString(ctx, "seats"),
+                                                                                                                StringArgumentType.getString(ctx, "seat"),
+                                                                                                                Boolean.parseBoolean(StringArgumentType.getString(ctx, "teams")),
+                                                                                                                StringArgumentType.getString(ctx, "timer"),
+                                                                                                                StringArgumentType.getString(ctx, "timeout"),
+                                                                                                                StringArgumentType.getString(ctx, "extras"))))))))))))))
                 .then(Commands.literal("_choice")
                         .then(Commands.argument("session", StringArgumentType.word())
                                 .then(Commands.argument("actionType", StringArgumentType.word())
@@ -541,10 +689,22 @@ public final class GameCraftFabricMod implements ModInitializer {
                                                                 StringArgumentType.getString(ctx, "choice"))))))));
     }
 
+    private static boolean isSingleplayerOwner(MinecraftServer server, ServerPlayer p) {
+        if (server == null || p == null || !server.isSingleplayer()) return false;
+        GameProfile host = server.getSingleplayerProfile();
+        if (host == null) return false;
+        if (host.id() != null && host.id().equals(p.getUUID())) return true;
+        return host.name() != null && host.name().equalsIgnoreCase(p.getGameProfile().name());
+    }
+
     private static boolean hasAdminPerm(CommandSourceStack src) {
         if (src.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)) return true;
-        ModGameEngine eng = engine;
-        return eng != null && src.getEntity() instanceof ServerPlayer sp && eng.isAdmin(sp.getUUID());
+        if (src.getEntity() instanceof ServerPlayer sp) {
+            if (isSingleplayerOwner(src.getServer(), sp)) return true;
+            ModGameEngine eng = engine;
+            return eng != null && eng.isAdmin(sp.getUUID());
+        }
+        return false;
     }
 
     private interface PlayerAction { void run(ModGameEngine engine, ServerPlayer player); }
@@ -561,11 +721,24 @@ public final class GameCraftFabricMod implements ModInitializer {
     }
 
     private static CompletableFuture<com.mojang.brigadier.suggestion.Suggestions> suggestGames(SuggestionsBuilder b) {
-        String pre = b.getRemainingLowerCase();
-        for (String id : ModFurnitureManager.SUPPORTED_GAMES) {
-            if (id.startsWith(pre)) b.suggest(id);
-        }
-        return b.buildFuture();
+        ModGameEngine eng = engine;
+        List<String> games = eng != null ? eng.allKnownGameIds() : ModGameEngine.DEFAULT_OFFICIAL_GAMES;
+        return suggestWords(b, games);
+    }
+
+    private static CompletableFuture<com.mojang.brigadier.suggestion.Suggestions> suggestLeaderboardGames(SuggestionsBuilder b) {
+        ModGameEngine eng = engine;
+        List<String> out = new ArrayList<>();
+        out.add("overall");
+        out.addAll(eng != null ? eng.leaderboardGames() : ModGameEngine.DEFAULT_OFFICIAL_GAMES);
+        return suggestWords(b, out);
+    }
+
+    private static CompletableFuture<com.mojang.brigadier.suggestion.Suggestions> suggestUpdateModules(SuggestionsBuilder b) {
+        List<String> out = new ArrayList<>();
+        out.add("all");
+        out.addAll(ModGameEngine.DEFAULT_OFFICIAL_GAMES);
+        return suggestWords(b, out);
     }
 
     private static CompletableFuture<com.mojang.brigadier.suggestion.Suggestions> suggestPlayers(SuggestionsBuilder b) {
@@ -587,13 +760,21 @@ public final class GameCraftFabricMod implements ModInitializer {
     }
 
     private static void sendMini(ServerPlayer player, String mini) {
-        if (player != null && mini != null) player.sendSystemMessage(toComponent(mini));
+        if (player == null) return;
+        String safe = (mini == null || mini.isBlank()) ? "<#FF6B6B>An unexpected error occurred.</#FF6B6B>" : mini;
+        player.sendSystemMessage(toComponent(player.getUUID(), safe));
     }
 
-    static Component toComponent(String mini) {
+    static Component toComponent(UUID viewerId, String mini) {
+        ModGameEngine eng = engine;
+        boolean useCustomIcons = eng == null || eng.boardService().shouldUseCustomEmojiIcons(viewerId);
+        return toComponent(mini, useCustomIcons);
+    }
+
+    static Component toComponent(String mini, boolean useCustomIcons) {
         if (mini == null || mini.isEmpty()) return Component.empty();
         MutableComponent root = Component.empty();
-        for (MiniMessageParser.Span span : MiniMessageParser.parse(mini)) {
+        for (MiniMessageParser.Span span : MiniMessageParser.parseForDisplay(mini, useCustomIcons)) {
             Style style = Style.EMPTY.withItalic(span.italic());
             if (span.rgb() >= 0) style = style.withColor(span.rgb());
             if (span.bold()) style = style.withBold(true);
@@ -615,14 +796,24 @@ public final class GameCraftFabricMod implements ModInitializer {
 
         private final MinecraftServer server;
         private final Path configDir;
+        private final Path savedInventoryDir;
         private final Map<UUID, ServerBossEvent> bossBars = new ConcurrentHashMap<>();
         private final Map<UUID, List<ItemStack>> savedInventories = new ConcurrentHashMap<>();
+        private final Map<UUID, String> knownPlayerNames = new ConcurrentHashMap<>();
+        private final Set<UUID> deferredRespawnRestore = ConcurrentHashMap.newKeySet();
         private final Queue<ScheduledTask> delayed = new ConcurrentLinkedQueue<>();
         private volatile long tickCounter;
 
         FabricPlatform(MinecraftServer server) {
             this.server = server;
             this.configDir = FabricLoader.getInstance().getConfigDir().resolve("gamecraft");
+            this.savedInventoryDir = this.configDir.resolve("saved-inventories");
+        }
+
+        void rememberPlayerName(UUID playerId, String name) {
+            if (playerId != null && name != null && !name.isBlank()) {
+                knownPlayerNames.put(playerId, name);
+            }
         }
 
         long tickScheduled() {
@@ -632,7 +823,7 @@ public final class GameCraftFabricMod implements ModInitializer {
                 ScheduledTask st = it.next();
                 if (now >= st.runAtTick()) {
                     it.remove();
-                    try { st.task().run(); } catch (RuntimeException ignored) { }
+                    try { st.task().run(); } catch (RuntimeException ex) { LOGGER.log(java.util.logging.Level.WARNING, "[GameCraft] Scheduled task failed", ex); }
                 }
             }
             return now;
@@ -655,7 +846,7 @@ public final class GameCraftFabricMod implements ModInitializer {
         @Override public String mcVersion() { return "26.1.2"; }
         @Override public String version() {
             return FabricLoader.getInstance().getModContainer("gamecraft")
-                    .map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse("3.2467");
+                    .map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse("3.3.2");
         }
 
         @Override public void runMainThread(Runnable task) { server.execute(task); }
@@ -666,7 +857,14 @@ public final class GameCraftFabricMod implements ModInitializer {
         @Override public boolean isOnline(UUID playerId) { return player(playerId) != null; }
         @Override public String playerName(UUID playerId) {
             ServerPlayer p = player(playerId);
-            return p != null ? p.getGameProfile().name() : "Player";
+            if (p != null) {
+                String live = p.getGameProfile().name();
+                if (live != null && !live.isBlank()) {
+                    knownPlayerNames.put(playerId, live);
+                    return live;
+                }
+            }
+            return playerId != null ? knownPlayerNames.getOrDefault(playerId, "Player") : "Player";
         }
         @Override public UUID findPlayerByName(String exactName) {
             ServerPlayer p = server.getPlayerList().getPlayerByName(exactName);
@@ -677,7 +875,8 @@ public final class GameCraftFabricMod implements ModInitializer {
         }
         @Override public boolean isAdmin(UUID playerId) {
             ServerPlayer p = player(playerId);
-            return p != null && p.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);
+            if (p == null) return false;
+            return p.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER) || isSingleplayerOwner(server, p);
         }
 
         @Override
@@ -711,17 +910,17 @@ public final class GameCraftFabricMod implements ModInitializer {
 
         @Override public void sendChat(UUID playerId, String miniMessage) {
             ServerPlayer p = player(playerId);
-            if (p != null) p.sendSystemMessage(toComponent(miniMessage));
+            if (p != null) p.sendSystemMessage(toComponent(playerId, miniMessage));
         }
 
         @Override
         public void sendClickableChat(UUID playerId, String prefixMini, String buttonMini, String command, String hoverMini) {
             ServerPlayer p = player(playerId);
             if (p == null) return;
-            MutableComponent msg = Component.empty().append(toComponent(prefixMini));
-            Component btn = toComponent(buttonMini).copy().withStyle(style -> style
+            MutableComponent msg = Component.empty().append(toComponent(playerId, prefixMini));
+            Component btn = toComponent(playerId, buttonMini).copy().withStyle(style -> style
                     .withClickEvent(new ClickEvent.RunCommand(command))
-                    .withHoverEvent(new HoverEvent.ShowText(toComponent(hoverMini))));
+                    .withHoverEvent(new HoverEvent.ShowText(toComponent(playerId, hoverMini))));
             p.sendSystemMessage(msg.append(btn));
         }
 
@@ -736,10 +935,10 @@ public final class GameCraftFabricMod implements ModInitializer {
                     sendChat(playerId, prefixMini + buttonMini);
                     return;
                 }
-                MutableComponent msg = Component.empty().append(toComponent(prefixMini));
-                Component btn = toComponent(buttonMini).copy().withStyle(style -> style
+                MutableComponent msg = Component.empty().append(toComponent(playerId, prefixMini));
+                Component btn = toComponent(playerId, buttonMini).copy().withStyle(style -> style
                         .withClickEvent(new ClickEvent.OpenUrl(uri))
-                        .withHoverEvent(new HoverEvent.ShowText(toComponent(hoverMini))));
+                        .withHoverEvent(new HoverEvent.ShowText(toComponent(playerId, hoverMini))));
                 p.sendSystemMessage(msg.append(btn));
             } catch (IllegalArgumentException ignored) {
                 sendChat(playerId, prefixMini + buttonMini);
@@ -748,15 +947,15 @@ public final class GameCraftFabricMod implements ModInitializer {
 
         @Override public void sendActionBar(UUID playerId, String miniMessage) {
             ServerPlayer p = player(playerId);
-            if (p != null) p.connection.send(new ClientboundSetActionBarTextPacket(toComponent(miniMessage)));
+            if (p != null) p.connection.send(new ClientboundSetActionBarTextPacket(toComponent(playerId, miniMessage)));
         }
 
         @Override public void sendTitle(UUID playerId, String titleMini, String subtitleMini) {
             ServerPlayer p = player(playerId);
             if (p == null) return;
             p.connection.send(new ClientboundSetTitlesAnimationPacket(5, 60, 10));
-            p.connection.send(new ClientboundSetTitleTextPacket(toComponent(titleMini)));
-            p.connection.send(new ClientboundSetSubtitleTextPacket(toComponent(subtitleMini)));
+            p.connection.send(new ClientboundSetTitleTextPacket(toComponent(playerId, titleMini)));
+            p.connection.send(new ClientboundSetSubtitleTextPacket(toComponent(playerId, subtitleMini)));
         }
 
         @Override public void playSound(UUID playerId, String soundId, float volume, float pitch) {
@@ -782,14 +981,15 @@ public final class GameCraftFabricMod implements ModInitializer {
                 case "blue" -> BossEvent.BossBarColor.BLUE;
                 default -> BossEvent.BossBarColor.YELLOW;
             };
+            Component title = toComponent(playerId, titleMini);
             ServerBossEvent bar = bossBars.computeIfAbsent(playerId, id -> {
-                ServerBossEvent created = new ServerBossEvent(UUID.randomUUID(), toComponent(titleMini), c, BossEvent.BossBarOverlay.PROGRESS);
+                ServerBossEvent created = new ServerBossEvent(UUID.randomUUID(), title, c, BossEvent.BossBarOverlay.PROGRESS);
                 created.addPlayer(p);
                 return created;
             });
-            bar.setName(toComponent(titleMini));
+            bar.setName(title);
             bar.setColor(c);
-            float clamped = Float.isNaN(progress) ? 1.0f : Math.max(0.0f, Math.min(1.0f, progress));
+            float clamped = !Float.isFinite(progress) ? 1.0f : Math.max(0.0f, Math.min(1.0f, progress));
             bar.setProgress(clamped);
         }
 
@@ -800,7 +1000,8 @@ public final class GameCraftFabricMod implements ModInitializer {
 
         @Override public void updateTabList(UUID playerId, String headerMini, String footerMini) {
             ServerPlayer p = player(playerId);
-            if (p != null) p.connection.send(new ClientboundTabListPacket(toComponent(headerMini), toComponent(footerMini)));
+            if (p != null) p.connection.send(new ClientboundTabListPacket(
+                    toComponent(playerId, headerMini), toComponent(playerId, footerMini)));
         }
 
         @Override public void clearTabList(UUID playerId) {
@@ -811,14 +1012,22 @@ public final class GameCraftFabricMod implements ModInitializer {
         @Override public void sendScenePacket(UUID playerId, String json) {
             ServerPlayer p = player(playerId);
             if (p != null && ServerPlayNetworking.canSend(p, ScenePayload.ID)) {
-                ServerPlayNetworking.send(p, new ScenePayload(json));
+                try {
+                    ServerPlayNetworking.send(p, new ScenePayload(json));
+                } catch (RuntimeException ex) {
+                    LOGGER.log(java.util.logging.Level.WARNING, "[GameCraft] Failed sending scene packet", ex);
+                }
             }
         }
 
         @Override public void sendFurniturePacket(UUID playerId, String json) {
             ServerPlayer p = player(playerId);
             if (p != null && ServerPlayNetworking.canSend(p, FurniturePayload.ID)) {
-                ServerPlayNetworking.send(p, new FurniturePayload(json));
+                try {
+                    ServerPlayNetworking.send(p, new FurniturePayload(json));
+                } catch (RuntimeException ex) {
+                    LOGGER.log(java.util.logging.Level.WARNING, "[GameCraft] Failed sending furniture packet", ex);
+                }
             }
         }
 
@@ -826,12 +1035,17 @@ public final class GameCraftFabricMod implements ModInitializer {
             ServerPlayer p = player(playerId);
             if (p == null) return;
             String combined = subtitleMini == null || subtitleMini.isBlank() ? titleMini : titleMini + " <dark_gray>•</dark_gray> " + subtitleMini;
-            p.connection.send(new ClientboundSetActionBarTextPacket(toComponent(combined)));
+            p.connection.send(new ClientboundSetActionBarTextPacket(toComponent(playerId, combined)));
         }
 
         @Override public void openDialog(UUID playerId, ModDialogSpec spec) {
             ServerPlayer p = player(playerId);
-            if (p != null) p.openDialog(Holder.direct(buildDialog(spec)));
+            if (p == null) return;
+            try {
+                p.openDialog(Holder.direct(buildDialog(playerId, spec)));
+            } catch (RuntimeException ex) {
+                LOGGER.warning("[GameCraft] Failed to open dialog for " + playerId + ": " + ex.getMessage());
+            }
         }
 
         @Override
@@ -840,7 +1054,7 @@ public final class GameCraftFabricMod implements ModInitializer {
             if (p == null || page == null) return;
             List<DialogBody> bodies = new ArrayList<>();
             if (page.headerMini() != null && !page.headerMini().isBlank()) {
-                bodies.add(new PlainMessage(toComponent(page.headerMini()), Math.max(320, page.canvasWidthPx() + 90)));
+                bodies.add(new PlainMessage(toComponent(playerId, page.headerMini()), Math.min(1024, Math.max(320, page.canvasWidthPx() + 90))));
             }
             if (!page.boardRows().isEmpty()) {
                 MutableComponent boardBody = Component.empty().setStyle(Style.EMPTY.withoutShadow());
@@ -854,7 +1068,7 @@ public final class GameCraftFabricMod implements ModInitializer {
                             if (fid != null) st = st.withFont(new FontDescription.Resource(fid));
                         }
                         if (span.hoverMini() != null && !span.hoverMini().isBlank()) {
-                            st = st.withHoverEvent(new HoverEvent.ShowText(toComponent(span.hoverMini())));
+                            st = st.withHoverEvent(new HoverEvent.ShowText(toComponent(playerId, span.hoverMini())));
                         }
                         if (span.clickCommand() != null && !span.clickCommand().isBlank()) {
                             st = st.withClickEvent(new ClickEvent.RunCommand(span.clickCommand()));
@@ -867,27 +1081,31 @@ public final class GameCraftFabricMod implements ModInitializer {
                 bodies.add(new PlainMessage(boardBody, Math.min(1024, page.canvasWidthPx() + 24)));
             }
             if (page.footerMini() != null && !page.footerMini().isBlank()) {
-                bodies.add(new PlainMessage(toComponent(page.footerMini()), Math.max(320, page.canvasWidthPx() + 90)));
+                bodies.add(new PlainMessage(toComponent(playerId, page.footerMini()), Math.min(1024, Math.max(320, page.canvasWidthPx() + 90))));
             }
 
             List<ActionButton> buttons = new ArrayList<>();
             ActionButton exitBtn = null;
             for (ModDialogSpec.ButtonSpec b : page.actionButtons()) {
                 if (b.command() == null || b.command().isBlank()) {
-                    exitBtn = buildButton(ModDialogSpec.ButtonSpec.runCommand(b.labelMini(), b.tooltipMini(), b.width(), "/gc _close2d"));
+                    exitBtn = buildButton(playerId, ModDialogSpec.ButtonSpec.runCommand(b.labelMini(), b.tooltipMini(), b.width(), "/gc _close2d"));
                 } else {
-                    buttons.add(buildButton(b));
+                    buttons.add(buildButton(playerId, b));
                 }
             }
             if (exitBtn == null) {
-                exitBtn = buildButton(ModDialogSpec.ButtonSpec.runCommand("<#ADB5BD>Close</#ADB5BD>", "", 120, "/gc _close2d"));
+                exitBtn = buildButton(playerId, ModDialogSpec.ButtonSpec.runCommand("<#ADB5BD>Close</#ADB5BD>", "", 120, "/gc _close2d"));
             }
             CommonDialogData common = new CommonDialogData(
-                    toComponent(page.titleMini()), Optional.empty(), true, false, DialogAction.NONE, bodies, List.of());
+                    toComponent(playerId, page.titleMini()), Optional.empty(), true, false, DialogAction.NONE, bodies, List.of());
             Dialog dlg = buttons.isEmpty()
                     ? new NoticeDialog(common, exitBtn)
                     : new MultiActionDialog(common, buttons, Optional.of(exitBtn), Math.min(4, Math.max(1, buttons.size())));
-            p.openDialog(Holder.direct(dlg));
+            try {
+                p.openDialog(Holder.direct(dlg));
+            } catch (RuntimeException ex) {
+                LOGGER.warning("[GameCraft] Failed to open 2D board dialog for " + playerId + ": " + ex.getMessage());
+            }
         }
 
         @Override public void closeDialog(UUID playerId) {
@@ -902,27 +1120,27 @@ public final class GameCraftFabricMod implements ModInitializer {
             UUID packId = UUID.nameUUIDFromBytes(("gamecraft-pack:" + url + ":" + (sha1 == null ? "" : sha1)).getBytes(StandardCharsets.UTF_8));
             p.connection.send(new ClientboundResourcePackPushPacket(
                     packId, url, sha1 == null ? "" : sha1, required,
-                    promptMini == null || promptMini.isBlank() ? Optional.empty() : Optional.of(toComponent(promptMini))));
+                    promptMini == null || promptMini.isBlank() ? Optional.empty() : Optional.of(toComponent(playerId, promptMini))));
         }
 
-        private Dialog buildDialog(ModDialogSpec spec) {
+        private Dialog buildDialog(UUID playerId, ModDialogSpec spec) {
             List<DialogBody> bodies = spec.bodyMini().stream()
-                    .<DialogBody>map(line -> new PlainMessage(toComponent(line), 320)).toList();
+                    .<DialogBody>map(line -> new PlainMessage(toComponent(playerId, line), 320)).toList();
             List<Input> inputs = new ArrayList<>();
             for (ModDialogSpec.InputSpec in : spec.inputs()) {
                 InputControl ctrl;
                 if (in instanceof ModDialogSpec.SingleOption s) {
                     List<SingleOptionInput.Entry> entries = s.entries().stream()
-                            .map(e -> new SingleOptionInput.Entry(e.id(), Optional.of(toComponent(e.displayMini())), e.initial()))
+                            .map(e -> new SingleOptionInput.Entry(e.id(), Optional.of(toComponent(playerId, e.displayMini())), e.initial()))
                             .toList();
-                    ctrl = new SingleOptionInput(s.width(), entries, toComponent(s.labelMini()), true);
+                    ctrl = new SingleOptionInput(s.width(), entries, toComponent(playerId, s.labelMini()), true);
                 } else if (in instanceof ModDialogSpec.NumberRange nr) {
-                    ctrl = new NumberRangeInput(nr.width(), toComponent(nr.labelMini()), "options.generic_value",
+                    ctrl = new NumberRangeInput(nr.width(), toComponent(playerId, nr.labelMini()), "options.generic_value",
                             new NumberRangeInput.RangeInfo(nr.min(), nr.max(), Optional.of(nr.initial()), Optional.of(nr.step())));
                 } else if (in instanceof ModDialogSpec.BoolToggle bt) {
-                    ctrl = new BooleanInput(toComponent(bt.labelMini()), bt.initial(), bt.onTrue(), bt.onFalse());
+                    ctrl = new BooleanInput(toComponent(playerId, bt.labelMini()), bt.initial(), bt.onTrue(), bt.onFalse());
                 } else if (in instanceof ModDialogSpec.TextInput ti) {
-                    ctrl = new TextInput(ti.width(), toComponent(ti.labelMini()), true,
+                    ctrl = new TextInput(ti.width(), toComponent(playerId, ti.labelMini()), true,
                             ti.initial() == null ? "" : ti.initial(), 64, Optional.empty());
                 } else {
                     continue;
@@ -930,23 +1148,23 @@ public final class GameCraftFabricMod implements ModInitializer {
                 inputs.add(new Input(in.key(), ctrl));
             }
             CommonDialogData common = new CommonDialogData(
-                    toComponent(spec.titleMini()), Optional.empty(), true, false, DialogAction.CLOSE, bodies, inputs);
+                    toComponent(playerId, spec.titleMini()), Optional.empty(), true, false, DialogAction.CLOSE, bodies, inputs);
             if (spec instanceof ModDialogSpec.MultiAction m) {
-                List<ActionButton> actions = m.actions().stream().map(this::buildButton).toList();
+                List<ActionButton> actions = m.actions().stream().map(b -> buildButton(playerId, b)).toList();
                 return new MultiActionDialog(common, actions,
-                        m.exitAction() == null ? Optional.empty() : Optional.of(buildButton(m.exitAction())), m.columns());
+                        m.exitAction() == null ? Optional.empty() : Optional.of(buildButton(playerId, m.exitAction())), m.columns());
             }
             if (spec instanceof ModDialogSpec.Confirmation c) {
-                return new ConfirmationDialog(common, buildButton(c.yesButton()), buildButton(c.noButton()));
+                return new ConfirmationDialog(common, buildButton(playerId, c.yesButton()), buildButton(playerId, c.noButton()));
             }
             ModDialogSpec.Notice n = (ModDialogSpec.Notice) spec;
-            return new NoticeDialog(common, buildButton(n.actionButton()));
+            return new NoticeDialog(common, buildButton(playerId, n.actionButton()));
         }
 
-        private ActionButton buildButton(ModDialogSpec.ButtonSpec b) {
+        private ActionButton buildButton(UUID playerId, ModDialogSpec.ButtonSpec b) {
             CommonButtonData data = new CommonButtonData(
-                    toComponent(b.labelMini()),
-                    b.tooltipMini() == null || b.tooltipMini().isBlank() ? Optional.empty() : Optional.of(toComponent(b.tooltipMini())),
+                    toComponent(playerId, b.labelMini()),
+                    b.tooltipMini() == null || b.tooltipMini().isBlank() ? Optional.empty() : Optional.of(toComponent(playerId, b.tooltipMini())),
                     b.width());
             if (b.command() == null || b.command().isBlank()) return new ActionButton(data, Optional.empty());
             Action act;
@@ -962,11 +1180,112 @@ public final class GameCraftFabricMod implements ModInitializer {
                     return new ActionButton(data, Optional.empty());
                 }
             } else if (b.isTemplate()) {
-                act = new CommandTemplate(ParsedTemplate.CODEC.parse(JsonOps.INSTANCE, new JsonPrimitive(b.command())).getOrThrow());
+                try {
+                    act = new CommandTemplate(ParsedTemplate.CODEC.parse(JsonOps.INSTANCE, new JsonPrimitive(b.command())).getOrThrow());
+                } catch (RuntimeException ex) {
+                    LOGGER.warning("[GameCraft] Invalid command template '" + b.command() + "': " + ex.getMessage());
+                    return new ActionButton(data, Optional.empty());
+                }
             } else {
                 act = new StaticAction(new ClickEvent.RunCommand(b.command()));
             }
             return new ActionButton(data, Optional.of(act));
+        }
+
+        void prepareDeathInMatch(ServerPlayer p) {
+            if (p == null) return;
+            deferredRespawnRestore.add(p.getUUID());
+            Inventory inv = p.getInventory();
+            for (int i = 0; i < inv.getContainerSize(); i++) {
+                ItemStack st = inv.getItem(i);
+                if (!st.isEmpty()) {
+                    CustomData cd = st.get(DataComponents.CUSTOM_DATA);
+                    if (cd != null && !cd.copyTag().getStringOr("gc_ctrl", "").isEmpty()) {
+                        inv.setItem(i, ItemStack.EMPTY);
+                    }
+                }
+            }
+        }
+
+        void restoreDeferredInventoryOnRespawn(ServerPlayer sp) {
+            if (sp != null && deferredRespawnRestore.remove(sp.getUUID())) {
+                restoreInventory(sp.getUUID());
+            }
+        }
+
+        void restoreOrphanedInventoryOnJoin(ServerPlayer sp) {
+            if (sp == null) return;
+            Path file = savedInventoryDir.resolve(sp.getUUID() + ".dat");
+            if (Files.isRegularFile(file) && !savedInventories.containsKey(sp.getUUID())) {
+                List<ItemStack> loaded = loadInventoryFromDisk(sp.getUUID());
+                if (loaded != null) {
+                    Inventory inv = sp.getInventory();
+                    inv.clearContent();
+                    for (int i = 0; i < Math.min(loaded.size(), inv.getContainerSize()); i++) {
+                        inv.setItem(i, loaded.get(i));
+                    }
+                    deleteInventoryFromDisk(sp.getUUID());
+                    LOGGER.info("[GameCraft] Restored crash-saved inventory for " + sp.getGameProfile().name());
+                }
+            }
+        }
+
+        private void saveInventoryToDisk(UUID playerId, List<ItemStack> items) {
+            try {
+                Files.createDirectories(savedInventoryDir);
+                var ops = server.registryAccess().createSerializationContext(NbtOps.INSTANCE);
+                ListTag list = new ListTag();
+                for (int i = 0; i < items.size(); i++) {
+                    ItemStack st = items.get(i);
+                    if (st == null || st.isEmpty()) continue;
+                    Tag encoded = ItemStack.CODEC.encodeStart(ops, st).result().orElse(null);
+                    if (encoded instanceof CompoundTag ct) {
+                        ct.putInt("_gc_slot", i);
+                        list.add(ct);
+                    }
+                }
+                CompoundTag root = new CompoundTag();
+                root.putInt("size", items.size());
+                root.put("items", list);
+                Path target = savedInventoryDir.resolve(playerId + ".dat");
+                Path tmp = savedInventoryDir.resolve(playerId + ".dat.tmp");
+                NbtIo.writeCompressed(root, tmp);
+                Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+            } catch (IOException | RuntimeException ex) {
+                LOGGER.warning("[GameCraft] Failed to persist inventory backup for " + playerId + ": " + ex.getMessage());
+            }
+        }
+
+        private List<ItemStack> loadInventoryFromDisk(UUID playerId) {
+            Path target = savedInventoryDir.resolve(playerId + ".dat");
+            if (!Files.isRegularFile(target)) return null;
+            try {
+                CompoundTag root = NbtIo.readCompressed(target, NbtAccounter.unlimitedHeap());
+                int size = Math.max(41, root.getIntOr("size", 41));
+                List<ItemStack> out = new ArrayList<>(size);
+                for (int i = 0; i < size; i++) out.add(ItemStack.EMPTY);
+                ListTag list = root.getListOrEmpty("items");
+                var ops = server.registryAccess().createSerializationContext(NbtOps.INSTANCE);
+                for (int i = 0; i < list.size(); i++) {
+                    CompoundTag ct = list.getCompoundOrEmpty(i);
+                    int slot = ct.getIntOr("_gc_slot", -1);
+                    if (slot < 0 || slot >= size) continue;
+                    CompoundTag clean = ct.copy();
+                    clean.remove("_gc_slot");
+                    ItemStack decoded = ItemStack.CODEC.parse(ops, clean).result().orElse(ItemStack.EMPTY);
+                    out.set(slot, decoded);
+                }
+                return out;
+            } catch (IOException | RuntimeException ex) {
+                LOGGER.warning("[GameCraft] Failed to load inventory backup for " + playerId + ": " + ex.getMessage());
+                return null;
+            }
+        }
+
+        private void deleteInventoryFromDisk(UUID playerId) {
+            try {
+                Files.deleteIfExists(savedInventoryDir.resolve(playerId + ".dat"));
+            } catch (IOException ignored) { }
         }
 
         @Override public boolean snapshotAndClearInventory(UUID playerId) {
@@ -976,17 +1295,27 @@ public final class GameCraftFabricMod implements ModInitializer {
             List<ItemStack> copy = new ArrayList<>(inv.getContainerSize());
             for (int i = 0; i < inv.getContainerSize(); i++) copy.add(inv.getItem(i).copy());
             savedInventories.put(playerId, copy);
+            saveInventoryToDisk(playerId, copy);
             inv.clearContent();
+            p.inventoryMenu.broadcastChanges();
             return true;
         }
 
         @Override public void restoreInventory(UUID playerId) {
+            if (deferredRespawnRestore.contains(playerId)) return;
             List<ItemStack> saved = savedInventories.remove(playerId);
+            if (saved == null) saved = loadInventoryFromDisk(playerId);
             ServerPlayer p = player(playerId);
-            if (saved == null || p == null) return;
+            if (saved == null) return;
+            if (p == null) {
+                savedInventories.put(playerId, saved);
+                return;
+            }
             Inventory inv = p.getInventory();
             inv.clearContent();
             for (int i = 0; i < Math.min(saved.size(), inv.getContainerSize()); i++) inv.setItem(i, saved.get(i));
+            p.inventoryMenu.broadcastChanges();
+            deleteInventoryFromDisk(playerId);
         }
 
         @Override
@@ -996,6 +1325,7 @@ public final class GameCraftFabricMod implements ModInitializer {
             if (p == null || slot < 0 || slot >= 9) return;
             if (baseItem == null) {
                 p.getInventory().setItem(slot, ItemStack.EMPTY);
+                p.inventoryMenu.broadcastChanges();
                 return;
             }
             Item item = BuiltInRegistries.ITEM.getValue(Identifier.parse(baseItem));
@@ -1003,8 +1333,8 @@ public final class GameCraftFabricMod implements ModInitializer {
             if (itemModel != null && !itemModel.isBlank()) {
                 stack.set(DataComponents.ITEM_MODEL, Identifier.fromNamespaceAndPath("gamecraft", itemModel));
             }
-            if (nameMini != null) stack.set(DataComponents.CUSTOM_NAME, toComponent(nameMini));
-            if (loreMini != null && !loreMini.isBlank()) stack.set(DataComponents.LORE, new ItemLore(List.of(toComponent(loreMini))));
+            if (nameMini != null) stack.set(DataComponents.CUSTOM_NAME, toComponent(playerId, nameMini));
+            if (loreMini != null && !loreMini.isBlank()) stack.set(DataComponents.LORE, new ItemLore(List.of(toComponent(playerId, loreMini))));
             if (glint) stack.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
             CompoundTag tag = new CompoundTag();
             tag.putString("gc_ctrl", control == null ? "" : control);
@@ -1012,6 +1342,7 @@ public final class GameCraftFabricMod implements ModInitializer {
             tag.putString("gc_choice", choice == null ? "" : choice);
             stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
             p.getInventory().setItem(slot, stack);
+            p.inventoryMenu.broadcastChanges();
         }
 
         @Override
@@ -1020,8 +1351,8 @@ public final class GameCraftFabricMod implements ModInitializer {
             if (p == null) return;
             ItemStack stack = new ItemStack(Items.PAPER);
             stack.set(DataComponents.ITEM_MODEL, Identifier.fromNamespaceAndPath("gamecraft", itemModel));
-            stack.set(DataComponents.CUSTOM_NAME, toComponent("<#FFD43B><bold>" + MiniMessageParser.escape(displayName) + "</bold></#FFD43B>"));
-            stack.set(DataComponents.LORE, new ItemLore(List.of(toComponent("<#ADB5BD>Right-click a block to place</#ADB5BD>"))));
+            stack.set(DataComponents.CUSTOM_NAME, toComponent(playerId, "<#FFD43B><bold>" + MiniMessageParser.escape(displayName) + "</bold></#FFD43B>"));
+            stack.set(DataComponents.LORE, new ItemLore(List.of(toComponent(playerId, "<#ADB5BD>Right-click a block to place</#ADB5BD>"))));
             CompoundTag tag = new CompoundTag();
             tag.putString("gc_furn_kind", kind);
             tag.putString("gc_furn_game", gameId);
@@ -1036,7 +1367,7 @@ public final class GameCraftFabricMod implements ModInitializer {
             Block prev = lvl.getBlockState(pos).getBlock();
             String prevId = BuiltInRegistries.BLOCK.getKey(prev).toString();
             BlockState target = "table_slab".equals(kind)
-                    ? Blocks.SPRUCE_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.BOTTOM)
+                    ? Blocks.SPRUCE_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.TOP)
                     : Blocks.BARRIER.defaultBlockState();
             lvl.setBlock(pos, target, 3);
             return prevId;

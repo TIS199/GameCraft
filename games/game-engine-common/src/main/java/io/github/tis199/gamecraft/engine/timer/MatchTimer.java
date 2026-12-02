@@ -28,6 +28,7 @@ public final class MatchTimer {
     private final MatchTimerConfig config;
     private final int seatCount;
     private final long[] clockMs;
+    private final int[] seatWarnedThreshold;
     private long turnRemainingMs;
     private long matchRemainingMs;
     private int activeSeat = -1;
@@ -35,12 +36,15 @@ public final class MatchTimer {
     private boolean timedOut;
     private long lastMarkNanos;
     private int lastDisplayedSecond = -1;
-    private int lastWarnedThreshold = Integer.MAX_VALUE;
+    private int turnWarnedThreshold = Integer.MAX_VALUE;
+    private int matchWarnedThreshold = Integer.MAX_VALUE;
 
     public MatchTimer(MatchTimerConfig config, int seatCount) {
         this.config = config == null ? MatchTimerConfig.unlimited() : config;
         this.seatCount = Math.max(1, seatCount);
         this.clockMs = new long[this.seatCount];
+        this.seatWarnedThreshold = new int[this.seatCount];
+        Arrays.fill(this.seatWarnedThreshold, Integer.MAX_VALUE);
         if (this.config.mode() == MatchTimerConfig.Mode.PLAYER_CLOCK) {
             Arrays.fill(this.clockMs, this.config.initialSeconds() * 1000L);
         } else if (this.config.mode() == MatchTimerConfig.Mode.PER_MOVE) {
@@ -81,14 +85,25 @@ public final class MatchTimer {
         if (config.mode() == MatchTimerConfig.Mode.PER_MOVE) {
             this.turnRemainingMs = config.moveSeconds() * 1000L;
             this.running = isHumanTurn;
+            this.turnWarnedThreshold = Integer.MAX_VALUE;
         } else if (config.mode() == MatchTimerConfig.Mode.PLAYER_CLOCK) {
-            this.running = isHumanTurn;
+            this.running = isHumanTurn && this.clockMs[this.activeSeat] > 0L;
         } else if (config.mode() == MatchTimerConfig.Mode.MATCH_LIMIT) {
-            this.running = true;
+            this.running = this.matchRemainingMs > 0L;
         }
         long rem = currentRemainingLocked();
         this.lastDisplayedSecond = (int) ((rem + 999L) / 1000L);
-        this.lastWarnedThreshold = Integer.MAX_VALUE;
+    }
+
+    /**
+     * Grants minimal grace time after an {@code AUTO_MOVE} timeout in {@code PLAYER_CLOCK} mode
+     * so a flagged player does not infinite-loop re-flagging every 250ms.
+     */
+    public synchronized void grantAutoMoveGrace(int seat, long graceMs) {
+        if (!isEnabled() || config.mode() != MatchTimerConfig.Mode.PLAYER_CLOCK) return;
+        if (seat >= 0 && seat < seatCount && clockMs[seat] <= 0L) {
+            clockMs[seat] = Math.max(1_000L, graceMs);
+        }
     }
 
     /** Starts the turn only if not already running for {@code seat} (preserves remaining time during multi-step clicks). */
@@ -142,17 +157,38 @@ public final class MatchTimer {
         }
         lastDisplayedSecond = displaySec;
         long totalMs = baselineDurationLocked();
+        int prevThreshold = currentWarnedThresholdLocked();
         int warn = 0;
-        if (displaySec <= 10 && lastWarnedThreshold > 10 && totalMs >= 15_000L) {
-            warn = 10;
-            lastWarnedThreshold = 10;
+        if (displaySec <= 10 && prevThreshold > 10 && totalMs >= 15_000L) {
+            warn = displaySec;
+            setWarnedThresholdLocked(10);
         } else if (config.mode() != MatchTimerConfig.Mode.PER_MOVE
-                && displaySec <= 30 && lastWarnedThreshold > 30 && totalMs >= 90_000L) {
-            warn = 30;
-            lastWarnedThreshold = 30;
+                && displaySec <= 30 && prevThreshold > 30 && totalMs >= 90_000L) {
+            warn = displaySec;
+            setWarnedThresholdLocked(30);
         }
         boolean urgentTick = displaySec >= 1 && displaySec <= 5;
         return new TickResult(true, false, activeSeat, warn, urgentTick, remaining, progressLocked(remaining));
+    }
+
+    private int currentWarnedThresholdLocked() {
+        return switch (config.mode()) {
+            case PER_MOVE -> turnWarnedThreshold;
+            case PLAYER_CLOCK -> (activeSeat >= 0 && activeSeat < seatCount) ? seatWarnedThreshold[activeSeat] : Integer.MAX_VALUE;
+            case MATCH_LIMIT -> matchWarnedThreshold;
+            default -> 0;
+        };
+    }
+
+    private void setWarnedThresholdLocked(int value) {
+        switch (config.mode()) {
+            case PER_MOVE -> turnWarnedThreshold = value;
+            case PLAYER_CLOCK -> {
+                if (activeSeat >= 0 && activeSeat < seatCount) seatWarnedThreshold[activeSeat] = value;
+            }
+            case MATCH_LIMIT -> matchWarnedThreshold = value;
+            default -> { }
+        }
     }
 
     public synchronized long remainingMsForSeat(int seat) {

@@ -23,6 +23,13 @@ class GameCraftBungeePluginTest {
         assertNotNull(decoded);
         assertEquals(7, decoded.get("totalActiveGames").getAsInt());
 
+        byte[] signed = GameCraftBungeePlugin.encodePacket(packet, "network-secret");
+        assertNotNull(signed);
+        assertNull(GameCraftBungeePlugin.decodePacket(signed, "bad-secret"));
+        JsonObject verified = GameCraftBungeePlugin.decodePacket(signed, "network-secret");
+        assertNotNull(verified);
+        assertEquals(7, verified.get("totalActiveGames").getAsInt());
+
         assertNull(GameCraftBungeePlugin.decodePacket(null));
         assertNull(GameCraftBungeePlugin.decodePacket(new byte[0]));
         assertNull(GameCraftBungeePlugin.decodePacket(new byte[17_000]));

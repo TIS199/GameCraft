@@ -186,7 +186,7 @@ public record MatchTimerConfig(
     public static TimeoutBehavior defaultTimeoutBehavior(String gameId) {
         return switch (normalizeGameId(gameId)) {
             case "uno" -> TimeoutBehavior.DRAW_CARD;
-            case "ludo", "monopoly" -> TimeoutBehavior.AUTO_MOVE;
+            case "ludo", "monopoly", "blackjack" -> TimeoutBehavior.AUTO_MOVE;
             case "chinese-checkers", "sudoku" -> TimeoutBehavior.SKIP_TURN;
             default -> TimeoutBehavior.ELIMINATE;
         };
@@ -199,6 +199,7 @@ public record MatchTimerConfig(
             case "ludo" -> List.of(TimeoutBehavior.AUTO_MOVE, TimeoutBehavior.SKIP_TURN, TimeoutBehavior.ELIMINATE);
             case "chinese-checkers" -> List.of(TimeoutBehavior.SKIP_TURN, TimeoutBehavior.AUTO_MOVE, TimeoutBehavior.ELIMINATE);
             case "monopoly" -> List.of(TimeoutBehavior.AUTO_MOVE, TimeoutBehavior.SKIP_TURN, TimeoutBehavior.ELIMINATE);
+            case "blackjack" -> List.of(TimeoutBehavior.AUTO_MOVE, TimeoutBehavior.ELIMINATE);
             case "sudoku" -> List.of(TimeoutBehavior.SKIP_TURN, TimeoutBehavior.ELIMINATE);
             case "solitaire" -> List.of(TimeoutBehavior.ELIMINATE, TimeoutBehavior.DRAW_CARD);
             default -> List.of(TimeoutBehavior.ELIMINATE, TimeoutBehavior.SKIP_TURN, TimeoutBehavior.AUTO_MOVE);
@@ -219,6 +220,7 @@ public record MatchTimerConfig(
                 case "chess" -> "Flag / Lose on Time";
                 case "checkers" -> "Lose on Time";
                 case "monopoly" -> "Bankrupt / Out";
+                case "blackjack" -> "Fold / Sit Out";
                 case "solitaire" -> "Time's Up (End)";
                 default -> "Player is Out";
             };
@@ -228,6 +230,7 @@ public record MatchTimerConfig(
                 case "uno" -> "Auto-Play / Draw";
                 case "ludo" -> "Auto-Roll / Move";
                 case "monopoly" -> "Auto-Act & End Turn";
+                case "blackjack" -> "Auto-Stand / Min Bet";
                 case "chinese-checkers" -> "Auto-Move Marble";
                 default -> "Auto-Play Move";
             };
@@ -263,7 +266,7 @@ public record MatchTimerConfig(
                 list.add(new Preset("move-45", "⏳ Standard 45s / Move", "45s/move", perMove(45, def)));
                 list.add(new Preset("move-60", "☕ Relaxed 60s / Move", "60s/move", perMove(60, def)));
             }
-            case "uno", "ludo" -> {
+            case "uno", "ludo", "blackjack" -> {
                 list.add(new Preset("move-15", "⚡ Blitz 15s / Turn", "15s/turn", perMove(15, def)));
                 list.add(new Preset("move-20", "🔥 Fast 20s / Turn", "20s/turn", perMove(20, def)));
                 list.add(new Preset("move-30", "⏱ Classic 30s / Turn", "30s/turn", perMove(30, def)));
@@ -314,71 +317,98 @@ public record MatchTimerConfig(
         if (s.equals("unlimited") || s.equals("off") || s.equals("none") || s.equals("0") || s.equals("inf") || s.equals("infinity")) {
             return unlimited();
         }
+        String normGame = normalizeGameId(gameId);
         if (s.startsWith("clock:") || s.startsWith("clock-")) {
-            String[] parts = s.split("[:-]");
-            if (parts.length < 2 || parts.length > 3) {
+            if (!normGame.isEmpty() && !supportsPlayerClock(normGame)) {
+                throw new IllegalArgumentException("Player clock timers are only supported for Chess and Checkers. Try e.g. 30s or move-30.");
+            }
+            String[] parts = s.split("[:-]", -1);
+            if (parts.length < 2 || parts.length > 3 || parts[1].isEmpty() || (parts.length == 3 && parts[2].isEmpty())) {
                 throw new IllegalArgumentException("Invalid clock format. Try e.g. 5+3, 10+5, or clock-300-3.");
             }
-            int init = parsePositiveInt(parts[1], "initial seconds");
-            int inc = parts.length == 3 ? parseNonNegativeInt(parts[2], "increment seconds") : 0;
-            return playerClock(init, inc, behavior);
+            long init = parseBoundedLong(parts[1], MIN_INITIAL_SECONDS, MAX_INITIAL_SECONDS, "Clock time must be between 10s and 240m (4 hours).");
+            long inc = parts.length == 3
+                    ? parseBoundedLong(parts[2], MIN_INCREMENT_SECONDS, MAX_INCREMENT_SECONDS, "Increment must be between 0s and 300s.")
+                    : 0L;
+            return playerClock((int) init, (int) inc, behavior);
         }
         if (s.startsWith("move:") || s.startsWith("move-")) {
-            int sec = parsePositiveInt(s.substring(5), "seconds per move");
-            return perMove(sec, behavior);
+            long sec = parseBoundedLong(s.substring(5), MIN_MOVE_SECONDS, MAX_MOVE_SECONDS, "Time per move must be between 5s and 3600s.");
+            return perMove((int) sec, behavior);
         }
         if (s.startsWith("match:") || s.startsWith("match-")) {
-            int sec = parsePositiveInt(s.substring(6), "match limit seconds");
-            return matchLimit(sec, TimeoutBehavior.ELIMINATE);
+            long sec = parseBoundedLong(s.substring(6), MIN_INITIAL_SECONDS, MAX_INITIAL_SECONDS, "Match limit must be between 10s and 240m (4 hours).");
+            return matchLimit((int) sec, TimeoutBehavior.ELIMINATE);
         }
 
         Matcher plus = CLOCK_PLUS.matcher(s);
         if (plus.matches()) {
-            double mainVal = Double.parseDouble(plus.group(1));
+            if (!normGame.isEmpty() && !supportsPlayerClock(normGame)) {
+                throw new IllegalArgumentException("Player clock timers (like 5+3) are only supported for Chess and Checkers. Try e.g. 30s.");
+            }
+            double mainVal;
+            long incVal;
+            try {
+                mainVal = Double.parseDouble(plus.group(1));
+                incVal = Long.parseLong(plus.group(3));
+            } catch (NumberFormatException ex) {
+                throw new IllegalArgumentException("Clock time values are out of range.");
+            }
+            if (!Double.isFinite(mainVal) || mainVal < 0.0 || mainVal > MAX_INITIAL_SECONDS) {
+                throw new IllegalArgumentException("Clock time must be between 10s and 240m (4 hours).");
+            }
             String mainUnit = plus.group(2);
-            int incVal = Integer.parseInt(plus.group(3));
             String incUnit = plus.group(4);
-            int initSec = mainUnit.equals("s") ? (int) Math.round(mainVal) : (int) Math.round(mainVal * 60.0);
-            int incSec = incUnit.equals("m") ? incVal * 60 : incVal;
+            long initSec = mainUnit.equals("s") ? Math.round(mainVal) : Math.round(mainVal * 60.0);
+            if (incVal < 0L || incVal > MAX_INCREMENT_SECONDS) {
+                throw new IllegalArgumentException("Increment must be between 0s and 300s.");
+            }
+            long incSec = incUnit.equals("m") ? incVal * 60L : incVal;
             if (initSec < MIN_INITIAL_SECONDS || initSec > MAX_INITIAL_SECONDS) {
                 throw new IllegalArgumentException("Clock time must be between 10s and 240m (4 hours).");
             }
             if (incSec < MIN_INCREMENT_SECONDS || incSec > MAX_INCREMENT_SECONDS) {
                 throw new IllegalArgumentException("Increment must be between 0s and 300s.");
             }
-            return playerClock(initSec, incSec, behavior);
+            return playerClock((int) initSec, (int) incSec, behavior);
         }
 
         Matcher ms = MIN_SEC.matcher(s);
         if (ms.matches()) {
-            int mins = Integer.parseInt(ms.group(1));
-            int secs = ms.group(2) != null ? Integer.parseInt(ms.group(2)) : 0;
-            int totalSec = mins * 60 + secs;
-            if (supportsPlayerClock(gameId) && secs == 0 && totalSec >= 60) {
+            long mins;
+            long secs;
+            try {
+                mins = Long.parseLong(ms.group(1));
+                secs = ms.group(2) != null ? Long.parseLong(ms.group(2)) : 0L;
+            } catch (NumberFormatException ex) {
+                throw new IllegalArgumentException("Timer duration is out of range.");
+            }
+            if (mins > MAX_INITIAL_SECONDS || secs > MAX_INITIAL_SECONDS) {
+                throw new IllegalArgumentException("Timer duration is out of range.");
+            }
+            long totalSec = mins * 60L + secs;
+            if (supportsPlayerClock(normGame) && secs == 0L && totalSec >= 60L) {
                 if (totalSec > MAX_INITIAL_SECONDS) {
                     throw new IllegalArgumentException("Clock time must be at most 240 minutes.");
                 }
-                return playerClock(totalSec, 0, behavior);
+                return playerClock((int) totalSec, 0, behavior);
             }
-            if (supportsMatchLimit(gameId) && totalSec >= 60) {
+            if (supportsMatchLimit(normGame) && totalSec >= 60L) {
                 if (totalSec > MAX_INITIAL_SECONDS) {
                     throw new IllegalArgumentException("Match limit must be at most 240 minutes.");
                 }
-                return matchLimit(totalSec, TimeoutBehavior.ELIMINATE);
+                return matchLimit((int) totalSec, TimeoutBehavior.ELIMINATE);
             }
             if (totalSec < MIN_MOVE_SECONDS || totalSec > MAX_MOVE_SECONDS) {
                 throw new IllegalArgumentException("Time per move must be between 5s and 60m.");
             }
-            return perMove(totalSec, behavior);
+            return perMove((int) totalSec, behavior);
         }
 
         Matcher secOnly = SEC_ONLY.matcher(s);
         if (secOnly.matches()) {
-            int secs = Integer.parseInt(secOnly.group(1));
-            if (secs < MIN_MOVE_SECONDS || secs > MAX_MOVE_SECONDS) {
-                throw new IllegalArgumentException("Time per move must be between 5s and 3600s.");
-            }
-            return perMove(secs, behavior);
+            long secs = parseBoundedLong(secOnly.group(1), MIN_MOVE_SECONDS, MAX_MOVE_SECONDS, "Time per move must be between 5s and 3600s.");
+            return perMove((int) secs, behavior);
         }
 
         throw new IllegalArgumentException("Invalid timer '" + rawSpec + "'. Examples: unlimited, 5+3, 3+2, 30s, 1m30s, 10m.");
@@ -444,23 +474,18 @@ public record MatchTimerConfig(
         }
     }
 
-    private static int parsePositiveInt(String raw, String field) {
-        try {
-            int val = Integer.parseInt(raw.trim());
-            if (val <= 0) throw new IllegalArgumentException("Expected a positive number for " + field + ".");
-            return val;
-        } catch (NumberFormatException ex) {
-            throw new IllegalArgumentException("Expected a number for " + field + ".");
+    private static long parseBoundedLong(String raw, long min, long max, String rangeMessage) {
+        if (raw == null || raw.isBlank()) {
+            throw new IllegalArgumentException(rangeMessage);
         }
-    }
-
-    private static int parseNonNegativeInt(String raw, String field) {
         try {
-            int val = Integer.parseInt(raw.trim());
-            if (val < 0) throw new IllegalArgumentException("Expected 0 or more for " + field + ".");
+            long val = Long.parseLong(raw.trim());
+            if (val < min || val > max) {
+                throw new IllegalArgumentException(rangeMessage);
+            }
             return val;
         } catch (NumberFormatException ex) {
-            throw new IllegalArgumentException("Expected a number for " + field + ".");
+            throw new IllegalArgumentException(rangeMessage);
         }
     }
 }

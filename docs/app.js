@@ -1,5 +1,5 @@
 (() => {
-  const RELEASE_BASE = "https://github.com/TIS199/GameCraft/releases/download/v3.2467";
+  const RELEASE_BASE = "https://github.com/TIS199/GameCraft/releases/download/v3.3.2";
 
   const COMPARE_DATA = {
     chess: {
@@ -31,12 +31,12 @@
   const ECO_TABS = {
     paper: {
       title: "Paper / Folia Server Core (GameCraft.jar)",
-      desc: "Flagship zero-NMS server plugin for Paper & Folia 1.21.11–26.3. Vanilla Java players play all 8 games in 2D Dialogs automatically; Fabric/NeoForge clients unlock 3D tabletops; Bedrock players play via Geyser Forms.",
+      desc: "Flagship zero-NMS server plugin for Paper & Folia 1.21.11–26.3. Vanilla Java players play all 9 official games (+ opt-in 3rd-party modules) in 2D Dialogs with 64 custom pixel-art icons; Fabric/NeoForge clients unlock 3D tabletops; Bedrock players play via Geyser Forms.",
       bullets: [
-        "<strong>Zero Chest GUIs:</strong> Built on native Paper Dialogs, Brigadier commands, and Folia region schedulers.",
+        "<strong>Zero Chest GUIs:</strong> Built on native Paper Dialogs, Brigadier commands, 64 custom pixel-art UI icons, and Folia region schedulers.",
         "<strong>9 Pure-Reflection Hooks:</strong> PlaceholderAPI, LuckPerms 5.x (live ContextCalculator), ViaVersion (down to 1.8.x), Multiverse-Core v4/v5, WorldGuard, DiscordSRV, VentureChat, BetterChat & Geyser/Floodgate.",
-        "<strong>Hardened Storage:</strong> SQLite WAL for standalone servers or MariaDB for shared network leaderboards.",
-        "<strong>Resource Pack Ready:</strong> Auto-serves <code>gamecraft-resource-pack.zip</code> via <code>manifest.xml</code> so vanilla 2D boards and 249 country flags render crisply."
+        "<strong>Hardened Storage &amp; 3rd-Party Gate:</strong> SQLite WAL or MariaDB leaderboards, plus opt-in 3rd-party modules (<code>modules.third-party.enabled: false</code> by default).",
+        "<strong>Resource Pack Ready:</strong> Auto-serves <code>gamecraft-resource-pack.zip</code> via <code>manifest.xml</code> so vanilla 2D boards, 64 custom icons, and 249 country flags render crisply."
       ],
       modrinthUrl: "https://modrinth.com/plugin/gamecraft-papermc",
       modrinthLabel: "View on Modrinth (PaperMC)",
@@ -51,71 +51,79 @@
     - uno
     - solitaire
     - sudoku
+    - blackjack
+  third-party:
+    enabled: false   # Opt-in! Run /gc thirdparty enable to allow modules/third-party/*.jar
+
+ui:
+  custom-emoji-textures: true
 
 resource-pack:
   enabled: true
   source: manifest   # Auto-serves gamecraft-resource-pack.zip from GitHub Releases
 
-# In-game shortcut to download all 8 game JARs:
+# In-game shortcut to download all 9 official game JARs:
 # /gc update module all`,
-      callout: "Important for PaperMC: Vanilla Java players need gamecraft-resource-pack.zip for 2D boards & country flags. It is prompted automatically via manifest.xml, or downloadable directly from GitHub Releases for custom hosting."
+      callout: "Important for PaperMC: Vanilla Java players need gamecraft-resource-pack.zip for 2D boards, 64 custom emoji textures & country flags. It is prompted automatically via manifest.xml, or downloadable directly from GitHub Releases for custom hosting."
     },
     fabric: {
-      title: "Fabric Universal Mod (Client + Server + LAN)",
-      desc: "Zero-mixin universal JAR (environment: '*') for Minecraft 1.21.11, 26.1.2, 26.2, and 26.3. Works as a 3D client connecting to Paper/Fabric/NeoForge servers, a standalone Fabric server, or Singleplayer/LAN.",
+      title: "Fabric Universal Mod (Client+Server, Dedicated Server-Only, Singleplayer & LAN)",
+      desc: "Zero-mixin universal JAR (environment: '*') for Minecraft 1.21.11, 26.1.2, 26.2, and 26.3. Works seamlessly across all 4 modes: 3D Client+Server, Dedicated Server-Only (vanilla guests play 2D), Singleplayer (even with cheats OFF), and Open to LAN.",
       bullets: [
-        "<strong>Requires Fabric Loader + Fabric API:</strong> Bundles <code>mod-common</code>, <code>gamecraft-api</code>, <code>snakeyaml</code>, and all 200 3D models + 249 flags via Jar-in-Jar.",
+        "<strong>Requires Fabric Loader (>=0.18.4) + Fabric API:</strong> Bundles <code>mod-common</code>, <code>gamecraft-api</code>, <code>snakeyaml</code>, 217 3D models, 64 custom icons &amp; 249 flags via Jar-in-Jar.",
         "<strong>3D Client Mode:</strong> Join any Paper, Fabric, or NeoForge GameCraft server — no game module JARs needed on the client.",
-        "<strong>Dedicated Fabric Server &amp; LAN:</strong> Drop the same 8 game JARs into <code>config/gamecraft/modules/</code> (or run <code>/gc update module all</code>). Vanilla clients still play in 2D!",
-        "<strong>Modded Ecosystem Ready:</strong> Per-dimension world policies, LuckPerms &amp; ViaFabric reflection hooks, and zero telemetry."
+        "<strong>Dedicated Server, Singleplayer &amp; LAN:</strong> Drop any of the 9 game JARs into <code>config/gamecraft/modules/</code> (or run <code>/gc update module all</code>). Vanilla clients still play in 2D!",
+        "<strong>Opt-In 3rd-Party Modules &amp; Modded Ecosystem:</strong> Supports <code>modules.third-party.enabled</code> (default <code>false</code>), per-dimension policies, LuckPerms &amp; ViaFabric hooks."
       ],
       modrinthUrl: "https://modrinth.com/mod/gamecraft-fabric",
       modrinthLabel: "View on Modrinth (Fabric)",
       codeTitle: "Fabric Server / Singleplayer Setup",
       code: `# 1. Put Fabric API + matching JAR in mods/:
-mods/gamecraft-fabric-1.21.11-3.2467.1.21.11.jar
+mods/gamecraft-fabric-1.21.11-3.3.2.1.21.11.jar
 
 # 2. (Server / LAN / Singleplayer only) Drop game JARs into:
 config/gamecraft/modules/
   ├── chess.jar
   ├── uno.jar
-  ├── monopoly.jar
-  └── ... (or run /gc update module all)
+  ├── blackjack.jar
+  ├── ... (or run /gc update module all)
+  └── third-party/   # Opt-in via /gc thirdparty enable
 
 # 3. Enable in config/gamecraft/config.yml and run /gc play!`,
-      callout: "Joining an existing GameCraft server as a 3D client? Just install Fabric API + this mod in .minecraft/mods/ — all 3D models, 2D boards, and flags are already bundled inside!"
+      callout: "Joining an existing GameCraft server as a 3D client? Just install Fabric API + this mod in .minecraft/mods/ — all 217 3D models, 64 custom icons, 2D boards, and 249 flags are already bundled inside!"
     },
     neoforge: {
-      title: "NeoForge Universal Mod (Client + Server + LAN)",
-      desc: "Self-contained, zero-mixin universal NeoForge mod (side='BOTH') for Minecraft 1.21.11, 26.1.2, 26.2, and 26.3 — requiring zero external library or API mods.",
+      title: "NeoForge Universal Mod (Client+Server, Dedicated Server-Only, Singleplayer & LAN)",
+      desc: "Self-contained, zero-mixin universal NeoForge mod with strictly isolated client entrypoint for Minecraft 1.21.11, 26.1.2, 26.2, and 26.3 — requiring zero external library or API mods across all 4 deployment modes.",
       bullets: [
-        "<strong>Zero Extra Mod Dependencies:</strong> Only requires NeoForge matching your Minecraft version — all assets &amp; libraries are bundled via Jar-in-Jar.",
+        "<strong>Zero Extra Mod Dependencies:</strong> Only requires NeoForge matching your Minecraft version — all 217 models, 64 icons &amp; libraries are bundled via Jar-in-Jar (<code>GAMELIBRARY</code>).",
         "<strong>Safe .optional() Channels:</strong> Connects to Paper, Fabric, NeoForge, and completely vanilla servers without mismatched-channel kicks.",
-        "<strong>Dedicated Server &amp; Modded Dimensions:</strong> Supports vanilla &amp; custom modded dimension policies, LuckPerms/ViaVersion hooks, and vanilla 2D Java guests.",
-        "<strong>Zero Telemetry:</strong> Lightweight, clean, and 100% private."
+        "<strong>Dedicated Server-Only, Singleplayer &amp; LAN:</strong> Boots cleanly on headless servers with zero client classloading; world owners get admin control even with cheats OFF.",
+        "<strong>Opt-In 3rd-Party Modules &amp; Modded Dimensions:</strong> Full <code>/gc thirdparty</code> controls, custom dimension policies, LuckPerms/ViaVersion hooks, and zero telemetry."
       ],
       modrinthUrl: "https://modrinth.com/mod/gamecraft-neoforge",
       modrinthLabel: "View on Modrinth (NeoForge)",
       codeTitle: "NeoForge Server / Singleplayer Setup",
       code: `# 1. Put matching NeoForge JAR in mods/ (no extra API mod needed!):
-mods/gamecraft-neoforge-1.21.11-3.2467.1.21.11.jar
+mods/gamecraft-neoforge-1.21.11-3.3.2.1.21.11.jar
 
 # 2. (Server / LAN / Singleplayer only) Drop game JARs into:
 config/gamecraft/modules/
   ├── chess.jar
   ├── uno.jar
-  └── ... (or run /gc update module all)
+  ├── blackjack.jar
+  └── third-party/   # Opt-in via /gc thirdparty enable
 
 # 3. Run /gc play in-game and toggle 2D/3D anytime via /gc mode`,
-      callout: "Cross-loader compatible! A NeoForge client can join a Paper or Fabric GameCraft server with full 3D tabletops, and vice-versa."
+      callout: "Cross-loader compatible! A NeoForge client can join a Paper or Fabric GameCraft server with full 3D tabletops, and vanilla Java clients can join a NeoForge server in 2D Dialogs."
     },
     proxy: {
       title: "Velocity & BungeeCord Network Companion",
-      desc: "Link multiple Paper/Folia lobbies across Velocity (3.4+ / 4.x) or BungeeCord / Waterfall (1.21+ – 26.x) with cross-server invitations, one-click auto-seating, and spoof-proof telemetry.",
+      desc: "Link multiple Paper/Folia lobbies across Velocity (3.4+ / 4.x) or BungeeCord / Waterfall (1.21+ – 26.x) with cross-server invitations, one-click auto-seating, debounced telemetry, and optional HMAC-SHA256 signing.",
       bullets: [
         "<strong>Cross-Server /gc invite:</strong> Invite players on any lobby across your network — clicking [Accept &amp; Switch] transfers and seats them automatically.",
-        "<strong>Network Match Counters:</strong> 10s heartbeats power <code>/gcnetwork status</code> and PlaceholderAPI <code>%gamecraft_network_games%</code>.",
-        "<strong>Client-Spoof Protection:</strong> Strictly blocks non-backend connections on the <code>gamecraft:proxy</code> channel.",
+        "<strong>Debounced Network Counters:</strong> Clean 2s-debounced sync &amp; 10s heartbeats power <code>/gcnetwork status</code> and PlaceholderAPI <code>%gamecraft_network_games%</code>.",
+        "<strong>Client-Spoof Protection + Optional HMAC:</strong> Strictly blocks non-backend connections on <code>gamecraft:proxy</code> and supports shared-secret HMAC-SHA256 signing.",
         "<strong>Shared Leaderboards:</strong> Pair with MariaDB on your Paper backends for unified network-wide ELO &amp; flags."
       ],
       modrinthUrl: "https://modrinth.com/plugin/gamecraft-proxy",
@@ -127,6 +135,7 @@ config/gamecraft/modules/
 # 2. On each Paper backend (plugins/GameCraft/config.yml):
 proxy:
   type: velocity        # or: bungeecord
+  secret: ""            # optional shared HMAC secret (matches proxy secret.txt)
 
 storage:
   type: mariadb         # optional shared network leaderboards`,
@@ -134,11 +143,11 @@ storage:
     },
     bedrock: {
       title: "Geyser & Floodgate Bedrock Cross-Play",
-      desc: "First-class Bedrock Edition support via gc-geyser-addon.jar (Geyser 2.11.2+). Bedrock players compete directly at the same tables as 2D and 3D Java players.",
+      desc: "First-class Bedrock Edition support via gc-geyser-addon.jar (Geyser 2.11.2+). Bedrock players compete directly at the same tables as 2D and 3D Java players — including Blackjack and 3rd-party modules.",
       bullets: [
         "<strong>One-File Setup:</strong> Drop <code>gc-geyser-addon.jar</code> into Geyser's <code>extensions/</code> folder (Spigot, Velocity, BungeeCord, or Standalone).",
-        "<strong>Auto-Pack &amp; 200 Custom Icons:</strong> Automatically extracts <code>gamecraft-bedrock.mcpack</code> and registers all 200 Geyser v2 custom items.",
-        "<strong>Cumulus SimpleForm UI:</strong> Native touch/controller-friendly move menus with custom item icons + Hotbar Slot 3 quick reopen.",
+        "<strong>Auto-Pack &amp; 217 Custom Icons:</strong> Automatically extracts <code>gamecraft-bedrock.mcpack</code> (v1.2.0) and registers all 217 Geyser v2 custom items (+ optional <code>third-party/</code> packs).",
+        "<strong>Cumulus SimpleForm UI:</strong> Native touch/controller-friendly move menus with custom item icons + Hotbar Slot 3 quick reopen and clean emoji fallbacks.",
         "<strong>Zero Pack Conflicts:</strong> GameCraft automatically skips sending the Java .zip pack to Bedrock players."
       ],
       modrinthUrl: "https://github.com/TIS199/GameCraft/releases",
@@ -157,7 +166,7 @@ bedrock:
   };
 
   const COMMANDS_REF = [
-    { code: "/gc play [game] [mode] [diff] [seats]", desc: "Open native Lobby Dialog or direct-launch a match (e.g. /gc play chess computer hard)", perm: "gamecraft.use" },
+    { code: "/gc play [game] [mode] [diff] [seats]", desc: "Open native Lobby Dialog or direct-launch a match (e.g. /gc play blackjack solo medium)", perm: "gamecraft.use" },
     { code: "/gc mode [2d|3d|auto]", desc: "Hot-swap between 2D Dialogs and 3D Tabletops anytime (even mid-match)", perm: "gamecraft.mode.switch" },
     { code: "/gc flag [country]", desc: "Open searchable 249-country flag picker or set your GameCraft-only country badge", perm: "gamecraft.flag.change" },
     { code: "/gc lb [game] [elo|wins|winrate|streak]", desc: "View database-backed per-game & overall Leaderboards (/gc top)", perm: "gamecraft.leaderboard" },
@@ -167,11 +176,12 @@ bedrock:
     { code: "/gc room  •  /gc start  •  /gc cancel", desc: "Manage your multiplayer waiting room before match start", perm: "gamecraft.use" },
     { code: "/gc forfeit  •  /gc sit  •  /gc stand", desc: "Forfeit current match (restores inventory) or sit on nearby GameCraft chairs", perm: "gamecraft.use / none" },
     { code: "/gc pack  •  /gc clientmod  •  /gc news", desc: "Re-send Java resource pack prompt, get 3D mod links, or view manifest news", perm: "none" },
-    { code: "/gc status  •  /gc modules  •  /gc worlds", desc: "Inspect active mode, detected plugin hooks, loaded modules & world policies", perm: "none / gamecraft.use" },
+    { code: "/gc status  •  /gc worlds", desc: "Inspect active mode, detected plugin hooks, custom icon status & world policies", perm: "none / gamecraft.use" },
+    { code: "/gc modules [list|official|thirdparty|info <id>|reload]", desc: "List official & 3rd-party modules, inspect metadata, or hot-reload modules", perm: "none / gamecraft.admin" },
+    { code: "/gc thirdparty [status|list|enable|disable|allow <id>|block <id>|unblock <id>|reload]", desc: "Manage opt-in 3rd-party game modules (disabled by default in config.yml)", perm: "gamecraft.admin" },
     { code: "/gc update [check|core|module <id|all>]", desc: "Check manifest.xml and download SHA-256 verified core or game module JARs", perm: "gamecraft.admin" },
     { code: "/gc furniture table|chair|give|remove", desc: "Place, give, or remove permanent protected 3×3 tables & auto-facing chairs", perm: "gamecraft.admin" },
-    { code: "/gc enable <id>  •  /gc disable <id>  •  /gc reload", desc: "Toggle game modules or reload config.yml & manifest.xml", perm: "gamecraft.admin" },
-    { code: "/gcnetwork [status|join <host>]", desc: "(Velocity / BungeeCord proxy) View network match counts or join invited rooms", perm: "none" }
+    { code: "/gc enable <id>  •  /gc disable <id>  •  /gc reload  •  /gcnetwork", desc: "Toggle game modules, reload config/manifest, or run proxy /gcnetwork commands", perm: "gamecraft.admin / none" }
   ];
 
   const PAPI_REF = [
@@ -298,7 +308,7 @@ bedrock:
     if (e.key === "Escape") lightbox.classList.remove("open");
   });
 
-  // 8 Games Filter
+  // 9 Games Filter
   document.querySelectorAll("[data-filter]").forEach((btn) => {
     btn.addEventListener("click", () => {
       document.querySelectorAll("[data-filter]").forEach((b) => b.classList.remove("active"));
@@ -351,27 +361,44 @@ bedrock:
   let activeRefMode = "commands";
 
   function renderRef() {
-    const q = (refSearch.value || "").trim().toLowerCase();
+    const rawQuery = (refSearch.value || "").trim();
+    const q = rawQuery.toLowerCase();
     const rows = (activeRefMode === "commands" ? COMMANDS_REF : PAPI_REF).filter(
       (r) => !q || r.code.toLowerCase().includes(q) || r.desc.toLowerCase().includes(q) || r.perm.toLowerCase().includes(q)
     );
+    refList.replaceChildren();
     if (!rows.length) {
-      refList.innerHTML = `<div class="ref-item"><div class="ref-desc">No matches for "${q}". Try "flag", "elo", "mode", "top", or "furniture".</div></div>`;
+      const emptyItem = document.createElement("div");
+      emptyItem.className = "ref-item";
+      const emptyDesc = document.createElement("div");
+      emptyDesc.className = "ref-desc";
+      emptyDesc.textContent = `No matches for "${rawQuery}". Try "flag", "elo", "mode", "thirdparty", or "furniture".`;
+      emptyItem.appendChild(emptyDesc);
+      refList.appendChild(emptyItem);
       return;
     }
-    refList.innerHTML = rows
-      .map(
-        (r) => `
-      <div class="ref-item" data-copy-ref="${r.code.replace(/"/g, "&quot;")}" title="Click to copy">
-        <div class="ref-code">${r.code}</div>
-        <div class="ref-desc">${r.desc}</div>
-        <div class="ref-perm">${activeRefMode === "commands" ? "Permission: " : "Category: "}${r.perm}</div>
-      </div>`
-      )
-      .join("");
-    refList.querySelectorAll("[data-copy-ref]").forEach((el) => {
-      el.addEventListener("click", () => copyText(el.dataset.copyRef.split("  •  ")[0], el.dataset.copyRef.split("  •  ")[0]));
+    const frag = document.createDocumentFragment();
+    rows.forEach((r) => {
+      const item = document.createElement("div");
+      item.className = "ref-item";
+      item.title = "Click to copy";
+      const codeEl = document.createElement("div");
+      codeEl.className = "ref-code";
+      codeEl.textContent = r.code;
+      const descEl = document.createElement("div");
+      descEl.className = "ref-desc";
+      descEl.textContent = r.desc;
+      const permEl = document.createElement("div");
+      permEl.className = "ref-perm";
+      permEl.textContent = (activeRefMode === "commands" ? "Permission: " : "Category: ") + r.perm;
+      item.append(codeEl, descEl, permEl);
+      item.addEventListener("click", () => {
+        const primary = r.code.split("  •  ")[0];
+        copyText(primary, primary);
+      });
+      frag.appendChild(item);
     });
+    refList.appendChild(frag);
   }
 
   document.querySelectorAll("[data-ref]").forEach((btn) => {
@@ -398,9 +425,9 @@ bedrock:
 
   function updateModDownloads() {
     const mc = modVerSelect.value;
-    fabricDlLink.href = `${RELEASE_BASE}/gamecraft-fabric-${mc}-3.2467.${mc}.jar`;
+    fabricDlLink.href = `${RELEASE_BASE}/gamecraft-fabric-${mc}-3.3.2.${mc}.jar`;
     fabricDlLink.textContent = `Fabric ${mc} (.jar)`;
-    neoforgeDlLink.href = `${RELEASE_BASE}/gamecraft-neoforge-${mc}-3.2467.${mc}.jar`;
+    neoforgeDlLink.href = `${RELEASE_BASE}/gamecraft-neoforge-${mc}-3.3.2.${mc}.jar`;
     neoforgeDlLink.textContent = `NeoForge ${mc} (.jar)`;
     javaNote.textContent = mc === "1.21.11" ? "Requires Java 21+" : "Requires Java 25";
   }
