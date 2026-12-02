@@ -46,10 +46,14 @@ Use a real 64-character hexadecimal checksum in a published manifest. Module IDs
 
 ## Cache and activation
 
-The module is cached as `plugins/GameCraft/modules/<id>.jar`. A first download is saved there and loaded at the next startup. If the module already exists and its checksum changes, the new JAR is staged as `<id>.pending.jar` and promoted during the next startup, then loaded. The core does not hot-reload module classes.
+Official modules are cached as `plugins/GameCraft/modules/<id>.jar` (Paper) or `config/gamecraft/modules/<id>.jar` (Fabric/NeoForge), while 3rd-party modules live in the configured `modules/third-party/` subfolder. A first download is saved directly as `<id>.jar`. If a module JAR already exists and its checksum changes, the new JAR is staged as `<id>.pending.jar` and promoted automatically on the next startup or module reload.
 
-The loader checks the SHA-256 during download, uses an atomic file move when available, and discovers `GameModule` providers through `ServiceLoader`. It also checks that the descriptor ID matches the enabled ID and rejects API versions newer than its own. Keep old releases available if servers may still run older module versions.
+When **zero matches are active**, server operators (or Singleplayer world owners) can safely reload modules without restarting the server via `/gc modules reload` or `/gc thirdparty reload`. During a reload, GameCraft disables every loaded `GameModule` (`onDisable()`), closes its isolated `URLClassLoader`, promotes any `.pending.jar` files, re-reads `config.yml`, and re-scans `modules/` and `modules/third-party/`. If any match is currently in progress, the reload is refused cleanly so active sessions are never disrupted.
 
-## Compatibility and trust
+The loader verifies SHA-256 checksums during download, uses atomic file moves when available, and discovers `GameModule` providers through Java `ServiceLoader`. It also validates descriptor IDs (`[a-z][a-z0-9-]{1,31}`) and rejects modules whose `apiVersion()` is newer than the installed core (`1`). Keep old releases available if servers may still run older module versions.
 
-Declare the lowest GameCraft API version the module actually needs. Compile against the separate `gamecraft-api` artifact/project and do not package duplicate API classes. Test the module JAR and its dependency packaging on a clean server before publishing. The checksum detects accidental or uncoordinated changes; it does not replace reviewing and trusting the code publisher, since the server runs downloaded module code.
+## Compatibility, trust, and 3rd-party publishing
+
+Declare the lowest GameCraft API version the module actually needs (`1`). Compile against the separate `gamecraft-api-3.3.2.jar` artifact as `compileOnly` and **never** shade or package duplicate `io.github.tis199.gamecraft.api.*` classes into your module JAR. Test the module JAR and its dependency packaging on both Paper and Fabric/NeoForge before publishing. The checksum detects accidental or uncoordinated changes; it does not replace reviewing and trusting the code publisher, since the server runs downloaded module code.
+
+For a full walkthrough on packaging, shading private dependencies, writing JUnit 5 tests, and publishing community modules, see **[Advanced Patterns, Testing & Publishing](game-development/advanced-patterns-and-publishing.md)**.

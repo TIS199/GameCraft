@@ -2,7 +2,7 @@
 
 ## GameCraft license
 
-GameCraft is proudly developed in **Bangladesh 🇧🇩** by [TIS199](https://github.com/TIS199) and licensed under the **[GNU Lesser General Public License v3.0 (LGPL-3.0)](../LICENSE)** (which incorporates the [GNU GPL v3.0](../COPYING)). Third-party game modules linking against `gamecraft-api` may be distributed under any license.
+GameCraft is proudly developed in **Bangladesh 🇧🇩** by [TIS199](https://github.com/TIS199) and licensed under the **[GNU Lesser General Public License v3.0 (LGPL-3.0)](../LICENSE)** (which incorporates the [GNU GPL v3.0](../COPYING)). Third-party game modules linking against `gamecraft-api` may be distributed under any license (open-source or proprietary) — see the **[3rd-Party Game Module Developer Guide](game-development/README.md)**.
 
 Third-party libraries and assets retain their own respective licenses listed below.
 

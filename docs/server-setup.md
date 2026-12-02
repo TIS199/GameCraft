@@ -26,11 +26,12 @@
        - sudoku
        - blackjack
      third-party:
-       enabled: false             # Opt-in! Disabled by default for security
-       directory: third-party     # plugins/GameCraft/modules/third-party/
-       scan-main-directory: false # Also load non-official JARs in modules/ if true
-       allowlist: []              # Empty = allow any non-blocked 3rd-party ID
-       blocklist: []              # Always block these 3rd-party module IDs
+       enabled: false                # Opt-in! Disabled by default for security
+       directory: third-party        # plugins/GameCraft/modules/third-party/
+       scan-main-modules-dir: true   # Also detect non-official JARs in modules/ when enabled
+       allow-unverified-jars: true   # Allow local JARs without a registry checksum
+       allowed-ids: []               # Empty = allow any non-blocked 3rd-party ID
+       blocked-ids: []               # Always block these 3rd-party module IDs
 
    ui:
      toasts: true
@@ -39,7 +40,7 @@
      custom-emoji-textures: true  # Render 64 bundled gamecraft:icons pixel-art textures
    ```
 
-7. Restart the server. The core generates each module's defaults at `plugins/GameCraft/games/<id>.yml` (including `uno.yml` with `bot-delay-ms: 1500` and `blackjack.yml` with casino defaults).
+7. Restart the server (or run `/gc modules reload` when no matches are active). The core generates each module's defaults at `plugins/GameCraft/games/<id>.yml` (including `chess.yml`, `uno.yml`, `ludo.yml`, `monopoly.yml`, and `blackjack.yml`).
 
 Vanilla Java players click pieces, cards, squares, and dice inside Rhea-engine **2D interactive Dialogs** (`gamecraft:board2d` bitmap font). Modded Java players play on 3D physical tabletops and can switch to 2D at any time between (or even during) matches. Bedrock players detected via Geyser/Floodgate play seamlessly alongside 2D and 3D Java players using Cumulus Forms and custom `.mcpack` hotbar controls.
 
@@ -48,8 +49,8 @@ Vanilla Java players click pieces, cards, squares, and dice inside Rhea-engine *
 GameCraft supports community-built `gamecraft-api` game modules with a strict opt-in security gate:
 - **Disabled by default**: `modules.third-party.enabled: false` in `config.yml`.
 - Drop trusted community JARs into `plugins/GameCraft/modules/third-party/`, then enable them in `config.yml` or in-game with `/gc thirdparty enable`.
-- Restrict exactly which 3rd-party IDs can load via `/gc thirdparty allow <id>`, `/gc thirdparty block <id>`, and `/gc thirdparty unblock <id>`.
-- 3rd-party modules automatically get generic 3×3 tables & chairs (`table-generic` / `chair-generic`), 2D Dialog menus, Bedrock Forms, ELO/win leaderboards, and `/gc play` Lobby entries — see [Game Module Development](game-development/README.md).
+- Restrict exactly which 3rd-party IDs can load via `/gc thirdparty allow <id>`, `/gc thirdparty block <id>`, and `/gc thirdparty unblock <id>` (updates `modules.third-party.allowed-ids` and `blocked-ids`).
+- 3rd-party modules automatically get generic 3×3 tables & chairs (`table-generic` / `chair-generic`), 2D Dialog menus, 3D clickable tabletop action pads, Bedrock Forms, Legacy Chat fallback, ELO/win leaderboards, PlaceholderAPI stats, LuckPerms contexts, and `/gc play` Lobby entries — see the **[3rd-Party Game Module Developer Suite](game-development/README.md)** ([Quickstart Tutorial](game-development/quickstart-tutorial.md)).
 
 ### UNO, Ludo & Monopoly Bot Pacing & Attribution (`games/uno.yml`, `ludo.yml`, `monopoly.yml`)
 
@@ -90,6 +91,7 @@ Saved inventories are automatically restored when the match finishes, is forfeit
 | `/gc invite <player>` | Invite a local or cross-server network player to your waiting room | `gamecraft.use` |
 | `/gc accept [host]` | Accept a local or cross-server room invitation | `gamecraft.use` |
 | `/gc start` / `/gc room` / `/gc cancel` | Start, inspect, or cancel your multiplayer waiting room | `gamecraft.use` |
+| `/gc timer [spec] [behavior]` | Configure room match clocks (e.g. `unlimited`, `5+3`, `10+0`, `30s`, `5m` and `eliminate`, `auto-move`, `skip-turn`, or `draw-card`) | `gamecraft.use` |
 | `/gamecraft forfeit` | End your active match | `gamecraft.use` |
 | `/gamecraft sit` / `/gamecraft stand` | Sit in a nearby GameCraft chair or stand up | none |
 | `/gc update [check\|core [ver]\|module <id\|all> [ver]]` | Check `manifest.xml` and download core (`plugins/update/`) or game modules (latest or selected version) | `gamecraft.admin` |

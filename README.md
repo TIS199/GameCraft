@@ -19,7 +19,7 @@
   <img src="https://img.shields.io/badge/Made%20in-Bangladesh-006a4e?style=for-the-badge&labelColor=f42a41" alt="Made in Bangladesh">
 </p>
 
-**[Visual Showcase](#-visual-showcase)** · **[The 9 Games](#-9-modular-games--pick-only-what-you-want)** · **[Why GameCraft](#-what-makes-gamecraft-different)** · **[Quick Start](#-quick-start)** · **[Commands & Perms](#-commands--permissions)** · **[Integrations](#-modern-ecosystem-integrations)** · **[Build](#-building-from-source)**
+**[Visual Showcase](#-visual-showcase)** · **[The 9 Games](#-9-modular-games--pick-only-what-you-want)** · **[Why GameCraft](#-what-makes-gamecraft-different)** · **[Quick Start](#-quick-start)** · **[Commands & Perms](#-commands--permissions)** · **[Integrations](#-modern-ecosystem-integrations)** · **[3rd-Party Dev Docs](docs/game-development/README.md)** · **[Build](#-building-from-source--repository-layout)**
 
 </div>
 
@@ -143,7 +143,7 @@ Every game ships as an independent, pure-Java module JAR (`build/distributions/<
 | **🎰 Blackjack** | `blackjack.jar` | 1–6 | Casino Dealer + bots | Solo / vs Computer / Multiplayer table; Hit, Stand, Double Down, Split, Insurance & Late Surrender; **host-customizable rounds, bankroll, S17/H17, shoe decks & surrender** |
 
 > **Stockfish Note:** Chess requires an external [Stockfish](https://github.com/official-stockfish/Stockfish) binary (Stockfish 16 by default, never bundled) configured via path or SHA-256 verified HTTPS download in `games/chess.yml`. All other 8 games are 100% self-contained!
-> **3rd-Party Game Modules:** Build custom games against `gamecraft-api` and place them in `modules/third-party/`. For security, 3rd-party modules default to **`modules.third-party.enabled: false`** in `config.yml` and can be enabled, allowlisted, or blocklisted with `/gc thirdparty`.
+> **3rd-Party Game Modules:** Build your own custom games against `gamecraft-api` (a single pure-Java JAR works on Paper, Folia, Fabric, NeoForge, 2D Dialogs, 3D Tabletops, Bedrock, and Legacy Chat!) and place them in `modules/third-party/`. For security, 3rd-party modules default to **`modules.third-party.enabled: false`** in `config.yml` and can be enabled, allowlisted, or blocklisted with `/gc thirdparty`. Start with the **[3rd-Party Module Developer Guide](docs/game-development/README.md)** and **[Step-by-Step Quickstart Tutorial](docs/game-development/quickstart-tutorial.md)**!
 
 ---
 
@@ -296,6 +296,7 @@ All server platforms and client mods speak the exact same **Protocol v1** (`game
 | `/gc chat [match\|global]` | Toggle private Match Chat vs. Global Chat (`!msg` escapes) | `gamecraft.chat.toggle` |
 | `/gc invite <player>` / `/gc accept [host]` | Invite local or cross-server players to your room | `gamecraft.use` |
 | `/gc room` / `/gc start` / `/gc cancel` | Inspect, start, or cancel your waiting room | `gamecraft.use` |
+| `/gc timer [spec] [behavior]` | Configure match clocks in your waiting room (e.g. `unlimited`, `5+3`, `30s`, `5m` with `eliminate`, `auto-move`, `skip-turn`, or `draw-card`) | `gamecraft.use` |
 | `/gc forfeit` | Forfeit your current match and restore inventory | `gamecraft.use` |
 | `/gc sit` / `/gc stand` | Sit in or stand up from a nearby GameCraft chair | *none* |
 | `/gc news` / `/gc pack` / `/gc clientmod` | Show announcements, re-send resource pack, or get 3D mod links | *none* |
@@ -370,7 +371,8 @@ All **25** installable release artifacts are collected in `build/distributions/`
 
 **Documentation:**
 - [Documentation Index](docs/README.md) · [Server Setup](docs/server-setup.md) · [Fabric & NeoForge](docs/fabric-and-neoforge.md) · [Proxy & Geyser](docs/proxy-and-geyser.md)
-- [Build Guide](docs/build.md) · [Game Module Dev Guide](docs/game-development/README.md) · [Module Releases](docs/module-release.md) · [QA & Tester Guide](docs/tester-guide.md) · [Third-Party Licenses](docs/third-party.md)
+- [Build Guide](docs/build.md) · [Module Releases](docs/module-release.md) · [QA & Tester Guide](docs/tester-guide.md) · [Third-Party Licenses](docs/third-party.md)
+- **3rd-Party Module Development:** [Developer Hub](docs/game-development/README.md) · [Quickstart Tutorial](docs/game-development/quickstart-tutorial.md) · [Full API Reference](docs/game-development/api-reference.md) · [Rendering, UI, Icons & Protocol](docs/game-development/rendering-ui-and-protocol.md) · [Advanced Patterns, Testing & Publishing](docs/game-development/advanced-patterns-and-publishing.md) · [AI Agent Playbook](docs/game-development/ai-agent-guide.md)
 
 </details>
 
