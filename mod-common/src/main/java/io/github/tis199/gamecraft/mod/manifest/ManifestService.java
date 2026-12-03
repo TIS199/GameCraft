@@ -425,7 +425,11 @@ public final class ManifestService {
         return HexFormat.of().formatHex(digest.digest());
     }
 
-    /** Compares dotted numeric versions (ignoring suffixes like -SNAPSHOT or +26.3). */
+    /**
+     * Compares SemVer versions (e.g. {@code 3.3.3}, {@code 3.3.3-feat-roulette.g7995bc5}, {@code 0.1.0-SNAPSHOT}),
+     * ignoring build metadata ({@code +26.3}) and NeoForge's trailing MC version suffix ({@code -26.3}, {@code -1.21.11}).
+     * Any pre-release qualifier sorts strictly lower than the corresponding stable release.
+     */
     public static int compareVersions(String a, String b) {
         int[] pa = parseVersionParts(a);
         int[] pb = parseVersionParts(b);
@@ -435,10 +439,44 @@ public final class ManifestService {
             int vb = i < pb.length ? pb[i] : 0;
             if (va != vb) return Integer.compare(va, vb);
         }
-        boolean aSnap = a != null && a.toUpperCase(Locale.ROOT).contains("SNAPSHOT");
-        boolean bSnap = b != null && b.toUpperCase(Locale.ROOT).contains("SNAPSHOT");
-        if (aSnap != bSnap) return aSnap ? -1 : 1;
-        return 0;
+        String preA = extractPreRelease(a);
+        String preB = extractPreRelease(b);
+        if (preA.isEmpty() && preB.isEmpty()) return 0;
+        if (preA.isEmpty()) return 1;
+        if (preB.isEmpty()) return -1;
+        return comparePreRelease(preA, preB);
+    }
+
+    private static String extractPreRelease(String v) {
+        if (v == null || v.isBlank()) return "";
+        String noBuild = v.trim().replaceFirst("^[vV]", "").split("\\+", 2)[0];
+        // NeoForge encodes "+<mc>" as "-<mc>" in neoforge.mods.toml (e.g. "3.3.3-26.3" or "3.3.3-feat.g1234567-1.21.11")
+        String cleaned = noBuild.replaceFirst("-(?:1\\.21\\.\\d+|26\\.\\d+(?:\\.\\d+)?)$", "");
+        int dash = cleaned.indexOf('-');
+        return dash < 0 ? "" : cleaned.substring(dash + 1);
+    }
+
+    private static int comparePreRelease(String a, String b) {
+        String[] ta = a.split("\\.");
+        String[] tb = b.split("\\.");
+        int len = Math.min(ta.length, tb.length);
+        for (int i = 0; i < len; i++) {
+            String sa = ta[i];
+            String sb = tb[i];
+            if (sa.equals(sb)) continue;
+            boolean numA = sa.matches("\\d+");
+            boolean numB = sb.matches("\\d+");
+            if (numA && numB) {
+                int cmp = Long.compare(Long.parseLong(sa), Long.parseLong(sb));
+                if (cmp != 0) return cmp;
+            } else if (numA != numB) {
+                return numA ? -1 : 1;
+            } else {
+                int cmp = sa.compareToIgnoreCase(sb);
+                if (cmp != 0) return cmp;
+            }
+        }
+        return Integer.compare(ta.length, tb.length);
     }
 
     private static int[] parseVersionParts(String v) {
@@ -457,7 +495,7 @@ public final class ManifestService {
         try {
             String path = URI.create(url).getPath();
             if (path != null && path.contains("/")) {
-                String tail = path.substring(path.lastIndexOf('/') + 1);
+                String tail = path.substring(path.lastIndexOf('/') + 1).replace("%2B", "+").replace("%2b", "+");
                 if (!tail.isBlank() && tail.endsWith(".jar")) return tail.replaceAll("[^a-zA-Z0-9._+-]", "_");
             }
         } catch (RuntimeException ignored) { }

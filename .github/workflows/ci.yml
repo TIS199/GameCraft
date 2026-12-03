@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   build-and-test:
-    name: Build, Test & Verify All 25 Artifacts
+    name: Build, Test & Verify All Artifacts
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
@@ -41,13 +41,21 @@ jobs:
           GRADLE_OPTS: -Xmx6g -Dorg.gradle.jvmargs=-Xmx6g
         run: ./gradlew check assembleDistribution --max-workers=2 --no-daemon --stacktrace
 
-      - name: Verify all 25 artifacts & mod packaging
+      - name: Verify all distribution artifacts & mod packaging
         run: |
           set -euo pipefail
+          GAME_MODULES=$(find games -maxdepth 1 -mindepth 1 -type d -name 'gc-*' -printf '%f\n' | sed 's/^gc-//' | sort)
+          GAME_COUNT=$(echo "$GAME_MODULES" | sed '/^$/d' | wc -l)
+          EXPECTED_COUNT=$((16 + GAME_COUNT))
+
           ls -lh build/distributions/
           COUNT=$(find build/distributions -maxdepth 1 -type f | wc -l)
-          echo "Total distribution artifacts: $COUNT"
-          test "$COUNT" -eq 25
+          echo "Total distribution artifacts: $COUNT (expected: $EXPECTED_COUNT across $GAME_COUNT game modules)"
+          test "$COUNT" -eq "$EXPECTED_COUNT"
+
+          for game in $GAME_MODULES; do
+            test -f "build/distributions/${game}.jar" || { echo "Missing game JAR: ${game}.jar" >&2; exit 1; }
+          done
 
           for jar in build/distributions/gamecraft-fabric-*.jar; do
             echo "Inspecting Fabric JAR: $jar"
@@ -76,7 +84,7 @@ jobs:
           test -f build/distributions/gamecraft-resource-pack.zip
           test -f build/distributions/gamecraft-bedrock.mcpack
           test -f build/distributions/gamecraft-mappings.json
-          echo "All 25 artifacts verified successfully!"
+          echo "All $COUNT artifacts verified successfully!"
 
       - name: Upload built artifacts
         uses: actions/upload-artifact@v4

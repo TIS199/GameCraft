@@ -142,8 +142,21 @@ class ModCommonTest {
         assertNotNull(data.bedrockResourcePack());
         assertTrue(ManifestService.compareVersions("0.2.0", "0.1.0-SNAPSHOT") > 0);
         assertTrue(ManifestService.compareVersions("0.1.0", "0.1.0-SNAPSHOT") > 0);
+        // Pre-releases with branch + commit ID sort strictly lower than the stable release,
+        // while Fabric (+<mc>) and NeoForge (-<mc>) suffixes remain equal to the core version.
+        assertTrue(ManifestService.compareVersions("3.3.3-feat-roulette.g7995bc5", "3.3.3") < 0);
+        assertTrue(ManifestService.compareVersions("3.3.3-feat-roulette.g7995bc5+26.3", "3.3.3") < 0);
+        assertTrue(ManifestService.compareVersions("3.3.3-feat-roulette.g7995bc5-26.3", "3.3.3") < 0);
+        assertEquals(0, ManifestService.compareVersions("3.3.3-feat-roulette.g7995bc5+26.3", "3.3.3-feat-roulette.g7995bc5"));
+        assertEquals(0, ManifestService.compareVersions("3.3.3-feat-roulette.g7995bc5-26.3", "3.3.3-feat-roulette.g7995bc5"));
+        assertEquals(0, ManifestService.compareVersions("3.3.3+26.3", "3.3.3"));
+        assertEquals(0, ManifestService.compareVersions("3.3.3-26.3", "3.3.3"));
+        assertEquals(0, ManifestService.compareVersions("3.3.3-1.21.11", "3.3.3"));
+        assertTrue(ManifestService.compareVersions("3.3.3-rc.1.g08a677c", "3.3.3-rc.2.g7995bc5") < 0);
         assertEquals("https://raw.githubusercontent.com/TIS199/GameCraft/main/manifest.xml",
                 ManifestService.normalizeUrl("https://github.com/TIS199/GameCraft/manifest.xml"));
+        assertEquals("https://raw.githubusercontent.com/TIS199/GameCraft/feat/roulette/manifest.xml",
+                ManifestService.normalizeUrl("https://github.com/TIS199/GameCraft/blob/feat/roulette/manifest.xml"));
     }
 
     @Test

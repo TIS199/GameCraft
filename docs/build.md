@@ -103,10 +103,16 @@ If you do not want to compile all 19 subprojects locally (e.g., on a low-RAM mac
 
 1. **Continuous Integration ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml))**:
    - Runs automatically on every push to `main` and every pull request (or manually from the **Actions** tab).
-   - Executes `./gradlew check assembleDistribution`, verifies all 25 artifacts + Fabric/NeoForge Jar-in-Jar packaging, and uploads the compiled artifacts for 14 days.
+   - Executes `./gradlew check assembleDistribution`, dynamically verifies every official game module + core/mod/pack artifact and Fabric/NeoForge Jar-in-Jar packaging, and uploads the compiled artifacts for 14 days.
 2. **Compile & Publish Release ([`.github/workflows/release.yml`](../.github/workflows/release.yml))**:
-   - Triggers automatically when you push a version tag such as `v3.3.2` (`git tag v3.3.2 && git push origin v3.3.2`), **or** manually via **Actions → Release — Compile & Publish GitHub Release → Run workflow**!
-   - Compiles and tests all 19 subprojects, generates `SHA256SUMS.txt` and `SHA1SUMS.txt`, updates the SHA-256 and SHA-1 checksums inside `manifest.xml` and `modules/manifest.json` using `.github/scripts/update_manifest_hashes.py`, and creates/updates the GitHub Release with all **25** installable artifacts attached.
+   - Triggers automatically when you push a version tag such as `v3.3.3` (`git tag v3.3.3 && git push origin v3.3.3`), **or** manually via **Actions → Release — Compile & Publish GitHub Release → Run workflow**!
+   - **Multi-Branch & Pre-Release Support**:
+     - Enter any development branch in the **`branch`** input (e.g. `feat/roulette`) or select it via GitHub's *Use workflow from* dropdown.
+     - Non-`main` branches are **always published as GitHub Pre-releases** (`--prerelease --latest=false`) so they never overwrite the stable `Latest` release.
+     - Every pre-release version **always embeds the 7-char git commit ID** (prefixed with `g` for strict SemVer 2.0.0 compatibility across Paper, Fabric, and NeoForge) — e.g. `3.3.3-feat-roulette.g7995bc5` (or custom `prerelease_label` like `3.3.3-rc.1.g7995bc5`).
+     - When `update_manifests` is enabled, `.github/scripts/update_manifest_hashes.py` refreshes `manifest.xml` and `modules/manifest.json` (including auto-discovering new game module JARs and normalizing mod URLs to GitHub Releases `%2B` encoding) and commits them **only back to that target branch** (never touching `main` during a feature-branch pre-release).
+     - Optional `draft` (for review before going public) and `skip_tests` (allowed on pre-releases only; stable `main` releases always run the full `check` suite).
+     - Generates a full changelog + ready-to-paste `config.yml` `manifest.url` snippet pointing to `https://raw.githubusercontent.com/TIS199/GameCraft/<branch>/manifest.xml` so testers can point a staging server directly at a development branch!
 
 ## Compatibility notes
 

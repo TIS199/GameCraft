@@ -6,60 +6,265 @@ on:
       - 'v*.*.*'
   workflow_dispatch:
     inputs:
+      branch:
+        description: 'Target branch to build & release (e.g. feat/roulette, main). Leave blank to use the selected workflow branch.'
+        required: false
+        default: ''
+        type: string
       version:
-        description: 'Release version without leading v (leave blank to use gradle.properties)'
+        description: 'Base version without leading v (leave blank to use gradle.properties). Pre-releases automatically include the commit ID.'
         required: false
         default: ''
         type: string
       prerelease:
-        description: 'Mark GitHub Release as Pre-release'
+        description: 'Mark GitHub Release as Pre-release (always forced true for non-main branches)'
         required: false
         default: false
         type: boolean
+      prerelease_label:
+        description: 'Optional custom pre-release label (e.g. rc.1, beta.2). Defaults to branch name or "pre"; commit ID is always appended.'
+        required: false
+        default: ''
+        type: string
       update_manifests:
-        description: 'Commit refreshed SHA-256 & SHA-1 checksums to manifest.xml and modules/manifest.json on main'
+        description: 'Commit refreshed manifest.xml & modules/manifest.json checksums back to the target branch'
         required: true
         default: true
+        type: boolean
+      draft:
+        description: 'Publish GitHub Release as a Draft for review before making it public'
+        required: false
+        default: false
+        type: boolean
+      skip_tests:
+        description: 'Skip Gradle unit tests (allowed on pre-releases only; stable main releases always run full checks)'
+        required: false
+        default: false
         type: boolean
 
 permissions:
   contents: write
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ inputs.branch || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
   compile-and-release:
     name: Build, Verify & Publish Release
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 55
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Resolve release version
-        id: ver
+      - name: Resolve target ref
+        id: target
+        env:
+          INPUT_BRANCH: ${{ inputs.branch }}
+          EVENT_NAME: ${{ github.event_name }}
+          GH_REF: ${{ github.ref }}
+          GH_REF_NAME: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          if [[ "${{ github.event_name }}" == "push" && "${{ github.ref }}" == refs/tags/v* ]]; then
-            RAW="${GITHUB_REF#refs/tags/v}"
-          elif [[ -n "${{ inputs.version }}" ]]; then
-            RAW="${{ inputs.version }}"
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            BRANCH="$(echo "$INPUT_BRANCH" | sed -E 's/^[[:space:]]+|[[:space:]]+$//g')"
+            if [[ -z "$BRANCH" ]]; then
+              BRANCH="$GH_REF_NAME"
+            fi
+            if [[ "$BRANCH" == -* || "$BRANCH" == *".."* || "$BRANCH" =~ [[:space:]] ]]; then
+              echo "ERROR: Invalid branch name '$BRANCH'." >&2
+              exit 1
+            fi
+            echo "checkout_ref=$BRANCH" >> "$GITHUB_OUTPUT"
+            echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
+          else
+            echo "checkout_ref=$GH_REF" >> "$GITHUB_OUTPUT"
+            echo "branch=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout target ref
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.target.outputs.checkout_ref }}
+          fetch-depth: 0
+
+      - name: Resolve release metadata (branch, commit, version & pre-release)
+        id: ver
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          GH_REF: ${{ github.ref }}
+          WORKFLOW_SHA: ${{ github.sha }}
+          TARGET_BRANCH_IN: ${{ steps.target.outputs.branch }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease }}
+          INPUT_PRE_LABEL: ${{ inputs.prerelease_label }}
+          INPUT_DRAFT: ${{ inputs.draft }}
+          INPUT_SKIP_TESTS: ${{ inputs.skip_tests }}
+          INPUT_UPDATE_MANIFESTS: ${{ inputs.update_manifests }}
+        run: |
+          set -euo pipefail
+          DEFAULT_BRANCH="main"
+          # Fetch all branch refs (and workflow commit) so non-main checkouts and tag pushes can inspect origin/* and extract the latest updater script
+          git fetch --no-tags origin "+refs/heads/*:refs/remotes/origin/*"
+          if [[ -n "$WORKFLOW_SHA" ]] && ! git cat-file -e "${WORKFLOW_SHA}^{commit}" 2>/dev/null; then
+            git fetch --no-tags origin "$WORKFLOW_SHA" || true
+          fi
+          COMMIT_FULL="$(git rev-parse HEAD)"
+          COMMIT_SHORT="$(git rev-parse --short=7 HEAD)"
+
+          # Determine target branch
+          TARGET_BRANCH="$TARGET_BRANCH_IN"
+          if [[ -z "$TARGET_BRANCH" && "$EVENT_NAME" == "push" ]]; then
+            # Tag push: determine which branch owns this tagged commit
+            if git merge-base --is-ancestor "$COMMIT_FULL" "origin/${DEFAULT_BRANCH}" 2>/dev/null; then
+              TARGET_BRANCH="$DEFAULT_BRANCH"
+            else
+              CANDIDATES=$(git for-each-ref --contains "$COMMIT_FULL" --format='%(refname:short)' refs/remotes/origin \
+                | grep -v '^origin/HEAD$' | sed 's#^origin/##' || true)
+              CAND_COUNT=$(echo "$CANDIDATES" | sed '/^$/d' | wc -l)
+              if [[ "$CAND_COUNT" -eq 1 ]]; then
+                TARGET_BRANCH="$(echo "$CANDIDATES" | head -n1)"
+              else
+                TARGET_BRANCH=""
+              fi
+            fi
+          fi
+
+          # Verify target branch exists remotely when specified
+          if [[ -n "$TARGET_BRANCH" ]]; then
+            if ! git show-ref --verify --quiet "refs/remotes/origin/${TARGET_BRANCH}"; then
+              echo "ERROR: Branch '${TARGET_BRANCH}' does not exist on origin." >&2
+              exit 1
+            fi
+          fi
+
+          IS_MAIN="false"
+          if [[ "$TARGET_BRANCH" == "$DEFAULT_BRANCH" ]]; then
+            IS_MAIN="true"
+          fi
+
+          # Determine base version
+          if [[ "$EVENT_NAME" == "push" && "$GH_REF" == refs/tags/v* ]]; then
+            RAW="${GH_REF#refs/tags/v}"
+          elif [[ -n "$(echo "$INPUT_VERSION" | tr -d '[:space:]')" ]]; then
+            RAW="$(echo "$INPUT_VERSION" | tr -d '[:space:]')"
             RAW="${RAW#v}"
           else
-            RAW=$(grep -E '^gamecraftVersion=' gradle.properties | cut -d'=' -f2 | tr -d '\r\n ')
+            RAW="$(grep -E '^gamecraftVersion=' gradle.properties | cut -d'=' -f2 | tr -d '\r\n ')"
           fi
+
           if [[ -z "$RAW" ]]; then
-            echo "ERROR: Could not determine release version." >&2
+            echo "ERROR: Could not determine base release version from inputs or gradle.properties." >&2
             exit 1
           fi
-          echo "version=$RAW" >> "$GITHUB_OUTPUT"
-          echo "tag=v$RAW" >> "$GITHUB_OUTPUT"
-          echo "Building GameCraft release v$RAW"
+
+          # Pre-release policy:
+          # - Non-main branches are ALWAYS pre-releases.
+          # - Any version containing '-' (e.g. 3.3.3-rc.1) is a pre-release.
+          # - Manual prerelease=true forces a pre-release even on main.
+          IS_PRERELEASE="false"
+          if [[ "$IS_MAIN" != "true" || "$INPUT_PRERELEASE" == "true" || "$RAW" == *-* ]]; then
+            IS_PRERELEASE="true"
+          fi
+
+          # Sanitize branch name into a strict SemVer 2.0.0 pre-release identifier
+          BRANCH_SLUG=""
+          if [[ -n "$TARGET_BRANCH" ]]; then
+            BRANCH_SLUG="$(echo "$TARGET_BRANCH" | tr '[:upper:]' '[:lower:]' \
+              | sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//' | cut -c1-24 | sed -E 's/-+$//')"
+          fi
+
+          CUSTOM_LABEL="$(echo "$INPUT_PRE_LABEL" | tr '[:upper:]' '[:lower:]' \
+            | sed -E 's/[^a-z0-9.-]+/-/g; s/^[.-]+//; s/[.-]+$//' | cut -c1-24 | sed -E 's/[.-]+$//')"
+
+          # Resolve final SemVer version & GitHub Release tag.
+          # Pre-releases ALWAYS include the git commit ID (prefixed with 'g' so all-digit SHAs stay valid SemVer).
+          if [[ "$IS_PRERELEASE" == "true" ]]; then
+            if [[ "$RAW" == *-* ]]; then
+              if [[ "$RAW" == *"$COMMIT_SHORT"* ]]; then
+                VERSION="$RAW"
+              else
+                VERSION="${RAW}.g${COMMIT_SHORT}"
+              fi
+            else
+              if [[ -n "$CUSTOM_LABEL" ]]; then
+                QUAL="$CUSTOM_LABEL"
+              elif [[ "$IS_MAIN" != "true" && -n "$BRANCH_SLUG" ]]; then
+                QUAL="$BRANCH_SLUG"
+              else
+                QUAL="pre"
+              fi
+              VERSION="${RAW}-${QUAL}.g${COMMIT_SHORT}"
+            fi
+
+            if [[ "$EVENT_NAME" == "push" && "$GH_REF" == refs/tags/v* ]]; then
+              TAG="${GH_REF#refs/tags/}"
+            else
+              TAG="v${VERSION}"
+            fi
+          else
+            VERSION="$RAW"
+            TAG="v${VERSION}"
+          fi
+
+          # Only allow skipping tests on pre-releases; stable releases always run full check
+          RUN_TESTS="true"
+          if [[ "$IS_PRERELEASE" == "true" && "$INPUT_SKIP_TESTS" == "true" ]]; then
+            RUN_TESTS="false"
+          fi
+
+          # Update manifests only when enabled AND a concrete target branch is known
+          DO_UPDATE_MANIFESTS="false"
+          if [[ ( "$EVENT_NAME" == "push" || "$INPUT_UPDATE_MANIFESTS" == "true" ) && -n "$TARGET_BRANCH" ]]; then
+            DO_UPDATE_MANIFESTS="true"
+          fi
+
+          # Extract the latest manifest updater script from this workflow's commit so older branches work too
+          UPDATER_SCRIPT="${RUNNER_TEMP}/update_manifest_hashes.py"
+          if git cat-file -e "${WORKFLOW_SHA}:.github/scripts/update_manifest_hashes.py" 2>/dev/null; then
+            git show "${WORKFLOW_SHA}:.github/scripts/update_manifest_hashes.py" > "$UPDATER_SCRIPT"
+          else
+            cp .github/scripts/update_manifest_hashes.py "$UPDATER_SCRIPT"
+          fi
+
+          # Count expected artifacts dynamically:
+          # 16 base artifacts (GameCraft.jar, gamecraft-api, velocity, bungeecord, geyser, 3 pack/mapping files, 4 Fabric, 4 NeoForge)
+          # + 1 JAR per official game module under games/gc-*
+          GAME_MODULES=$(find games -maxdepth 1 -mindepth 1 -type d -name 'gc-*' -printf '%f\n' | sed 's/^gc-//' | sort)
+          GAME_COUNT=$(echo "$GAME_MODULES" | sed '/^$/d' | wc -l)
+          EXPECTED_COUNT=$((16 + GAME_COUNT))
+
+          ARTIFACT_BACKUP_NAME="gamecraft-release-$(echo "$VERSION" | tr -c 'A-Za-z0-9._-' '-')"
+
+          {
+            echo "version=$VERSION"
+            echo "base_version=$RAW"
+            echo "tag=$TAG"
+            echo "branch=$TARGET_BRANCH"
+            echo "is_main=$IS_MAIN"
+            echo "is_prerelease=$IS_PRERELEASE"
+            echo "commit_full=$COMMIT_FULL"
+            echo "commit_short=$COMMIT_SHORT"
+            echo "run_tests=$RUN_TESTS"
+            echo "draft=${INPUT_DRAFT:-false}"
+            echo "update_manifests=$DO_UPDATE_MANIFESTS"
+            echo "updater_script=$UPDATER_SCRIPT"
+            echo "game_count=$GAME_COUNT"
+            echo "expected_count=$EXPECTED_COUNT"
+            echo "backup_name=$ARTIFACT_BACKUP_NAME"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "================================================================"
+          echo "  GameCraft Release Plan"
+          echo "  Target Branch : ${TARGET_BRANCH:-<detached tag>}"
+          echo "  Commit        : ${COMMIT_SHORT} (${COMMIT_FULL})"
+          echo "  Channel       : $([[ "$IS_PRERELEASE" == "true" ]] && echo "PRE-RELEASE" || echo "STABLE")"
+          echo "  Version       : ${VERSION}"
+          echo "  Release Tag   : ${TAG}"
+          echo "  Game Modules  : ${GAME_COUNT} (Expected artifacts: ${EXPECTED_COUNT})"
+          echo "  Run Tests     : ${RUN_TESTS}"
+          echo "  Update Branch : ${DO_UPDATE_MANIFESTS} (${TARGET_BRANCH:-none})"
+          echo "  Draft         : ${INPUT_DRAFT:-false}"
+          echo "================================================================"
 
       - name: Set up Temurin JDK 25
         uses: actions/setup-java@v4
@@ -73,111 +278,302 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x gradlew
 
-      - name: Compile, test & assemble all 25 artifacts
+      - name: Compile, test & assemble distribution (${{ steps.ver.outputs.expected_count }} artifacts)
         env:
-          GRADLE_OPTS: -Xmx6g
-        run: |
-          ./gradlew check assembleDistribution \
-            -PgamecraftVersion="${{ steps.ver.outputs.version }}" \
-            -Pmod_version="${{ steps.ver.outputs.version }}" \
-            --max-workers=2 --no-daemon --stacktrace
-
-      - name: Verify distribution completeness & generate checksums
+          GRADLE_OPTS: -Xmx6g -Dorg.gradle.jvmargs=-Xmx6g
+          RUN_TESTS: ${{ steps.ver.outputs.run_tests }}
+          VERSION: ${{ steps.ver.outputs.version }}
         run: |
           set -euo pipefail
+          TASKS="check assembleDistribution"
+          if [[ "$RUN_TESTS" != "true" ]]; then
+            echo "Skipping unit tests for pre-release build (skip_tests=true)."
+            TASKS="assembleDistribution"
+          fi
+          ./gradlew $TASKS \
+            -PgamecraftVersion="$VERSION" \
+            -Pmod_version="$VERSION" \
+            --max-workers=2 --no-daemon --stacktrace
+
+      - name: Verify distribution completeness, mod packaging & generate checksums
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+          EXPECTED_COUNT: ${{ steps.ver.outputs.expected_count }}
+        run: |
+          set -euo pipefail
+          GAME_MODULES=$(find games -maxdepth 1 -mindepth 1 -type d -name 'gc-*' -printf '%f\n' | sed 's/^gc-//' | sort)
           cd build/distributions
           ls -lh
           COUNT=$(find . -maxdepth 1 -type f | wc -l)
-          echo "Artifact count: $COUNT"
-          test "$COUNT" -eq 25
+          echo "Artifact count: $COUNT (expected: $EXPECTED_COUNT)"
+          test "$COUNT" -eq "$EXPECTED_COUNT"
+
+          # Verify core, proxies, Geyser, resource packs, and SPI
+          for required in \
+            GameCraft.jar \
+            "gamecraft-api-${VERSION}.jar" \
+            gc-velocity.jar \
+            gc-bungeecord.jar \
+            gc-geyser-addon.jar \
+            gamecraft-resource-pack.zip \
+            gamecraft-bedrock.mcpack \
+            gamecraft-mappings.json; do
+            test -f "$required" || { echo "ERROR: Missing required artifact: $required" >&2; exit 1; }
+          done
+
+          # Verify every game module present on this branch
+          for game in $GAME_MODULES; do
+            test -f "${game}.jar" || { echo "ERROR: Missing game module JAR: ${game}.jar" >&2; exit 1; }
+          done
+
+          # Verify all 4 Fabric & 4 NeoForge universal mods + bundled JiJ/resources
+          for mc in 1.21.11 26.1.2 26.2 26.3; do
+            fjar="gamecraft-fabric-${mc}-${VERSION}+${mc}.jar"
+            njar="gamecraft-neoforge-${mc}-${VERSION}+${mc}.jar"
+            test -f "$fjar" || { echo "ERROR: Missing Fabric mod: $fjar" >&2; exit 1; }
+            test -f "$njar" || { echo "ERROR: Missing NeoForge mod: $njar" >&2; exit 1; }
+            jar tf "$fjar" | grep -q "assets/gamecraft/font/icons.json"
+            jar tf "$fjar" | grep -q "assets/gamecraft/font/board2d.json"
+            jar tf "$fjar" | grep -q "assets/gamecraft/font/flags.json"
+            jar tf "$fjar" | grep -q "META-INF/jars/"
+            jar tf "$njar" | grep -q "assets/gamecraft/font/icons.json"
+            jar tf "$njar" | grep -q "assets/gamecraft/font/board2d.json"
+            jar tf "$njar" | grep -q "assets/gamecraft/font/flags.json"
+            jar tf "$njar" | grep -q "META-INF/jarjar/"
+            jar tf "$njar" | grep -q "GameCraftNeoForgeClientMod.class"
+          done
+
           sha256sum * > ../SHA256SUMS.txt
           sha1sum * > ../SHA1SUMS.txt
           cp ../SHA256SUMS.txt ../SHA1SUMS.txt .
+          echo "All $COUNT artifacts verified and checksummed cleanly!"
 
-      - name: Update manifest.xml & modules/manifest.json checksums
-        if: ${{ github.event_name == 'push' || inputs.update_manifests == true }}
+      - name: Update manifest.xml & modules/manifest.json for target branch
+        if: ${{ steps.ver.outputs.update_manifests == 'true' }}
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+          TAG: ${{ steps.ver.outputs.tag }}
+          BRANCH: ${{ steps.ver.outputs.branch }}
+          COMMIT_SHORT: ${{ steps.ver.outputs.commit_short }}
+          IS_PRERELEASE: ${{ steps.ver.outputs.is_prerelease }}
+          UPDATER_SCRIPT: ${{ steps.ver.outputs.updater_script }}
         run: |
           set -euo pipefail
-          python3 .github/scripts/update_manifest_hashes.py . "${{ steps.ver.outputs.version }}"
+          EXTRA_ARGS=()
+          if [[ "$IS_PRERELEASE" == "true" ]]; then
+            EXTRA_ARGS+=(--prerelease)
+          fi
+          python3 "$UPDATER_SCRIPT" \
+            --repo . \
+            --version "$VERSION" \
+            --tag "$TAG" \
+            --branch "$BRANCH" \
+            --commit "$COMMIT_SHORT" \
+            ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
           git diff --stat manifest.xml modules/manifest.json
 
-      - name: Commit updated manifest checksums back to main
-        if: ${{ github.event_name == 'push' || inputs.update_manifests == true }}
+      - name: Commit & push updated manifests back to ${{ steps.ver.outputs.branch }}
+        id: manifest_push
+        if: ${{ steps.ver.outputs.update_manifests == 'true' }}
+        env:
+          TARGET_BRANCH: ${{ steps.ver.outputs.branch }}
+          TAG: ${{ steps.ver.outputs.tag }}
+          IS_PRERELEASE: ${{ steps.ver.outputs.is_prerelease }}
         run: |
           set -euo pipefail
+          # Safety guard: never allow a non-main branch release to push to main
+          if [[ -z "$TARGET_BRANCH" ]]; then
+            echo "Skipping manifest push: no concrete target branch."
+            echo "pushed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
           if [[ -n "$(git status --porcelain manifest.xml modules/manifest.json)" ]]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            if [[ "${{ github.event_name }}" == "push" ]]; then
-              cp manifest.xml /tmp/manifest.xml.new
-              cp modules/manifest.json /tmp/manifest.json.new
-              git checkout -B main origin/main
-              mv /tmp/manifest.xml.new manifest.xml
-              mv /tmp/manifest.json.new modules/manifest.json
-            fi
+            cp manifest.xml "${RUNNER_TEMP}/manifest.xml.new"
+            cp modules/manifest.json "${RUNNER_TEMP}/manifest.json.new"
+
+            git fetch origin "$TARGET_BRANCH"
+            git checkout -B "$TARGET_BRANCH" "origin/${TARGET_BRANCH}"
+            cp "${RUNNER_TEMP}/manifest.xml.new" manifest.xml
+            cp "${RUNNER_TEMP}/manifest.json.new" modules/manifest.json
+
             if [[ -n "$(git status --porcelain manifest.xml modules/manifest.json)" ]]; then
+              git config user.name "github-actions[bot]"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
               git add manifest.xml modules/manifest.json
-              git commit -m "chore(release): update manifest checksums for ${{ steps.ver.outputs.tag }} [skip ci]"
-              git push origin HEAD:main
+              KIND=$([[ "$IS_PRERELEASE" == "true" ]] && echo "pre-release" || echo "release")
+              git commit -m "chore(${KIND}): update manifest checksums for ${TAG} on ${TARGET_BRANCH} [skip ci]"
+              git push origin "HEAD:refs/heads/${TARGET_BRANCH}"
+              echo "pushed=true" >> "$GITHUB_OUTPUT"
+              echo "Updated manifests pushed cleanly to branch '${TARGET_BRANCH}'."
+            else
+              echo "pushed=false" >> "$GITHUB_OUTPUT"
+              echo "Manifests already up to date on '${TARGET_BRANCH}'."
             fi
           else
+            echo "pushed=false" >> "$GITHUB_OUTPUT"
             echo "Manifests already up to date."
           fi
 
       - name: Generate release notes
-        run: |
-          cat << 'EOF' > build/RELEASE_NOTES.md
-          ## GameCraft ${{ steps.ver.outputs.tag }}
-
-          ### Highlights
-          - **New Game — Blackjack (`blackjack.jar`)**: 1–6 player Casino Blackjack vs Dealer (Solo, vs Computer, Multiplayer Room) with Hit, Stand, Double Down, Split, Insurance, Late Surrender, and **host-customizable setup rules** (rounds, starting bankroll, S17/H17, shoe decks, late surrender).
-          - **3rd-Party Game Module Support**: Opt-in loader for community `gamecraft-api` modules in `modules/third-party/` (`modules.third-party.enabled: false` by default), generic 3D/2D/Bedrock tables & chairs (`table-generic` / `chair-generic`), and full `/gc modules` & `/gc thirdparty` management commands.
-          - **64 Custom Pixel-Art Emoji Textures (`gamecraft:icons`)**: Every UI emoji and badge renders crisply via bundled 16×16 bitmap font textures with automatic clean fallbacks for Bedrock, `<1.16` ViaVersion clients, or declined resource packs.
-          - **Paced Computer Turns & Clear Attribution (UNO, Ludo & Monopoly)**: Configurable non-blocking bot delays (`bot-delay-ms` & `bot-step-delay-ms` in `uno.yml`, `ludo.yml`, `monopoly.yml`) plus clear per-turn who-played-what attribution across chat, Toasts, ActionBar, BossBar, TabList, and 2D/3D headers.
-          - **Repaired Fabric & NeoForge Universal Mods (`1.21.11`, `26.1.2`, `26.2`, `26.3`)**: Fixed startup/packaging across all 4 deployment modes (**Client + Server**, **Dedicated Server-Only**, **Singleplayer**, and **Open to LAN**), including isolated NeoForge client entrypoint, `GAMELIBRARY` JiJ metadata, cheats-OFF singleplayer owner control, and crash-safe inventory recovery.
-          - **Full Codebase Bug Fixes & Security Hardening**: Paper/Folia core, proxies (debounced broadcasts + optional HMAC-SHA256 signing), Geyser v2 addon (217 models + Bedrock pack v1.2.0), and documentation fixes.
-
-          ### Included Artifacts (25 files + Checksums)
-          - **Paper / Folia Core**: `GameCraft.jar`
-          - **9 Official Game Modules**: `chess.jar`, `checkers.jar`, `ludo.jar`, `chinese-checkers.jar`, `monopoly.jar`, `uno.jar`, `solitaire.jar`, `sudoku.jar`, `blackjack.jar`
-          - **4 Fabric Universal Mods**: `gamecraft-fabric-{1.21.11,26.1.2,26.2,26.3}-${{ steps.ver.outputs.version }}+<mc>.jar`
-          - **4 NeoForge Universal Mods**: `gamecraft-neoforge-{1.21.11,26.1.2,26.2,26.3}-${{ steps.ver.outputs.version }}+<mc>.jar`
-          - **Proxies & Bedrock**: `gc-velocity.jar`, `gc-bungeecord.jar`, `gc-geyser-addon.jar`
-          - **Unified Resource Packs & Mappings**: `gamecraft-resource-pack.zip`, `gamecraft-bedrock.mcpack`, `gamecraft-mappings.json`
-          - **Developer SPI (compileOnly)**: `gamecraft-api-${{ steps.ver.outputs.version }}.jar`
-          - **Checksums**: `SHA256SUMS.txt`, `SHA1SUMS.txt`
-          EOF
-
-      - name: Publish GitHub Release
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.ver.outputs.version }}
+          TAG: ${{ steps.ver.outputs.tag }}
+          BRANCH: ${{ steps.ver.outputs.branch }}
+          COMMIT_FULL: ${{ steps.ver.outputs.commit_full }}
+          COMMIT_SHORT: ${{ steps.ver.outputs.commit_short }}
+          IS_MAIN: ${{ steps.ver.outputs.is_main }}
+          IS_PRERELEASE: ${{ steps.ver.outputs.is_prerelease }}
+          GAME_COUNT: ${{ steps.ver.outputs.game_count }}
+          EXPECTED_COUNT: ${{ steps.ver.outputs.expected_count }}
+          REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          TAG="${{ steps.ver.outputs.tag }}"
-          PRERELEASE_FLAG=""
-          if [[ "${{ inputs.prerelease }}" == "true" ]]; then
-            PRERELEASE_FLAG="--prerelease"
+          GAME_LIST=$(find games -maxdepth 1 -mindepth 1 -type d -name 'gc-*' -printf '`%f.jar`\n' | sed 's/`gc-/`/' | sort | paste -sd ', ' -)
+
+          # Build automatic commit changelog
+          COMMIT_LOG=""
+          if [[ "$IS_MAIN" != "true" ]] && git show-ref --verify --quiet refs/remotes/origin/main; then
+            COMMIT_LOG=$(git log --no-merges --max-count=25 --pretty=format:'- %s (`%h`)' "origin/main..${COMMIT_FULL}" || true)
+          fi
+          if [[ -z "$COMMIT_LOG" ]]; then
+            PREV_TAG=$(git describe --tags --abbrev=0 "${COMMIT_FULL}^" 2>/dev/null || true)
+            if [[ -n "$PREV_TAG" ]]; then
+              COMMIT_LOG=$(git log --no-merges --max-count=25 --pretty=format:'- %s (`%h`)' "${PREV_TAG}..${COMMIT_FULL}" || true)
+            else
+              COMMIT_LOG=$(git log --no-merges --max-count=15 --pretty=format:'- %s (`%h`)' "${COMMIT_FULL}" || true)
+            fi
+          fi
+
+          {
+            echo "## GameCraft ${TAG}"
+            echo ""
+            if [[ "$IS_PRERELEASE" == "true" ]]; then
+              echo "> **Development Pre-release Build** — Built from branch \`${BRANCH:-detached}\` at commit [\`${COMMIT_SHORT}\`](https://github.com/${REPO}/commit/${COMMIT_FULL})."
+              echo "> Intended for testing upcoming features before the stable \`main\` release."
+              echo ""
+              if [[ -n "$BRANCH" ]]; then
+                echo "### Testing With This Branch's Manifest"
+                echo "Point \`manifest.url\` in \`config.yml\` to this branch to test auto-updates, module downloads, and resource packs for \`${BRANCH}\`:"
+                echo ""
+                echo '```yaml'
+                echo "manifest:"
+                echo "  enabled: true"
+                echo "  url: https://raw.githubusercontent.com/${REPO}/${BRANCH}/manifest.xml"
+                echo '```'
+                echo ""
+              fi
+            fi
+
+            echo "### Build Metadata"
+            echo "- **Version**: \`${VERSION}\`"
+            echo "- **Branch**: \`${BRANCH:-detached}\`"
+            echo "- **Commit**: [\`${COMMIT_SHORT}\`](https://github.com/${REPO}/commit/${COMMIT_FULL}) (\`${COMMIT_FULL}\`)"
+            echo "- **Channel**: $([[ "$IS_PRERELEASE" == "true" ]] && echo "Pre-release" || echo "Stable")"
+            echo ""
+
+            if [[ -n "$COMMIT_LOG" ]]; then
+              echo "### Changes Included"
+              echo "$COMMIT_LOG"
+              echo ""
+            fi
+
+            echo "### Included Artifacts (${EXPECTED_COUNT} files + Checksums)"
+            echo "- **Paper / Folia Core**: \`GameCraft.jar\`"
+            echo "- **${GAME_COUNT} Official Game Modules**: ${GAME_LIST}"
+            echo "- **4 Fabric Universal Mods**: \`gamecraft-fabric-{1.21.11,26.1.2,26.2,26.3}-${VERSION}+<mc>.jar\`"
+            echo "- **4 NeoForge Universal Mods**: \`gamecraft-neoforge-{1.21.11,26.1.2,26.2,26.3}-${VERSION}+<mc>.jar\`"
+            echo "- **Proxies & Bedrock**: \`gc-velocity.jar\`, \`gc-bungeecord.jar\`, \`gc-geyser-addon.jar\`"
+            echo "- **Unified Resource Packs & Mappings**: \`gamecraft-resource-pack.zip\`, \`gamecraft-bedrock.mcpack\`, \`gamecraft-mappings.json\`"
+            echo "- **Developer SPI (compileOnly)**: \`gamecraft-api-${VERSION}.jar\`"
+            echo "- **Checksums**: \`SHA256SUMS.txt\`, \`SHA1SUMS.txt\`"
+          } > build/RELEASE_NOTES.md
+
+          cat build/RELEASE_NOTES.md
+
+      - name: Publish GitHub Release
+        id: publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.ver.outputs.tag }}
+          VERSION: ${{ steps.ver.outputs.version }}
+          BRANCH: ${{ steps.ver.outputs.branch }}
+          COMMIT_FULL: ${{ steps.ver.outputs.commit_full }}
+          IS_PRERELEASE: ${{ steps.ver.outputs.is_prerelease }}
+          IS_DRAFT: ${{ steps.ver.outputs.draft }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          TITLE="GameCraft ${TAG}"
+          if [[ "$IS_PRERELEASE" == "true" && -n "$BRANCH" && "$BRANCH" != "main" ]]; then
+            TITLE="GameCraft ${TAG} (${BRANCH} Pre-release)"
+          elif [[ "$IS_PRERELEASE" == "true" ]]; then
+            TITLE="GameCraft ${TAG} (Pre-release)"
+          fi
+
+          FLAGS=()
+          if [[ "$IS_PRERELEASE" == "true" ]]; then
+            FLAGS+=(--prerelease --latest=false)
+          elif [[ "$IS_DRAFT" != "true" ]]; then
+            FLAGS+=(--prerelease=false --latest)
+          fi
+          if [[ "$IS_DRAFT" == "true" ]]; then
+            FLAGS+=(--draft)
           fi
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG already exists — updating assets and notes..."
             gh release edit "$TAG" \
-              --title "GameCraft $TAG" \
+              --title "$TITLE" \
               --notes-file build/RELEASE_NOTES.md \
-              $PRERELEASE_FLAG
+              ${FLAGS[@]+"${FLAGS[@]}"}
             gh release upload "$TAG" build/distributions/* --clobber
+            RELEASE_URL=$(gh release view "$TAG" --json url --jq '.url' 2>/dev/null || echo "https://github.com/${REPO}/releases")
           else
-            echo "Creating new GitHub Release $TAG..."
-            gh release create "$TAG" build/distributions/* \
-              --title "GameCraft $TAG" \
+            echo "Creating new GitHub Release $TAG targeting ${COMMIT_FULL}..."
+            RELEASE_URL=$(gh release create "$TAG" build/distributions/* \
+              --title "$TITLE" \
               --notes-file build/RELEASE_NOTES.md \
-              --target "${{ github.sha }}" \
-              $PRERELEASE_FLAG
+              --target "$COMMIT_FULL" \
+              ${FLAGS[@]+"${FLAGS[@]}"})
+            if [[ -z "$RELEASE_URL" ]]; then
+              RELEASE_URL=$(gh release view "$TAG" --json url --jq '.url' 2>/dev/null || echo "https://github.com/${REPO}/releases")
+            fi
           fi
+
+          echo "url=$RELEASE_URL" >> "$GITHUB_OUTPUT"
+          echo "Published: $RELEASE_URL"
+
+      - name: Write workflow summary
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+          TAG: ${{ steps.ver.outputs.tag }}
+          BRANCH: ${{ steps.ver.outputs.branch }}
+          COMMIT_SHORT: ${{ steps.ver.outputs.commit_short }}
+          IS_PRERELEASE: ${{ steps.ver.outputs.is_prerelease }}
+          IS_DRAFT: ${{ steps.ver.outputs.draft }}
+          EXPECTED_COUNT: ${{ steps.ver.outputs.expected_count }}
+          MANIFEST_PUSHED: ${{ steps.manifest_push.outputs.pushed }}
+          RELEASE_URL: ${{ steps.publish.outputs.url }}
+        run: |
+          {
+            echo "## GameCraft Release Summary"
+            echo ""
+            echo "| Field | Value |"
+            echo "| :--- | :--- |"
+            echo "| **Tag** | \`${TAG}\` |"
+            echo "| **Version** | \`${VERSION}\` |"
+            echo "| **Branch** | \`${BRANCH:-detached}\` |"
+            echo "| **Commit** | \`${COMMIT_SHORT}\` |"
+            echo "| **Channel** | $([[ "$IS_PRERELEASE" == "true" ]] && echo "Pre-release" || echo "Stable")$([[ "$IS_DRAFT" == "true" ]] && echo " (Draft)" || true) |"
+            echo "| **Artifacts** | ${EXPECTED_COUNT} files + \`SHA256SUMS.txt\` / \`SHA1SUMS.txt\` |"
+            echo "| **Branch Manifest Updated** | \`${MANIFEST_PUSHED:-false}\` (\`${BRANCH:-none}\`) |"
+            echo "| **GitHub Release** | ${RELEASE_URL} |"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload workflow artifacts backup
         uses: actions/upload-artifact@v4
         with:
-          name: gamecraft-release-${{ steps.ver.outputs.version }}
+          name: ${{ steps.ver.outputs.backup_name }}
           path: build/distributions/*
           retention-days: 30
