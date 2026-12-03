@@ -12,199 +12,199 @@
   to https://raw.githubusercontent.com/TIS199/GameCraft/main/manifest.xml.
   GitHub Releases URL-encodes '+' in uploaded mod filenames as '%2B' in download URLs.
 -->
-<manifest schema="1" apiVersion="1" updatedAt="2026-12-03T00:00:00Z">
+<manifest schema="1" apiVersion="1" updatedAt="2026-12-03T04:33:25Z">
 
     <announcements>
-        <announcement id="welcome-3.3.3"
+        <announcement id="prerelease-3.3.3-feat-roulette.g7995bc5"
                       level="info"
                       target="all"
                       active="true"
-                      minVersion="3.3.3"
+                      minVersion=""
                       maxVersion=""
-                      title="GameCraft 3.3.3 Ready — Roulette Added!"
-                      url="https://github.com/TIS199/GameCraft/releases/tag/v3.3.3">
-            Play all 10 games (including brand-new single-zero Roulette with an automated dealer, animated 3D wheel, and host rules!) in 2D right from vanilla Minecraft with custom pixel-art icons, or install the Fabric/NeoForge mod for 3D tabletops! Use /gc flag to pick your country flag and /gc lb for leaderboards.
+                      title="GameCraft 3.3.3-feat-roulette.g7995bc5 Pre-release (feat/roulette)"
+                      url="https://github.com/TIS199/GameCraft/releases/tag/v3.3.3-feat-roulette.g7995bc5">
+            Development pre-release build from branch feat/roulette @ 7995bc5 with 10 official game modules. Report issues or feedback on GitHub!
         </announcement>
     </announcements>
 
     <resourcePack>
         <!-- Default Java resource pack prompted to players when resource-pack.source: manifest -->
-        <java version="3.3.3"
-              url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3/gamecraft-resource-pack.zip"
-              sha1=""
-              sha256=""
+        <java version="3.3.3-feat-roulette.g7995bc5"
+              url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3-feat-roulette.g7995bc5/gamecraft-resource-pack.zip"
+              sha1="114949892cef244be190b731b47355bc7d1521ea"
+              sha256="79e68fad36e35a40eefade1ad867fcb2d0e7f4843e004bab0a52758b92759121"
               required="false"
               prompt="Download the GameCraft 2D Boards, Flags &amp; 3D Pieces pack?"/>
         <!-- Bedrock / Geyser .mcpack (gc-geyser-addon.jar also embeds this pack locally) -->
-        <bedrock version="3.3.3"
-                 url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3/gamecraft-bedrock.mcpack"
-                 sha1=""
-                 sha256=""
+        <bedrock version="3.3.3-feat-roulette.g7995bc5"
+                 url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3-feat-roulette.g7995bc5/gamecraft-bedrock.mcpack"
+                 sha1="0c85de00932196ebf5da2f5ed17bbf45d40b9579"
+                 sha256="d9ea338afaceb149a52d7f380890037dea31a12026107674827b9dd47028b841"
                  required="true"/>
     </resourcePack>
 
-    <core latest="3.3.3" recommended="3.3.3">
-        <release version="3.3.3"
+    <core latest="3.3.3-feat-roulette.g7995bc5" recommended="3.3.3-feat-roulette.g7995bc5">
+        <release version="3.3.3-feat-roulette.g7995bc5"
                  releaseDate="2026-12-03"
-                 changelog="Version 3.3.3: New single-zero Roulette game module (roulette.jar) with automated dealer, animated 3D wheel and ball, 2D betting grid, Bedrock forms, host-customizable rounds/bankroll/limits/bet types/bot risk, and optional bot-filled multiplayer seats; 221 custom item models and Bedrock pack v1.2.1; Roulette hotbar shortcuts, deadlock-free settlement, accurate solo house win/draw/loss scoring, mixed human+bot forfeit handling across Paper/Fabric/NeoForge, Fabric/NeoForge spinning/result 2D &amp; legacy updates, fixed GitHub Releases %2B mod download URLs, and full 3rd-party module developer &amp; AI agent documentation.">
+                 changelog="Pre-release 3.3.3-feat-roulette.g7995bc5 built from branch feat/roulette (commit 7995bc5).">
             <artifact platform="paper"
                       mcVersion="1.21.11-26.3"
-                      url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3/GameCraft.jar"
-                      sha256=""
-                      sha1=""/>
+                      url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3-feat-roulette.g7995bc5/GameCraft.jar"
+                      sha256="3868226553881d7e8c24fcb6f444ad6bdff30fbb0bbc9513ec2c73a1f63ebc0e"
+                      sha1="28f126d1a280a05e661428a4e08866de759456ae"/>
             <artifact platform="fabric"
                       mcVersion="1.21.11"
-                      url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3/gamecraft-fabric-1.21.11-3.3.3%2B1.21.11.jar"
-                      sha256=""
-                      sha1=""/>
+                      url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3-feat-roulette.g7995bc5/gamecraft-fabric-1.21.11-3.3.3-feat-roulette.g7995bc5%2B1.21.11.jar"
+                      sha256="139858c47adea521126c084ffac9fe15b5cf38f13619e409ae4436cc5c001999"
+                      sha1="61dc0371fe23ca95030f827110220601d5aef975"/>
             <artifact platform="fabric"
                       mcVersion="26.1.2"
-                      url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3/gamecraft-fabric-26.1.2-3.3.3%2B26.1.2.jar"
-                      sha256=""
-                      sha1=""/>
+                      url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3-feat-roulette.g7995bc5/gamecraft-fabric-26.1.2-3.3.3-feat-roulette.g7995bc5%2B26.1.2.jar"
+                      sha256="ea90c42f2122166b344e725168b0e01edb0e93f8158337ba9daf959880082aff"
+                      sha1="b6edbcb076ea5b66ccb095ba450bd6fcc8182a0d"/>
             <artifact platform="fabric"
                       mcVersion="26.2"
-                      url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3/gamecraft-fabric-26.2-3.3.3%2B26.2.jar"
-                      sha256=""
-                      sha1=""/>
+                      url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3-feat-roulette.g7995bc5/gamecraft-fabric-26.2-3.3.3-feat-roulette.g7995bc5%2B26.2.jar"
+                      sha256="1065165e81c055084e2b8e232430551d66a1bf678f480ed439b1c801713e9862"
+                      sha1="eb632229112190617a03c6935dba9da8c34376a4"/>
             <artifact platform="fabric"
                       mcVersion="26.3"
-                      url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3/gamecraft-fabric-26.3-3.3.3%2B26.3.jar"
-                      sha256=""
-                      sha1=""/>
+                      url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3-feat-roulette.g7995bc5/gamecraft-fabric-26.3-3.3.3-feat-roulette.g7995bc5%2B26.3.jar"
+                      sha256="73a68823f57ae8860e037b71ece37a8e4c44cb5f47361a2c71217ad7fb7d13c0"
+                      sha1="c5afd978ab517947e037fc1f6aa143797ce2689b"/>
             <artifact platform="neoforge"
                       mcVersion="1.21.11"
-                      url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3/gamecraft-neoforge-1.21.11-3.3.3%2B1.21.11.jar"
-                      sha256=""
-                      sha1=""/>
+                      url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3-feat-roulette.g7995bc5/gamecraft-neoforge-1.21.11-3.3.3-feat-roulette.g7995bc5%2B1.21.11.jar"
+                      sha256="147f195763bc968cbc3cc96c803423a1dbd31e8dacbf06179cfa5f29e01b12cb"
+                      sha1="7477fea7b2e80c15483da39e92e7d069fde848ae"/>
             <artifact platform="neoforge"
                       mcVersion="26.1.2"
-                      url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3/gamecraft-neoforge-26.1.2-3.3.3%2B26.1.2.jar"
-                      sha256=""
-                      sha1=""/>
+                      url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3-feat-roulette.g7995bc5/gamecraft-neoforge-26.1.2-3.3.3-feat-roulette.g7995bc5%2B26.1.2.jar"
+                      sha256="fc16678c0fdf90e032b4d10b93177ecd5ff5c6eb319c8579b357c8475dfcfea0"
+                      sha1="cbd5473bedf72f80e68d3bda30ab3b474cc4b915"/>
             <artifact platform="neoforge"
                       mcVersion="26.2"
-                      url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3/gamecraft-neoforge-26.2-3.3.3%2B26.2.jar"
-                      sha256=""
-                      sha1=""/>
+                      url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3-feat-roulette.g7995bc5/gamecraft-neoforge-26.2-3.3.3-feat-roulette.g7995bc5%2B26.2.jar"
+                      sha256="4d86c773c36b6dbf06548cef452774a4bc81da655a912f825276a0ded8e52d3f"
+                      sha1="8e2fff65f582f606ab47f0662cad657d9153762a"/>
             <artifact platform="neoforge"
                       mcVersion="26.3"
-                      url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3/gamecraft-neoforge-26.3-3.3.3%2B26.3.jar"
-                      sha256=""
-                      sha1=""/>
+                      url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3-feat-roulette.g7995bc5/gamecraft-neoforge-26.3-3.3.3-feat-roulette.g7995bc5%2B26.3.jar"
+                      sha256="1e48b6444252d7e83a4008086400b00b76e3a93effdba85386429a05b31c33c5"
+                      sha1="d69fbf71e9ae9abd80d8aa1366bfb05bd9e88d67"/>
             <artifact platform="velocity"
                       mcVersion="3.4+"
-                      url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3/gc-velocity.jar"
-                      sha256=""
-                      sha1=""/>
+                      url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3-feat-roulette.g7995bc5/gc-velocity.jar"
+                      sha256="bccff11d11748e0b9443f20c7337e16f65e091d6aa5d361c6108b81a7d590312"
+                      sha1="68e97c7f002dd28b15362bf42bdc4c6a8d8925c2"/>
             <artifact platform="bungeecord"
                       mcVersion="1.21+"
-                      url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3/gc-bungeecord.jar"
-                      sha256=""
-                      sha1=""/>
+                      url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3-feat-roulette.g7995bc5/gc-bungeecord.jar"
+                      sha256="eebc2cf6b700a64edaad501611a534db2976c984fcc9ee061d9ea166eac2fea5"
+                      sha1="fe85ae6ebae1fe7de8ecca7ade3c913c0e9ea29f"/>
             <artifact platform="geyser"
                       mcVersion="2.11+"
-                      url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3/gc-geyser-addon.jar"
-                      sha256=""
-                      sha1=""/>
+                      url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3-feat-roulette.g7995bc5/gc-geyser-addon.jar"
+                      sha256="9a7a56c2382e26642acd539fcafbcc6484c880ae0ec6234ae2e2f682203ebb95"
+                      sha1="aac7ef80722a2829b84589fefb91bd2438affebe"/>
         </release>
     </core>
 
     <clientMods>
-        <clientMod loader="fabric" mcVersion="1.21.11" version="3.3.3+1.21.11"
-                   url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3/gamecraft-fabric-1.21.11-3.3.3%2B1.21.11.jar"
-                   sha256=""
-                   sha1=""/>
-        <clientMod loader="fabric" mcVersion="26.1.2" version="3.3.3+26.1.2"
-                   url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3/gamecraft-fabric-26.1.2-3.3.3%2B26.1.2.jar"
-                   sha256=""
-                   sha1=""/>
-        <clientMod loader="fabric" mcVersion="26.2" version="3.3.3+26.2"
-                   url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3/gamecraft-fabric-26.2-3.3.3%2B26.2.jar"
-                   sha256=""
-                   sha1=""/>
-        <clientMod loader="fabric" mcVersion="26.3" version="3.3.3+26.3"
-                   url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3/gamecraft-fabric-26.3-3.3.3%2B26.3.jar"
-                   sha256=""
-                   sha1=""/>
-        <clientMod loader="neoforge" mcVersion="1.21.11" version="3.3.3+1.21.11"
-                   url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3/gamecraft-neoforge-1.21.11-3.3.3%2B1.21.11.jar"
-                   sha256=""
-                   sha1=""/>
-        <clientMod loader="neoforge" mcVersion="26.1.2" version="3.3.3+26.1.2"
-                   url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3/gamecraft-neoforge-26.1.2-3.3.3%2B26.1.2.jar"
-                   sha256=""
-                   sha1=""/>
-        <clientMod loader="neoforge" mcVersion="26.2" version="3.3.3+26.2"
-                   url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3/gamecraft-neoforge-26.2-3.3.3%2B26.2.jar"
-                   sha256=""
-                   sha1=""/>
-        <clientMod loader="neoforge" mcVersion="26.3" version="3.3.3+26.3"
-                   url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3/gamecraft-neoforge-26.3-3.3.3%2B26.3.jar"
-                   sha256=""
-                   sha1=""/>
+        <clientMod loader="fabric" mcVersion="1.21.11" version="3.3.3-feat-roulette.g7995bc5+1.21.11"
+                   url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3-feat-roulette.g7995bc5/gamecraft-fabric-1.21.11-3.3.3-feat-roulette.g7995bc5%2B1.21.11.jar"
+                   sha256="139858c47adea521126c084ffac9fe15b5cf38f13619e409ae4436cc5c001999"
+                   sha1="61dc0371fe23ca95030f827110220601d5aef975"/>
+        <clientMod loader="fabric" mcVersion="26.1.2" version="3.3.3-feat-roulette.g7995bc5+26.1.2"
+                   url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3-feat-roulette.g7995bc5/gamecraft-fabric-26.1.2-3.3.3-feat-roulette.g7995bc5%2B26.1.2.jar"
+                   sha256="ea90c42f2122166b344e725168b0e01edb0e93f8158337ba9daf959880082aff"
+                   sha1="b6edbcb076ea5b66ccb095ba450bd6fcc8182a0d"/>
+        <clientMod loader="fabric" mcVersion="26.2" version="3.3.3-feat-roulette.g7995bc5+26.2"
+                   url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3-feat-roulette.g7995bc5/gamecraft-fabric-26.2-3.3.3-feat-roulette.g7995bc5%2B26.2.jar"
+                   sha256="1065165e81c055084e2b8e232430551d66a1bf678f480ed439b1c801713e9862"
+                   sha1="eb632229112190617a03c6935dba9da8c34376a4"/>
+        <clientMod loader="fabric" mcVersion="26.3" version="3.3.3-feat-roulette.g7995bc5+26.3"
+                   url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3-feat-roulette.g7995bc5/gamecraft-fabric-26.3-3.3.3-feat-roulette.g7995bc5%2B26.3.jar"
+                   sha256="73a68823f57ae8860e037b71ece37a8e4c44cb5f47361a2c71217ad7fb7d13c0"
+                   sha1="c5afd978ab517947e037fc1f6aa143797ce2689b"/>
+        <clientMod loader="neoforge" mcVersion="1.21.11" version="3.3.3-feat-roulette.g7995bc5+1.21.11"
+                   url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3-feat-roulette.g7995bc5/gamecraft-neoforge-1.21.11-3.3.3-feat-roulette.g7995bc5%2B1.21.11.jar"
+                   sha256="147f195763bc968cbc3cc96c803423a1dbd31e8dacbf06179cfa5f29e01b12cb"
+                   sha1="7477fea7b2e80c15483da39e92e7d069fde848ae"/>
+        <clientMod loader="neoforge" mcVersion="26.1.2" version="3.3.3-feat-roulette.g7995bc5+26.1.2"
+                   url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3-feat-roulette.g7995bc5/gamecraft-neoforge-26.1.2-3.3.3-feat-roulette.g7995bc5%2B26.1.2.jar"
+                   sha256="fc16678c0fdf90e032b4d10b93177ecd5ff5c6eb319c8579b357c8475dfcfea0"
+                   sha1="cbd5473bedf72f80e68d3bda30ab3b474cc4b915"/>
+        <clientMod loader="neoforge" mcVersion="26.2" version="3.3.3-feat-roulette.g7995bc5+26.2"
+                   url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3-feat-roulette.g7995bc5/gamecraft-neoforge-26.2-3.3.3-feat-roulette.g7995bc5%2B26.2.jar"
+                   sha256="4d86c773c36b6dbf06548cef452774a4bc81da655a912f825276a0ded8e52d3f"
+                   sha1="8e2fff65f582f606ab47f0662cad657d9153762a"/>
+        <clientMod loader="neoforge" mcVersion="26.3" version="3.3.3-feat-roulette.g7995bc5+26.3"
+                   url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3-feat-roulette.g7995bc5/gamecraft-neoforge-26.3-3.3.3-feat-roulette.g7995bc5%2B26.3.jar"
+                   sha256="1e48b6444252d7e83a4008086400b00b76e3a93effdba85386429a05b31c33c5"
+                   sha1="d69fbf71e9ae9abd80d8aa1366bfb05bd9e88d67"/>
     </clientMods>
 
     <modules>
         <module id="chess" name="Chess" latest="0.2.0" description="Classic 8x8 Chess with Stockfish UCI engine">
             <version id="0.2.0" apiVersion="1"
-                     url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3/chess.jar"
-                     sha256=""
-                     sha1=""/>
+                     url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3-feat-roulette.g7995bc5/chess.jar"
+                     sha256="091a844054de502a71378d1183b7f3a9c792438c426195a8ec41b0232a5d76c9"
+                     sha1="6663fb432d8dd2f4c6b1f8dcc2a230f938cd7ef2"/>
         </module>
         <module id="checkers" name="Checkers" latest="0.1.0" description="8x8 Checkers with forced captures and multi-jumps">
             <version id="0.1.0" apiVersion="1"
-                     url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3/checkers.jar"
-                     sha256=""
-                     sha1=""/>
+                     url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3-feat-roulette.g7995bc5/checkers.jar"
+                     sha256="2191e3fdaf48849f476c7f06580b4ce7b56a378afe869c364188586e8b6f3efd"
+                     sha1="29bfdeb193c85b8e297eee2c8dc76b5aad337885"/>
         </module>
         <module id="ludo" name="Ludo" latest="0.1.0" description="2-4 player Ludo with optional 2v2 teams">
             <version id="0.1.0" apiVersion="1"
-                     url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3/ludo.jar"
-                     sha256=""
-                     sha1=""/>
+                     url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3-feat-roulette.g7995bc5/ludo.jar"
+                     sha256="4eadcfacabd43c82f544836f101346d416277b4ad217b90ed53b66a467ffd6d9"
+                     sha1="cd9c73ffd0dbb678c083a43de5e2c7c2b923af78"/>
         </module>
         <module id="chinese-checkers" name="Chinese Checkers" latest="0.1.0" description="2-6 player hexagram star marble strategy">
             <version id="0.1.0" apiVersion="1"
-                     url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3/chinese-checkers.jar"
-                     sha256=""
-                     sha1=""/>
+                     url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3-feat-roulette.g7995bc5/chinese-checkers.jar"
+                     sha256="0449ab211a95384548a853db05b13d61fcfa3ddbdbcd2a20d4f6a2885f0f3627"
+                     sha1="53ff82b79c0213499199469bcaa31cab21fe866c"/>
         </module>
         <module id="monopoly" name="Monopoly" latest="0.1.0" description="2-6 player classic property trading board game">
             <version id="0.1.0" apiVersion="1"
-                     url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3/monopoly.jar"
-                     sha256=""
-                     sha1=""/>
+                     url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3-feat-roulette.g7995bc5/monopoly.jar"
+                     sha256="92dd63792e8f142fdcd9546c3a65741db16a67b99539f6e697510b57a28874a4"
+                     sha1="a81452971073913ff81552629b9a22abe87bade1"/>
         </module>
         <module id="uno" name="UNO" latest="0.1.0" description="2-10 player UNO card game with wilds and UNO calls">
             <version id="0.1.0" apiVersion="1"
-                     url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3/uno.jar"
-                     sha256=""
-                     sha1=""/>
+                     url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3-feat-roulette.g7995bc5/uno.jar"
+                     sha256="5b3de380f2aaf87b736df2fc70695058ea3df17d202f249d8640ec53655fea7b"
+                     sha1="ee3c67cd49bd7798c1149cf482f48965d50ec7e0"/>
         </module>
         <module id="solitaire" name="Solitaire" latest="0.1.0" description="Solo Klondike Solitaire (Draw-1 and Draw-3)">
             <version id="0.1.0" apiVersion="1"
-                     url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3/solitaire.jar"
-                     sha256=""
-                     sha1=""/>
+                     url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3-feat-roulette.g7995bc5/solitaire.jar"
+                     sha256="e684bc9605cd462b1f6fe26b411fc3f51320ab05056bc63cef3fa213dfcdc8be"
+                     sha1="a9ffaaf296338722cec77a366ea9dbfd02ba9f23"/>
         </module>
         <module id="sudoku" name="Sudoku" latest="0.1.0" description="1-9 player 9x9 Sudoku puzzle and multiplayer race">
             <version id="0.1.0" apiVersion="1"
-                     url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3/sudoku.jar"
-                     sha256=""
-                     sha1=""/>
+                     url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3-feat-roulette.g7995bc5/sudoku.jar"
+                     sha256="39682ef43ba8f92ae43cb41abb6ecce74846f47bec33f866970e57471d971e75"
+                     sha1="c40ebb84359852e91b1092329b1a23e6587c5540"/>
         </module>
         <module id="blackjack" name="Blackjack" latest="0.1.0" description="1-6 player Casino Blackjack with customizable rounds, bankroll, soft-17, shoe decks, and surrender">
             <version id="0.1.0" apiVersion="1"
-                     url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3/blackjack.jar"
-                     sha256=""
-                     sha1=""/>
+                     url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3-feat-roulette.g7995bc5/blackjack.jar"
+                     sha256="4e9ebbb83d8baa3dd74df9bd717fc103bc5cbfdb9b63ee5e8e7ac80a29592f33"
+                     sha1="e0b6f3ef86211b47c5d7817cb2baedaa54294d33"/>
         </module>
         <module id="roulette" name="Roulette" latest="0.1.0" description="Single-zero roulette with an automated dealer, bots, and host settings">
             <version id="0.1.0" apiVersion="1"
-                     url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3/roulette.jar"
-                     sha256=""
-                     sha1=""/>
+                     url="https://github.com/TIS199/GameCraft/releases/download/v3.3.3-feat-roulette.g7995bc5/roulette.jar"
+                     sha256="29fc5ad093c75331c76fddd71e4fb4db4bf6fce84a5969e0069a74e7ef653483"
+                     sha1="fca1ceaf6117185a9f40c2ae7c8d1d88057a9570"/>
         </module>
     </modules>
 
