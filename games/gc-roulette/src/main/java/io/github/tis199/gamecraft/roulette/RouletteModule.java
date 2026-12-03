@@ -61,7 +61,7 @@ public final class RouletteModule extends AbstractGameModule {
                 config.getInt("min-bet", 10), config.getInt("max-round-wager", 250),
                 config.getInt("bet-time-seconds", 20), config.getString("bet-types").orElse("all"),
                 config.getString("bot-risk").orElse("balanced"));
-        botDelayMs = Math.clamp(config.getLong("bot-delay-ms", 850), 0, 10_000);
+        botDelayMs = Math.clamp(config.getInt("bot-delay-ms", 850), 0, 10_000);
         spinDurationMs = Math.clamp(config.getInt("spin-duration-ms", 2800), 0, 8000);
         resultDisplayMs = Math.clamp(config.getInt("result-display-ms", 2800), 0, 10_000);
     }
@@ -84,9 +84,11 @@ public final class RouletteModule extends AbstractGameModule {
                         lockSeat(session, table);
                     }
                 }
+                flushPendingEnd(session, table);
             });
             nextSeat(session, table);
         }
+        flushPendingEnd(session, table);
     }
 
     @Override
@@ -100,35 +102,36 @@ public final class RouletteModule extends AbstractGameModule {
                     || !action.playerId().equals(humanAt(session, table.turn))) return;
             if (table.timer.remainingMsForSeat(table.turn) == 0) {
                 lockSeat(session, table);
-                return;
-            }
-            String choice = action.data().getOrDefault("choice", "");
-            String prefix = "r:" + table.revision + ":";
-            if (!choice.startsWith(prefix)) return;
-            String operation = choice.substring(prefix.length());
-            Seat seat = table.seats.get(table.turn);
-            if (operation.equals("confirm")) {
-                lockSeat(session, table);
-                return;
-            }
-            if (operation.equals("undo") && !seat.bets.isEmpty()) {
-                seat.bets.removeLast();
-            } else if (operation.startsWith("chip:")) {
-                int amount = Rules.number(operation.substring(5), -1);
-                if (!chipOptions(table.rules, seat).contains(amount)) return;
-                table.chip = amount;
-            } else if (operation.startsWith("bet:")) {
-                String target = operation.substring(4);
-                if (!table.targets.contains(target) || table.chip > available(table.rules, seat)) return;
-                seat.bets.add(new RouletteBet(target, table.chip));
-                session.playSound(action.playerId(), "minecraft:block.wooden_button.click_on", 0.65f, 1.2f);
             } else {
-                return;
+                String choice = action.data().getOrDefault("choice", "");
+                String prefix = "r:" + table.revision + ":";
+                if (!choice.startsWith(prefix)) return;
+                String operation = choice.substring(prefix.length());
+                Seat seat = table.seats.get(table.turn);
+                if (operation.equals("confirm")) {
+                    lockSeat(session, table);
+                } else {
+                    if (operation.equals("undo") && !seat.bets.isEmpty()) {
+                        seat.bets.removeLast();
+                    } else if (operation.startsWith("chip:")) {
+                        int amount = Rules.number(operation.substring(5), -1);
+                        if (!chipOptions(table.rules, seat).contains(amount)) return;
+                        table.chip = amount;
+                    } else if (operation.startsWith("bet:")) {
+                        String target = operation.substring(4);
+                        if (!table.targets.contains(target) || table.chip > available(table.rules, seat)) return;
+                        seat.bets.add(new RouletteBet(target, table.chip));
+                        session.playSound(action.playerId(), "minecraft:block.wooden_button.click_on", 0.65f, 1.2f);
+                    } else {
+                        return;
+                    }
+                    if (table.chip > available(table.rules, seat)) table.chip = table.rules.minBet();
+                    table.revision++;
+                    publish(session, table);
+                }
             }
-            if (table.chip > available(table.rules, seat)) table.chip = table.rules.minBet();
-            table.revision++;
-            publish(session, table);
         }
+        flushPendingEnd(session, table);
     }
 
     @Override
@@ -145,15 +148,16 @@ public final class RouletteModule extends AbstractGameModule {
             boolean humanRemains = IntStream.range(0, table.seats.size()).anyMatch(index ->
                     !table.seats.get(index).departed && humanAt(session, index) != null);
             if (!humanRemains) {
-                finish(session, table);
+                queueFinish(session, table);
             } else if (table.phase == Phase.BETTING && table.turn == seatIndex) {
                 table.timer.onMoveCompleted(seatIndex, System.nanoTime());
                 nextSeat(session, table);
             } else {
                 publish(session, table);
             }
-            return true;
         }
+        flushPendingEnd(session, table);
+        return true;
     }
 
     @Override
@@ -233,12 +237,16 @@ public final class RouletteModule extends AbstractGameModule {
         session.playSound(null, "minecraft:block.note_block.pling", 0.85f, 1.2f);
         toastPersonalized(session, "roulette-wheel", viewer -> "<gold>Roulette • " + result + "</gold>", viewer -> {
             int index = session.seatOf(viewer);
-            return index < 0 ? "Round " + table.round + " settled" : signed(table.seats.get(index).net) + " chips";
+            return (index < 0 || index >= table.seats.size())
+                    ? "Round " + table.round + " settled"
+                    : signed(table.seats.get(index).net) + " chips";
         }, "goal");
         publish(session, table);
         later(session, table, resultDisplayMs, () -> {
-            if (table.round == table.rules.rounds() || table.seats.stream().noneMatch(seat -> canBet(table, seat))) {
-                finish(session, table);
+            boolean anyHumanCanBet = IntStream.range(0, table.seats.size())
+                    .anyMatch(index -> humanAt(session, index) != null && canBet(table, table.seats.get(index)));
+            if (table.round == table.rules.rounds() || !anyHumanCanBet) {
+                queueFinish(session, table);
                 return;
             }
             table.round++;
@@ -251,8 +259,19 @@ public final class RouletteModule extends AbstractGameModule {
         });
     }
 
-    private void finish(GameSession session, Table table) {
+    private void queueFinish(GameSession session, Table table) {
         table.phase = Phase.FINISHED;
+        if (table.seats.size() == 1) {
+            Seat solo = table.seats.getFirst();
+            if (solo.departed || solo.bankroll == table.rules.bankroll()) {
+                table.pendingEnd = new EndOutcome(null, null);
+            } else if (solo.bankroll > table.rules.bankroll()) {
+                table.pendingEnd = new EndOutcome(humanAt(session, 0), plainActor(session, 0, null));
+            } else {
+                table.pendingEnd = new EndOutcome(null, "Roulette Dealer");
+            }
+            return;
+        }
         int leader = -1;
         long best = -1;
         boolean tied = false;
@@ -268,10 +287,19 @@ public final class RouletteModule extends AbstractGameModule {
             }
         }
         if (leader < 0 || tied) {
-            session.end(null);
+            table.pendingEnd = new EndOutcome(null, null);
         } else {
-            session.end(humanAt(session, leader), plainActor(session, leader, null));
+            table.pendingEnd = new EndOutcome(humanAt(session, leader), plainActor(session, leader, null));
         }
+    }
+
+    private void flushPendingEnd(GameSession session, Table table) {
+        EndOutcome outcome;
+        synchronized (table) {
+            outcome = table.pendingEnd;
+            table.pendingEnd = null;
+        }
+        if (outcome != null) outcome.apply(session);
     }
 
     private void later(GameSession session, Table table, long delayMs, Runnable action) {
@@ -280,7 +308,20 @@ public final class RouletteModule extends AbstractGameModule {
             synchronized (table) {
                 if (active(session, table) && table.revision == revision) action.run();
             }
+            if (!Thread.holdsLock(table)) {
+                flushPendingEnd(session, table);
+            }
         });
+    }
+
+    private record EndOutcome(UUID winner, String winnerName) {
+        void apply(GameSession session) {
+            if (winner == null && (winnerName == null || winnerName.isBlank())) {
+                session.end(null);
+            } else {
+                session.end(winner, winnerName);
+            }
+        }
     }
 
     private void publish(GameSession session, Table table) {
@@ -348,7 +389,7 @@ public final class RouletteModule extends AbstractGameModule {
 
     private void updateHud(GameSession session, Table table) {
         UUID human = table.phase == Phase.BETTING ? humanAt(session, table.turn) : null;
-        long remaining = table.timer.remainingMsForSeat(table.turn);
+        long remaining = human == null ? 0L : table.timer.remainingMsForSeat(table.turn);
         float progress = human == null ? 1.0f : Math.clamp((float) remaining / (table.rules.betTime() * 1000), 0, 1);
         session.updateMatchHud(human, progress, human != null && remaining <= 5000,
                 viewer -> "<gold>Roulette " + table.round + "/" + table.rules.rounds() + "</gold> · "
@@ -426,6 +467,7 @@ public final class RouletteModule extends AbstractGameModule {
         int revision;
         int chip;
         int pocket = -1;
+        EndOutcome pendingEnd;
 
         Table(int seatCount, Rules rules, int spinMs) {
             this.rules = rules;

@@ -10,22 +10,22 @@ In this tutorial, you will build a complete, production-ready 3rd-party GameCraf
 - **Full Cross-Platform UI**: Vanilla 2D Dialogs, Modded 3D Tabletops (7 clickable column pads), Bedrock Cumulus Forms, Legacy Chat, Hotbar quick-actions, BossBar progress, TabList roster, top-right Toasts, ActionBar, sound effects, and GameCraft's custom 16×16 pixel-art emoji icons
 - **Automated JUnit 5 Unit Tests** that run in milliseconds without starting Minecraft
 
-Every line of code below targets `gamecraft-api` (`v1`, GameCraft `3.3.2`) and Java 21 bytecode (`--release 21`).
+Every line of code below targets `gamecraft-api` (`v1`, GameCraft `3.3.3`) and Java 21 bytecode (`--release 21`).
 
 ---
 
 ## Step 1: Prerequisites & Getting `gamecraft-api`
 
 1. Install **JDK 21** or **JDK 25** (Adoptium Temurin recommended).
-2. Obtain **`gamecraft-api-3.3.2.jar`** using either method:
-   - **Option A (Fastest — GitHub Releases):** Download `gamecraft-api-3.3.2.jar` directly from [GameCraft GitHub Releases](https://github.com/TIS199/GameCraft/releases) and place it in your project's `libs/` folder.
+2. Obtain **`gamecraft-api-3.3.3.jar`** using either method:
+   - **Option A (Fastest — GitHub Releases):** Download `gamecraft-api-3.3.3.jar` directly from [GameCraft GitHub Releases](https://github.com/TIS199/GameCraft/releases) and place it in your project's `libs/` folder.
    - **Option B (From Source):** Clone the GameCraft repository and run:
      ```bash
      ./gradlew :gamecraft-api:jar
      ```
-     Copy `gamecraft-api/build/libs/gamecraft-api-3.3.2.jar` into your project's `libs/` folder.
+     Copy `gamecraft-api/build/libs/gamecraft-api-3.3.3.jar` into your project's `libs/` folder.
 
-> **Important:** `gamecraft-api-3.3.2.jar` is a **compile-time (`compileOnly` / `provided`)** dependency. **Never** copy it into a server's `plugins/` or `mods/` folder, and **never** shade/package it into your module JAR! GameCraft's core already provides `gamecraft-api` on the parent classloader.
+> **Important:** `gamecraft-api-3.3.3.jar` is a **compile-time (`compileOnly` / `provided`)** dependency. **Never** copy it into a server's `plugins/` or `mods/` folder, and **never** shade/package it into your module JAR! GameCraft's core already provides `gamecraft-api` on the parent classloader.
 
 ---
 
@@ -38,7 +38,7 @@ gc-connect-four/
 ├── build.gradle.kts                                         (or build.gradle / pom.xml)
 ├── settings.gradle.kts
 ├── libs/
-│   └── gamecraft-api-3.3.2.jar
+│   └── gamecraft-api-3.3.3.jar
 └── src/
     ├── main/
     │   ├── java/
@@ -96,10 +96,10 @@ tasks.withType<JavaCompile>().configureEach {
 
 dependencies {
     // 1. GameCraft SPI — ALWAYS compileOnly (never implementation!)
-    compileOnly(files("libs/gamecraft-api-3.3.2.jar"))
+    compileOnly(files("libs/gamecraft-api-3.3.3.jar"))
 
     // 2. Unit tests need gamecraft-api on the test classpath
-    testImplementation(files("libs/gamecraft-api-3.3.2.jar"))
+    testImplementation(files("libs/gamecraft-api-3.3.3.jar"))
     testImplementation(platform("org.junit:junit-bom:5.12.2"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
@@ -147,9 +147,9 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 dependencies {
-    compileOnly files('libs/gamecraft-api-3.3.2.jar')
+    compileOnly files('libs/gamecraft-api-3.3.3.jar')
 
-    testImplementation files('libs/gamecraft-api-3.3.2.jar')
+    testImplementation files('libs/gamecraft-api-3.3.3.jar')
     testImplementation platform('org.junit:junit-bom:5.12.2')
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
@@ -185,9 +185,9 @@ jar {
         <dependency>
             <groupId>io.github.tis199.gamecraft</groupId>
             <artifactId>gamecraft-api</artifactId>
-            <version>3.3.2</version>
+            <version>3.3.3</version>
             <scope>system</scope>
-            <systemPath>${project.basedir}/libs/gamecraft-api-3.3.2.jar</systemPath>
+            <systemPath>${project.basedir}/libs/gamecraft-api-3.3.3.jar</systemPath>
         </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>

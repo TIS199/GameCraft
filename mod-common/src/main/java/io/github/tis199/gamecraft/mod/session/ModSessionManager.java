@@ -40,6 +40,7 @@ public final class ModSessionManager implements GameSessionManager, AutoCloseabl
     private volatile ModDatabaseStore database;
     private volatile Consumer<GameSession> onMatchStart;
     private volatile Consumer<GameSession> onMatchEnd;
+    private volatile Consumer<UUID> onPlayerDetach;
 
     private final Map<UUID, ModSession> sessions = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> playerToSession = new ConcurrentHashMap<>();
@@ -59,9 +60,15 @@ public final class ModSessionManager implements GameSessionManager, AutoCloseabl
     }
 
     public void attachFeatures(ModDatabaseStore database, Consumer<GameSession> onMatchStart, Consumer<GameSession> onMatchEnd) {
+        attachFeatures(database, onMatchStart, onMatchEnd, null);
+    }
+
+    public void attachFeatures(ModDatabaseStore database, Consumer<GameSession> onMatchStart,
+                               Consumer<GameSession> onMatchEnd, Consumer<UUID> onPlayerDetach) {
         this.database = database;
         this.onMatchStart = onMatchStart;
         this.onMatchEnd = onMatchEnd;
+        this.onPlayerDetach = onPlayerDetach;
     }
 
     public ModBoardService boards() { return boards; }
@@ -352,7 +359,7 @@ public final class ModSessionManager implements GameSessionManager, AutoCloseabl
                             privateHands ? "<#ADB5BD>Open your private hand screen</#ADB5BD>" : "<#ADB5BD>Show match controls</#ADB5BD>",
                             privateHands ? "open-hand" : "help", actionType, "", false);
                 }
-                if (privatePlayerId != null && privatePlayerId.equals(playerId)) {
+                if (privatePlayerId == null || privatePlayerId.equals(playerId)) {
                     boolean blackChessSide = "chess".equals(session.moduleId()) && session.seatOf(playerId) == 1;
                     List<MenuOption> actions = options.stream().filter(o -> isHotbarAction(o.id())).limit(5).toList();
                     for (int i = 0; i < actions.size(); i++) {
@@ -418,26 +425,43 @@ public final class ModSessionManager implements GameSessionManager, AutoCloseabl
 
     private void handlePlayerExit(GameSession session, UUID playerId, String reasonText) {
         if (session == null || session.state() != GameSessionState.IN_PROGRESS) return;
+        session.broadcastMessage("<#FFD43B>" + MiniMessageParser.escape(session.playerName(playerId)) + " " + reasonText + "</#FFD43B>");
         GameModule modObj = session instanceof ModSession ms ? ms.module()
                 : (modules != null ? modules.getModule(session.moduleId()).orElse(null) : null);
-        if (modObj != null && session.totalPlayers() > 2) {
+        if (modObj != null && session.totalPlayers() >= 3 && session.players().size() >= 2) {
+            boolean handled = false;
             try {
-                if (modObj.onPlayerForfeit(session, playerId)) {
-                    playerToSession.remove(playerId, session.sessionId());
-                    platform.runMainThread(() -> restorePlayer(playerId));
-                    return;
-                }
+                handled = modObj.onPlayerForfeit(session, playerId);
             } catch (RuntimeException ignored) { }
+            if (handled) {
+                if (session.state() == GameSessionState.IN_PROGRESS) {
+                    detachSinglePlayer(playerId, session.sessionId());
+                }
+                return;
+            }
         }
-        session.broadcastMessage("<#FFD43B>" + MiniMessageParser.escape(session.playerName(playerId)) + " " + reasonText + "</#FFD43B>");
-        if (session.isComputerOpponent()) {
+        if (session.isComputerOpponent() && session.players().size() == 1) {
             session.end(null, "Computer");
             return;
         }
-        UUID winner = session.players().size() == 2
-                ? session.players().stream().filter(id -> !id.equals(playerId)).findFirst().orElse(null)
-                : null;
-        session.end(winner);
+        if (session.players().size() == 2 && !session.isComputerOpponent()) {
+            UUID winner = session.players().stream().filter(id -> !id.equals(playerId)).findFirst().orElse(null);
+            session.end(winner);
+            return;
+        }
+        session.end(null);
+    }
+
+    private void detachSinglePlayer(UUID playerId, UUID sessionId) {
+        playerToSession.remove(playerId, sessionId);
+        ModBoardService b = boards;
+        if (b != null) b.mark2DClosed(playerId);
+        Consumer<UUID> detachCb = onPlayerDetach;
+        if (detachCb != null) detachCb.accept(playerId);
+        platform.runMainThread(() -> {
+            if (platform.isOnline(playerId)) platform.closeDialog(playerId);
+            restorePlayer(playerId);
+        });
     }
 
     private void openForfeitDialog(UUID playerId) {
@@ -493,7 +517,10 @@ public final class ModSessionManager implements GameSessionManager, AutoCloseabl
         }
     }
 
-    private static boolean isHotbarAction(String id) {
+    public static boolean isHotbarAction(String id) {
+        if (io.github.tis199.gamecraft.mod.board2d.RouletteBoard.operation(id).startsWith("bet:")) {
+            return false;
+        }
         return !(id.equals("status") || id.equals("board")
                 || id.startsWith("selected:") || id.startsWith("promoting:")
                 || id.startsWith("square:") || id.startsWith("destination:")
@@ -501,7 +528,12 @@ public final class ModSessionManager implements GameSessionManager, AutoCloseabl
                 || id.startsWith("cell:") || id.startsWith("select:"));
     }
 
-    private static String controlModel(String moduleId, String choice, boolean blackChessSide) {
+    public static String controlModel(String moduleId, String choice, boolean blackChessSide) {
+        if ("roulette".equals(moduleId) || choice.startsWith("r:")) {
+            String model = io.github.tis199.gamecraft.mod.board2d.RouletteBoard.actionModel(
+                    io.github.tis199.gamecraft.mod.board2d.RouletteBoard.operation(choice));
+            if (model != null) return model;
+        }
         String chessPrefix = blackChessSide ? "chess-black-" : "chess-white-";
         return switch (choice) {
             case "roll" -> "dice";

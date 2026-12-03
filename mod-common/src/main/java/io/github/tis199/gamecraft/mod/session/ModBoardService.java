@@ -188,7 +188,7 @@ public final class ModBoardService implements GameBoardService {
         if (config.autoOpen2DBoard()) {
             for (UUID participantId : session.players()) {
                 if (!uses2DMode(participantId)) continue;
-                boolean yourTurn = privatePlayerId != null && privatePlayerId.equals(participantId);
+                boolean yourTurn = privatePlayerId == null || privatePlayerId.equals(participantId);
                 boolean shouldShow = yourTurn || firstPublish || active2DViewers.contains(participantId);
                 if (!shouldShow) continue;
                 active2DViewers.add(participantId);
@@ -203,7 +203,7 @@ public final class ModBoardService implements GameBoardService {
         // Legacy ViaFabric / ViaVersion (< 1.21.6) clickable chat board fallback
         for (UUID participantId : session.players()) {
             if (!usesLegacyChatFallback(participantId)) continue;
-            boolean yourTurn = privatePlayerId != null && privatePlayerId.equals(participantId);
+            boolean yourTurn = privatePlayerId == null || privatePlayerId.equals(participantId);
             if (!yourTurn && !firstPublish) continue;
             platform.runMainThread(() -> {
                 if (platform.isOnline(participantId)) {
@@ -344,7 +344,7 @@ public final class ModBoardService implements GameBoardService {
         GameSession session = sessions.getSession(sessionId).orElse(null);
         Snapshot snap = activeScenes.get(sessionId);
         if (session == null || snap == null || !session.players().contains(playerId)) return;
-        boolean yourTurn = snap.privatePlayerId() != null && snap.privatePlayerId().equals(playerId);
+        boolean yourTurn = snap.privatePlayerId() == null || snap.privatePlayerId().equals(playerId);
         if (usesLegacyChatFallback(playerId)) {
             sendLegacyChatBoard(playerId, session, snap, yourTurn);
             return;
@@ -354,8 +354,15 @@ public final class ModBoardService implements GameBoardService {
     }
 
     private void sendLegacyChatBoard(UUID playerId, GameSession session, Snapshot snap, boolean yourTurn) {
+        boolean hasActions = yourTurn && snap.options().stream().anyMatch(opt -> {
+            String id = opt.id();
+            return !(id.equals("status") || id.equals("board") || id.startsWith("selected:")
+                    || id.startsWith("promoting:") || id.startsWith("hand:"));
+        });
+        String stateTag = hasActions ? "<green><bold>YOUR TURN</bold></green>"
+                : (snap.privatePlayerId() == null ? "<#FFD43B><bold>UPDATE</bold></#FFD43B>" : "<yellow>Waiting…</yellow>");
         platform.sendChat(playerId, "<gold><bold>✦ " + MiniMessageParser.escape(session.moduleId().toUpperCase(java.util.Locale.ROOT))
-                + "</bold></gold> " + (yourTurn ? "<green><bold>YOUR TURN</bold></green>" : "<yellow>Waiting…</yellow>")
+                + "</bold></gold> " + stateTag
                 + " <dark_gray>•</dark_gray> <aqua>" + MiniMessageParser.escape(snap.title()) + "</aqua>");
         MenuOption status = snap.options().stream()
                 .filter(o -> o.id().equals("status") || o.id().equals("board"))
@@ -404,7 +411,8 @@ public final class ModBoardService implements GameBoardService {
         if (yourTurn) return snap.options();
         List<MenuOption> filtered = new ArrayList<>();
         for (MenuOption opt : snap.options()) {
-            if (opt.id().startsWith("play:") || opt.id().startsWith("hand:")) continue;
+            if (opt.id().startsWith("play:") || opt.id().startsWith("hand:")
+                    || ("roulette".equals(snap.gameId()) && opt.id().startsWith("r:"))) continue;
             filtered.add(opt);
         }
         if ("uno".equals(snap.gameId())) {
@@ -496,24 +504,7 @@ public final class ModBoardService implements GameBoardService {
         GameSession session = sessions.getSession(sessionId).orElse(null);
         Snapshot snap = activeScenes.get(sessionId);
         if (session == null || snap == null || !session.players().contains(playerId)) return;
-        boolean yourTurn = snap.privatePlayerId() != null && snap.privatePlayerId().equals(playerId);
-        List<String> body = new ArrayList<>();
-        body.add(yourTurn
-                ? "<bold><#51CF66>✦ YOUR TURN</#51CF66></bold> <dark_gray>•</dark_gray> <#74C0FC>" + MiniMessageParser.escape(snap.title()) + "</#74C0FC>"
-                : "<#FFD43B>⏳ WAITING FOR TURN</#FFD43B> <dark_gray>•</dark_gray> <#74C0FC>" + MiniMessageParser.escape(snap.title()) + "</#74C0FC>");
-        MenuOption status = snap.options().stream()
-                .filter(o -> o.id().equals("status") || o.id().equals("board"))
-                .findFirst().orElse(null);
-        if (status != null) {
-            StringBuilder sb = new StringBuilder("<#FFD43B><bold>" + MiniMessageParser.escape(status.title()) + "</bold></#FFD43B>");
-            boolean flipChess = "chess".equals(session.moduleId()) && session.seatOf(playerId) == 1;
-            for (String line : Rhea2DBoardEngine.orientChessBoardLines(status.description(), flipChess)) {
-                if (line.startsWith("Clues r") || line.startsWith("Owned:") || line.matches("Seat \\d+ pieces:.*")) continue;
-                String clean = line.replaceFirst("^Seat \\d+\\s*•\\s*", "• ").replaceAll("\\s*\\[#\\d+\\]$", "");
-                sb.append('\n').append("<#E9ECEF>").append(MiniMessageParser.escape(clean)).append("</#E9ECEF>");
-            }
-            body.add(sb.toString());
-        }
+        boolean yourTurn = snap.privatePlayerId() == null || snap.privatePlayerId().equals(playerId);
         boolean hasDest = snap.options().stream().anyMatch(o -> o.id().startsWith("destination:"));
         List<ModDialogSpec.ButtonSpec> buttons = new ArrayList<>();
         if (yourTurn) {
@@ -528,6 +519,25 @@ public final class ModBoardService implements GameBoardService {
                         opt.description().isEmpty() ? "" : "<#ADB5BD>" + MiniMessageParser.escape(opt.description().get(0)) + "</#ADB5BD>",
                         160, cmd));
             }
+        }
+        List<String> body = new ArrayList<>();
+        body.add(!buttons.isEmpty()
+                ? "<bold><#51CF66>✦ YOUR TURN</#51CF66></bold> <dark_gray>•</dark_gray> <#74C0FC>" + MiniMessageParser.escape(snap.title()) + "</#74C0FC>"
+                : snap.privatePlayerId() == null
+                ? "<bold><#FFD43B>✦ " + MiniMessageParser.escape(snap.title()) + "</#FFD43B></bold>"
+                : "<#FFD43B>⏳ WAITING FOR TURN</#FFD43B> <dark_gray>•</dark_gray> <#74C0FC>" + MiniMessageParser.escape(snap.title()) + "</#74C0FC>");
+        MenuOption status = snap.options().stream()
+                .filter(o -> o.id().equals("status") || o.id().equals("board"))
+                .findFirst().orElse(null);
+        if (status != null) {
+            StringBuilder sb = new StringBuilder("<#FFD43B><bold>" + MiniMessageParser.escape(status.title()) + "</bold></#FFD43B>");
+            boolean flipChess = "chess".equals(session.moduleId()) && session.seatOf(playerId) == 1;
+            for (String line : Rhea2DBoardEngine.orientChessBoardLines(status.description(), flipChess)) {
+                if (line.startsWith("Clues r") || line.startsWith("Owned:") || line.matches("Seat \\d+ pieces:.*")) continue;
+                String clean = line.replaceFirst("^Seat \\d+\\s*•\\s*", "• ").replaceAll("\\s*\\[#\\d+\\]$", "");
+                sb.append('\n').append("<#E9ECEF>").append(MiniMessageParser.escape(clean)).append("</#E9ECEF>");
+            }
+            body.add(sb.toString());
         }
         ModDialogSpec.ButtonSpec close = ModDialogSpec.ButtonSpec.close("<#ADB5BD>Close (Slot 3 to Re-open)</#ADB5BD>", 180);
         if (buttons.isEmpty()) {

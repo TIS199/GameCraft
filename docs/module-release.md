@@ -54,6 +54,6 @@ The loader verifies SHA-256 checksums during download, uses atomic file moves wh
 
 ## Compatibility, trust, and 3rd-party publishing
 
-Declare the lowest GameCraft API version the module actually needs (`1`). Compile against the separate `gamecraft-api-3.3.2.jar` artifact as `compileOnly` and **never** shade or package duplicate `io.github.tis199.gamecraft.api.*` classes into your module JAR. Test the module JAR and its dependency packaging on both Paper and Fabric/NeoForge before publishing. The checksum detects accidental or uncoordinated changes; it does not replace reviewing and trusting the code publisher, since the server runs downloaded module code.
+Declare the lowest GameCraft API version the module actually needs (`1`). Compile against the separate `gamecraft-api-3.3.3.jar` artifact as `compileOnly` and **never** shade or package duplicate `io.github.tis199.gamecraft.api.*` classes into your module JAR. Test the module JAR and its dependency packaging on both Paper and Fabric/NeoForge before publishing. The checksum detects accidental or uncoordinated changes; it does not replace reviewing and trusting the code publisher, since the server runs downloaded module code.
 
 For a full walkthrough on packaging, shading private dependencies, writing JUnit 5 tests, and publishing community modules, see **[Advanced Patterns, Testing & Publishing](game-development/advanced-patterns-and-publishing.md)**.

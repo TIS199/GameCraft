@@ -2,7 +2,7 @@
 
 > **Purpose:** This document is a **self-contained, deterministic engineering specification and autonomous execution playbook** designed specifically for AI coding agents (**Antigravity**, **Claude Code**, **OpenAI Codex**, **Cursor**, **Windsurf**, **GitHub Copilot**, **Aider**, etc.).
 >
-> Give an AI agent this single file plus a short description of the game you want, and it has **every exact API signature, invariant, UI budget, code pattern, test harness, and shell verification check** required to build, compile, unit-test, and package a production-grade GameCraft 3rd-party game module (`API v1`, GameCraft `3.3.2+`) on the **first pass** — with zero hallucinations and full cross-platform compatibility across **Paper, Folia, Fabric, NeoForge, Vanilla 2D Dialogs, Modded 3D Tabletops, Geyser/Bedrock, and Legacy ViaVersion Chat**.
+> Give an AI agent this single file plus a short description of the game you want, and it has **every exact API signature, invariant, UI budget, code pattern, test harness, and shell verification check** required to build, compile, unit-test, and package a production-grade GameCraft 3rd-party game module (`API v1`, GameCraft `3.3.3+`) on the **first pass** — with zero hallucinations and full cross-platform compatibility across **Paper, Folia, Fabric, NeoForge, Vanilla 2D Dialogs, Modded 3D Tabletops, Geyser/Bedrock, and Legacy ViaVersion Chat**.
 
 ---
 
@@ -21,7 +21,7 @@ Build a complete, unit-tested 3rd-party GameCraft module for: <GAME NAME>
 - Players: <minPlayers> to <maxPlayers> (supportsComputer: <true|false>)
 - Core Rules: <2-5 sentences describing exact rules, win condition, and special mechanics>
 - Configurable YAML options: <e.g. bot-delay-ms, board-size, rounds>
-- Path to gamecraft-api-3.3.2.jar: <path or libs/gamecraft-api-3.3.2.jar>
+- Path to gamecraft-api-3.3.3.jar: <path or libs/gamecraft-api-3.3.3.jar>
 
 Deliver a standalone Gradle project, run all mandatory JUnit 5 tests and JAR verification checks, and do not finish until every check in Section 6 passes cleanly.
 ```
@@ -41,15 +41,15 @@ Violating ANY of these 20 invariants will break compilation, loading, Fabric/Neo
 
 | # | Category | Invariant (`MUST` / `MUST NOT`) | Why (Real Failure Mode Prevented) |
 | :-: | :--- | :--- | :--- |
-| **1** | Dependencies | **MUST** depend ONLY on `io.github.tis199.gamecraft.api.*` (from `gamecraft-api-3.3.2.jar`) and standard `java.*` (Java 21). **MUST NOT** import `org.bukkit.*`, `io.papermc.*`, `net.kyori.*`, `net.minecraft.*`, `net.fabricmc.*`, `net.neoforged.*`, or `io.github.tis199.gamecraft.engine.*`. | `game-engine-common` (`AbstractGameModule`, `MatchTimer`, etc.) is an internal monorepo helper and is **NOT** present in `gamecraft-api-3.3.2.jar` or on the server classloader. Platform APIs break cross-loader portability. |
-| **2** | Packaging | **MUST** declare `gamecraft-api-3.3.2.jar` as `compileOnly` (Gradle) / `provided` or `system` (Maven). **MUST NOT** bundle/shade `io/github/tis199/gamecraft/api/**` inside the output module JAR. | Shading `gamecraft-api` creates duplicate class definitions across `URLClassLoader` boundaries and triggers `ServiceConfigurationError` / `ClassCastException` on load. |
+| **1** | Dependencies | **MUST** depend ONLY on `io.github.tis199.gamecraft.api.*` (from `gamecraft-api-3.3.3.jar`) and standard `java.*` (Java 21). **MUST NOT** import `org.bukkit.*`, `io.papermc.*`, `net.kyori.*`, `net.minecraft.*`, `net.fabricmc.*`, `net.neoforged.*`, or `io.github.tis199.gamecraft.engine.*`. | `game-engine-common` (`AbstractGameModule`, `MatchTimer`, etc.) is an internal monorepo helper and is **NOT** present in `gamecraft-api-3.3.3.jar` or on the server classloader. Platform APIs break cross-loader portability. |
+| **2** | Packaging | **MUST** declare `gamecraft-api-3.3.3.jar` as `compileOnly` (Gradle) / `provided` or `system` (Maven). **MUST NOT** bundle/shade `io/github/tis199/gamecraft/api/**` inside the output module JAR. | Shading `gamecraft-api` creates duplicate class definitions across `URLClassLoader` boundaries and triggers `ServiceConfigurationError` / `ClassCastException` on load. |
 | **3** | Bytecode | **MUST** compile with `--release 21` (`options.release.set(21)` / `<maven.compiler.release>21</maven.compiler.release>`), producing classfile major version **65**. | Minecraft `1.21.11` runs on Java 21 while `26.x` runs on Java 25. Compiling with JDK 25 without `--release 21` crashes Java 21 servers with `UnsupportedClassVersionError: 69.0`. |
 | **4** | `GameModuleDescriptor` | **MUST** pass constructor arguments in this exact order: `(String id, String displayName, String version, int apiVersion, String description)`. | **`apiVersion` (`1`) is the 4th parameter, BEFORE `description`!** Swapping arguments 4 and 5 is the #1 compile error. |
 | **5** | `GameAction` | **MUST** read action parameters via **`action.data().get("choice")`** (record component is `data`). | There is **no** `action.parameters()` or `action.payload()` method. |
 | **6** | `GameModuleContext` | **MUST** access the module data path via **`context.dataFolder()`** (record component is `dataFolder`). | There is **no** `context.dataDirectory()` method. |
 | **7** | `GameModule` Defaults | **MUST** explicitly override `minPlayers()`, `maxPlayers()`, `supportsComputer()`, and `supportedDifficulties()` whenever your game is not a 1-player no-AI game. | In `GameModule.java`, `minPlayers()` defaults to `1`, `maxPlayers()` defaults to `1`, `supportsComputer()` defaults to `false`, and `supportedDifficulties()` defaults to `List.of()`! |
 | **8** | `ServiceLoader` | **MUST** create `src/main/resources/META-INF/services/io.github.tis199.gamecraft.api.GameModule` (UTF-8, **no BOM**, no `.txt` suffix) containing the exact FQCN of the `GameModule` class, AND the class **MUST** have a `public` no-arg constructor. | Missing/misspelled service file or non-public constructor causes `JAR contains no GameModule ServiceLoader provider`. |
-| **9** | Module ID | `descriptor().id()` **MUST** match `^[a-z][a-z0-9-]{1,31}$` and **MUST NOT** equal any of the 9 official IDs (`chess`, `checkers`, `ludo`, `chinese-checkers`, `monopoly`, `uno`, `solitaire`, `sudoku`, `blackjack`). | Invalid IDs throw `IllegalArgumentException`; colliding with official IDs causes `Duplicate GameCraft module id` skip. |
+| **9** | Module ID | `descriptor().id()` **MUST** match `^[a-z][a-z0-9-]{1,31}$` and **MUST NOT** equal any of the 10 official IDs (`chess`, `checkers`, `ludo`, `chinese-checkers`, `monopoly`, `uno`, `solitaire`, `sudoku`, `blackjack`, `roulette`). | Invalid IDs throw `IllegalArgumentException`; colliding with official IDs causes `Duplicate GameCraft module id` skip. |
 | **10** | Gameplay UI | **MUST** render ALL gameplay UI via `services.boards().publish(...)`. **MUST NOT** rely on `services.menus().open(...)` for gameplay. | On Fabric & NeoForge (`ModGameEngine`), `services.menus()` is a **no-op** (`(p, m, c) -> {}`). `services.boards().publish(...)` works on every platform & client. |
 | **11** | `privatePlayerId` | On turn-based human turns, **MUST** pass the active human's non-null `UUID` as `privatePlayerId` to `services.boards().publish(session, activeHumanId, ...)`. Pass `null` ONLY on bot turns, spectator states, or simultaneous-turn games. | On Fabric & NeoForge (`ModSessionManager`), Hotbar Slots 4–8 only populate when `privatePlayerId != null && privatePlayerId.equals(playerId)`. Bedrock auto-open forms and `"✦ YOUR TURN"` ActionBar also rely on non-null `privatePlayerId`. |
 | **12** | YAML Config | **MUST** read unquoted YAML integer settings with **`cfg.getInt("path", defaultInt)`** (NOT `cfg.getLong(...)`!). Always clamp loaded values to safe min/max bounds. | On Paper, `ModuleConfiguration.getLong(...)` delegates to `getString(...)`, which calls Bukkit `yaml.isString(path)` and returns `Optional.empty()` for bare YAML integers like `bot-delay-ms: 1500`! |
@@ -66,7 +66,7 @@ Violating ANY of these 20 invariants will break compilation, loading, Fabric/Neo
 
 ## Section 2: Verbatim Ground-Truth `gamecraft-api` Signatures
 
-Do **not** invent or assume any method not listed below. These signatures are verbatim from `gamecraft-api` (`API v1`, version `3.3.2`):
+Do **not** invent or assume any method not listed below. These signatures are verbatim from `gamecraft-api` (`API v1`, version `3.3.3`):
 
 ```java
 package io.github.tis199.gamecraft.api;
@@ -213,7 +213,7 @@ Follow these 8 phases strictly in order whenever asked to build a new GameCraft 
 Before writing any code, decide and record these exact design parameters:
 
 1. **Identity**:
-   - `id`: lowercase hyphenated (`^[a-z][a-z0-9-]{1,31}$`), never colliding with the 9 official IDs.
+   - `id`: lowercase hyphenated (`^[a-z][a-z0-9-]{1,31}$`), never colliding with the 10 official IDs.
    - `displayName`, `version` (`"1.0.0"`), `apiVersion` (`1`), concise `description` (`<= 85` chars), `author`.
 2. **Seats & Modes**:
    - `minPlayers()`, `maxPlayers()` (`1..10`), `supportsComputer()`, `supportedDifficulties()`.
@@ -242,8 +242,8 @@ Before writing any code, decide and record these exact design parameters:
 ### Phase 2 — Locate `gamecraft-api` & Scaffold Project Files
 
 Before writing `build.gradle.kts`, check whether `gamecraft-api-*.jar` already exists in the workspace:
-- Inside a GameCraft monorepo clone: `gamecraft-api/build/libs/gamecraft-api-3.3.2.jar` (or build it via `./gradlew :gamecraft-api:jar`), or `build/distributions/gamecraft-api-3.3.2.jar`.
-- Inside a standalone project: `libs/gamecraft-api-3.3.2.jar`.
+- Inside a GameCraft monorepo clone: `gamecraft-api/build/libs/gamecraft-api-3.3.3.jar` (or build it via `./gradlew :gamecraft-api:jar`), or `build/distributions/gamecraft-api-3.3.3.jar`.
+- Inside a standalone project: `libs/gamecraft-api-3.3.3.jar`.
 
 Create this exact clean directory tree:
 
@@ -252,7 +252,7 @@ gc-<module-id>/
 ├── settings.gradle.kts
 ├── build.gradle.kts
 ├── libs/
-│   └── gamecraft-api-3.3.2.jar
+│   └── gamecraft-api-3.3.3.jar
 └── src/
     ├── main/
     │   ├── java/<base-package>/
@@ -295,7 +295,7 @@ tasks.withType<JavaCompile>().configureEach {
     options.compilerArgs.addAll(listOf("-Xlint:all", "-Werror"))
 }
 
-val apiJar = files("libs/gamecraft-api-3.3.2.jar")
+val apiJar = files("libs/gamecraft-api-3.3.3.jar")
 
 dependencies {
     compileOnly(apiJar)
@@ -344,7 +344,7 @@ Keep **100% of game rules, legality checks, scoring, win/draw detection, AI deci
 
 ### Phase 4 — Drop-In Monotonic Timer Helper (`<Game>Timer.java`)
 
-Because `game-engine-common`'s `MatchTimer` is not shipped inside `gamecraft-api-3.3.2.jar`, drop this self-contained, battle-tested, thread-safe monotonic timer class directly into any module that supports `/gc timer`:
+Because `game-engine-common`'s `MatchTimer` is not shipped inside `gamecraft-api-3.3.3.jar`, drop this self-contained, battle-tested, thread-safe monotonic timer class directly into any module that supports `/gc timer`:
 
 ```java
 package com.example.mygame;
@@ -550,7 +550,7 @@ Structure `<Game>Module` around these exact components:
 
 Always create a reusable `TestHarness.java` (fake `GameSession`, fake `GameBoardService`, fake `GameCraftServices`, sync `GameScheduler`, in-memory `StorageService`, configurable `ModuleConfiguration` with `bot-delay-ms = 0`) and write **all 10 of these unit tests** in `<Game>ModuleTest.java`:
 
-1. **`serviceLoaderDiscoversModule`**: `ServiceLoader.load(GameModule.class)` finds your class; `descriptor().id()` matches `^[a-z][a-z0-9-]{1,31}$`, is NOT one of the 9 official IDs, and `descriptor().apiVersion() == 1`.
+1. **`serviceLoaderDiscoversModule`**: `ServiceLoader.load(GameModule.class)` finds your class; `descriptor().id()` matches `^[a-z][a-z0-9-]{1,31}$`, is NOT one of the 10 official IDs, and `descriptor().apiVersion() == 1`.
 2. **`descriptorAndCapabilitiesValid`**: `minPlayers() >= 1`, `maxPlayers() >= minPlayers()`, `author()` non-blank, `supportedDifficulties()` matches expected tiers.
 3. **`fullPvpWinFlow`**: Complete PvP match from `onSessionStart` to legal win → asserts `session.state() == FINISHED`, `winner == expectedHumanUuid`, `boards.publish` received non-null `privatePlayerId` on human turns, `status.description().size() <= 12`, and clickable action count `<= 12`.
 4. **`drawConditionAndDrawOffer`** *(if game can draw or `supportsDrawOffer() == true`)*: Tests draw detection and/or mutual `"draw-offer"` agreement (`winner == null`) plus cancellation of pending offer when a move is played.
@@ -701,7 +701,7 @@ If the user asks for custom Bedrock textures/icons alongside `gc-geyser-addon.ja
 Verify EVERY item before finishing your turn:
 
 - [ ] `GameModuleDescriptor` passes `apiVersion = 1` as the **4th** argument (`(id, displayName, version, 1, description)`).
-- [ ] `descriptor().id()` matches `^[a-z][a-z0-9-]{1,31}$` and does NOT collide with the 9 official IDs.
+- [ ] `descriptor().id()` matches `^[a-z][a-z0-9-]{1,31}$` and does NOT collide with the 10 official IDs.
 - [ ] `GameModule` overrides `minPlayers()`, `maxPlayers()`, `supportsComputer()`, `supportedDifficulties()`, `author()`, `supportsDrawOffer()`, `hasPrivateHands()` accurately.
 - [ ] `onPlayerAction` reads `action.data().get("choice")` (NOT `parameters()`), re-validates turn ownership, bounds, and legality, and never throws on malformed input.
 - [ ] `onLoad` uses `context.dataFolder()` (NOT `dataDirectory()`) and reads YAML integer settings via `cfg.getInt(...)` (NOT `cfg.getLong(...)`).

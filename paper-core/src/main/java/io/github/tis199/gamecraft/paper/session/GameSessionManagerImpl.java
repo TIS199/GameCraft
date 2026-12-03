@@ -298,15 +298,17 @@ public final class GameSessionManagerImpl implements GameSessionManager, Listene
         String verb = (reason == null || reason.isBlank()) ? "forfeited the match" : reason;
         session.broadcastMessage("<yellow>" + escapedName + " " + verb + ".</yellow>");
 
-        if (session.players().size() >= 3) {
+        if (session.totalPlayers() >= 3 && session.players().size() >= 2) {
             boolean handled = false;
             try {
                 handled = session.module().onPlayerForfeit(session, playerId);
             } catch (RuntimeException ex) {
                 logModuleFailure(session.moduleId(), "handle player forfeit", ex);
             }
-            if (handled && session.state() == GameSessionState.IN_PROGRESS) {
-                detachSinglePlayer(player, sessionId);
+            if (handled) {
+                if (session.state() == GameSessionState.IN_PROGRESS) {
+                    detachSinglePlayer(player, sessionId);
+                }
                 return;
             }
         }
@@ -619,6 +621,9 @@ public final class GameSessionManagerImpl implements GameSessionManager, Listene
     }
 
     private static boolean hotbarAction(String id) {
+        if (io.github.tis199.gamecraft.mod.board2d.RouletteBoard.operation(id).startsWith("bet:")) {
+            return false;
+        }
         return !(id.equals("status") || id.equals("board")
                 || id.startsWith("selected:") || id.startsWith("promoting:")
                 || id.startsWith("square:") || id.startsWith("destination:")
@@ -627,6 +632,10 @@ public final class GameSessionManagerImpl implements GameSessionManager, Listene
     }
 
     private static Material controlMaterial(String choice) {
+        String rouletteOp = io.github.tis199.gamecraft.mod.board2d.RouletteBoard.operation(choice);
+        if (!rouletteOp.isEmpty() && io.github.tis199.gamecraft.mod.board2d.RouletteBoard.actionModel(rouletteOp) != null) {
+            return Material.PAPER;
+        }
         if (choice.startsWith("promote:") || choice.startsWith("wild:") || choice.startsWith("bet:")
                 || choice.equals("roll") || choice.equals("uno") || choice.equals("pass")
                 || choice.equals("draw") || choice.equals("buy") || choice.equals("skip")
@@ -645,6 +654,11 @@ public final class GameSessionManagerImpl implements GameSessionManager, Listene
     }
 
     private static Key controlModel(String gameId, String choice, boolean blackChessSide) {
+        if ("roulette".equals(gameId) || choice.startsWith("r:")) {
+            String model = io.github.tis199.gamecraft.mod.board2d.RouletteBoard.actionModel(
+                    io.github.tis199.gamecraft.mod.board2d.RouletteBoard.operation(choice));
+            if (model != null) return Key.key("gamecraft", model);
+        }
         String chessPrefix = blackChessSide ? "chess-black-" : "chess-white-";
         if (choice.startsWith("bet:")) {
             String amt = choice.substring(4);

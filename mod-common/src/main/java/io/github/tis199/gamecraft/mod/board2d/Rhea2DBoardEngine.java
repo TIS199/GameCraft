@@ -16,7 +16,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Pure-Java Rhea-engine 2D interactive board renderer for all 9 official GameCraft games plus generic 3rd-party games.
+ * Pure-Java Rhea-engine 2D interactive board renderer for all 10 official GameCraft games plus generic 3rd-party games.
  *
  * <p>Uses Rhea's pixel-exact 9px sliced bitmap-font technique ({@code gamecraft:board2d} + {@code U+F000..U+F017})
  * so vanilla Java players on Paper, Fabric, and NeoForge servers play directly inside native Minecraft Dialogs

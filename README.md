@@ -148,13 +148,13 @@ Every game ships as an independent, pure-Java module JAR (`build/distributions/<
 
 ### Roulette
 
-Roulette is available from the `feat/roulette` source build. The published v3.3.2 downloads contain the original nine games.
+Roulette ships as an official GameCraft module (`roulette.jar`) in **v3.3.3+** (download from GitHub Releases or run `/gc update module roulette`).
 
 - **Play solo, against bots, or in a room.** An automated dealer runs one single-zero wheel for the table. In multiplayer, the host can let bots fill empty seats.
-- **Place and lock wagers.** Select a chip and choose a number, color, parity, range, dozen, or column. The dealer spins after every seat locks or passes. The highest bankroll wins after the final round. Chips reset each match.
+- **Place and lock wagers.** Select a chip and choose a number, color, parity, range, dozen, or column. The dealer spins after every seat locks or passes. In multiplayer or vs Computer matches, the highest bankroll wins after the final round (ties draw); in Solo mode, finish above your starting stack to beat the house. Chips reset each match.
 - **Set house rules before starting.** Choose rounds, starting chips, minimum bet, total wager cap, betting time, allowed bets, and bot risk. Use **Configure Roulette** to revise these rules in a waiting room.
 
-With JDK 25, build the distribution using `./gradlew check assembleDistribution --max-workers=1` (PowerShell uses `.\gradlew.bat`). Install the rebuilt plugin or matching mod and put `build/distributions/roulette.jar` in its modules directory. Enable `roulette` and open `/gc play` → **Roulette**.
+Drop `roulette.jar` into `plugins/GameCraft/modules/` (Paper/Folia) or `config/gamecraft/modules/` (Fabric/NeoForge), enable `roulette`, and open `/gc play` → **Roulette**.
 
 [Roulette setup, payouts, and configuration](docs/server-setup.md#roulette-host-settings) · [Build from source](docs/build.md)
 

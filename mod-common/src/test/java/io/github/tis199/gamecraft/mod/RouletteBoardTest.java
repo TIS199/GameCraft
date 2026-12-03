@@ -65,4 +65,22 @@ class RouletteBoardTest {
         assertEquals(Map.of("roulette-bot-fill", "false"),
                 RouletteSetup.fromCommandToken("roulette:default:default:default:default:default:default:default:false"));
     }
+
+    @Test
+    void hotbarFiltersRouletteBetTargetsAndMapsActionModels() {
+        assertFalse(io.github.tis199.gamecraft.mod.session.ModSessionManager.isHotbarAction("r:3:bet:n0"));
+        assertFalse(io.github.tis199.gamecraft.mod.session.ModSessionManager.isHotbarAction("r:3:bet:red"));
+        assertTrue(io.github.tis199.gamecraft.mod.session.ModSessionManager.isHotbarAction("r:3:confirm"));
+        assertTrue(io.github.tis199.gamecraft.mod.session.ModSessionManager.isHotbarAction("r:3:undo"));
+        assertTrue(io.github.tis199.gamecraft.mod.session.ModSessionManager.isHotbarAction("r:3:chip:25"));
+
+        assertEquals("action-end",
+                io.github.tis199.gamecraft.mod.session.ModSessionManager.controlModel("roulette", "r:3:confirm", false));
+        assertEquals("action-cancel",
+                io.github.tis199.gamecraft.mod.session.ModSessionManager.controlModel("roulette", "r:3:undo", false));
+        assertEquals("blackjack-chip-25",
+                io.github.tis199.gamecraft.mod.session.ModSessionManager.controlModel("roulette", "r:3:chip:25", false));
+        assertEquals("gamecraft-control",
+                io.github.tis199.gamecraft.mod.session.ModSessionManager.controlModel("roulette", "r:3:chip:5", false));
+    }
 }

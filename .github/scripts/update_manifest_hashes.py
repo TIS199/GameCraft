@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """
-Updates SHA-256 and SHA-1 checksums and release URLs in manifest.xml and modules/manifest.json
-from the freshly built files in build/distributions/.
+Updates SHA-256 and SHA-1 checksums, versions, and release URLs in manifest.xml and
+modules/manifest.json from the freshly built files in build/distributions/.
 
-GitHub Releases sanitizes '+' in uploaded mod filenames (e.g. '3.3.2+1.21.11.jar' -> '3.3.2.1.21.11.jar'),
-so each distribution file is indexed by both its raw filename and its '+'->'.' sanitized name.
+GitHub Releases (`gh release create` / `gh release upload`) URL-encodes '+' in uploaded
+mod filenames as '%2B' (e.g. '3.3.3+1.21.11.jar' -> '3.3.3%2B1.21.11.jar'), so each
+distribution file is indexed by its raw '+', '%2B', and '.' variants, and manifest URLs
+are normalized to the live '%2B' GitHub Releases download URL.
 """
 from __future__ import annotations
 
@@ -38,15 +40,51 @@ def build_hash_map(dist_dir: pathlib.Path) -> dict[str, tuple[str, str]]:
             continue
         digests = digest_file(file)
         hashes[file.name] = digests
-        sanitized = file.name.replace("+", ".")
-        hashes[sanitized] = digests
+        hashes[file.name.replace("+", "%2B")] = digests
+        hashes[file.name.replace("+", ".")] = digests
     return hashes
+
+
+def rewrite_release_filename(filename: str, version: str) -> str:
+    if not version:
+        return filename
+    mod_m = re.match(
+        r"^(gamecraft-(?:fabric|neoforge)-([0-9.]+))-[^-]+(?:\+|%2B|\.)\2\.jar$",
+        filename,
+    )
+    if mod_m:
+        prefix, mc = mod_m.group(1), mod_m.group(2)
+        return f"{prefix}-{version}%2B{mc}.jar"
+    if re.match(r"^gamecraft-api-[^/]+\.jar$", filename):
+        return f"gamecraft-api-{version}.jar"
+    return filename
 
 
 def update_manifest_xml(manifest_path: pathlib.Path, hashes: dict[str, tuple[str, str]], version: str) -> int:
     text = manifest_path.read_text(encoding="utf-8")
     now_iso = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     text = re.sub(r'updatedAt="[^"]+"', f'updatedAt="{now_iso}"', text, count=1)
+
+    if version:
+        text = re.sub(
+            r'(<core\b[^>]*?latest=")[^"]+("[^>]*?recommended=")[^"]+(")',
+            rf"\g<1>{version}\g<2>{version}\g<3>",
+            text,
+            count=1,
+        )
+        text = re.sub(
+            r'(<release\b[^>]*?version=")[^"]+(")',
+            rf"\g<1>{version}\g<2>",
+            text,
+            count=1,
+        )
+        today = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
+        text = re.sub(
+            r'(<release\b[^>]*?releaseDate=")[^"]+(")',
+            rf"\g<1>{today}\g<2>",
+            text,
+            count=1,
+        )
 
     if version and "roulette.jar" in hashes and ET.fromstring(text).find("./modules/module[@id='roulette']") is None:
         sha256_hex, sha1_hex = hashes["roulette.jar"]
@@ -71,17 +109,26 @@ def update_manifest_xml(manifest_path: pathlib.Path, hashes: dict[str, tuple[str
         if not url_m:
             return match.group(0)
         url = url_m.group(1)
-        filename = url.rsplit("/", 1)[-1]
-        if filename not in hashes:
+        old_filename = url.rsplit("/", 1)[-1]
+        target_filename = rewrite_release_filename(old_filename, version)
+        lookup = target_filename if target_filename in hashes else old_filename
+        if lookup not in hashes:
             return match.group(0)
-        sha256_hex, sha1_hex = hashes[filename]
+        sha256_hex, sha1_hex = hashes[lookup]
         new_attrs = attrs
+        if version:
+            new_url = re.sub(r'/releases/download/v[^/]+/[^"]+$', f'/releases/download/v{version}/{target_filename}', url)
+            new_attrs = new_attrs.replace(f'url="{url}"', f'url="{new_url}"', 1)
+            if tag_name in ("java", "bedrock"):
+                new_attrs = re.sub(r'version="[^"]+"', f'version="{version}"', new_attrs, count=1)
+            elif tag_name == "clientMod":
+                mc_m = re.search(r'mcVersion="([^"]+)"', new_attrs)
+                if mc_m:
+                    new_attrs = re.sub(r'version="[^"]+"', f'version="{version}+{mc_m.group(1)}"', new_attrs, count=1)
         if 'sha256="' in new_attrs:
             new_attrs = re.sub(r'sha256="[^"]*"', f'sha256="{sha256_hex}"', new_attrs)
         if 'sha1="' in new_attrs:
             new_attrs = re.sub(r'sha1="[^"]*"', f'sha1="{sha1_hex}"', new_attrs)
-        if version:
-            new_attrs = re.sub(r'/releases/download/v[^/]+/', f'/releases/download/v{version}/', new_attrs)
         updated += 1
         return f"<{tag_name}{new_attrs}/>"
 

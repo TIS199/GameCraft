@@ -7,7 +7,7 @@
 3. Copy each selected game JAR (`chess.jar`, `ludo.jar`, `chinese-checkers.jar`, `checkers.jar`, `monopoly.jar`, `uno.jar`, `solitaire.jar`, `sudoku.jar`, `blackjack.jar`, `roulette.jar`) into `plugins/GameCraft/modules/`.
 4. **Java Edition clients (No mod required!)**:
    - **Vanilla Java clients** automatically play all 10 official games (plus opt-in 3rd-party modules) in interactive **2D Dialog mode** with **64 custom pixel-art UI icons** (accept the automatic resource pack prompt driven by `manifest.xml` or `config.yml`).
-   - **Modded Java clients (optional 3D)** install the matching **Fabric** or **NeoForge** universal JAR (`gamecraft-fabric-<mc>-3.3.2+<mc>.jar` or `gamecraft-neoforge-<mc>-3.3.2+<mc>.jar` for `1.21.11`, `26.1.2`, `26.2`, or `26.3`) to unlock animated 3D tabletops and freely switch between 2D and 3D (`/gc mode 2d|3d|auto` or Lobby toggle).
+   - **Modded Java clients (optional 3D)** install the matching **Fabric** or **NeoForge** universal JAR (`gamecraft-fabric-<mc>-3.3.3+<mc>.jar` or `gamecraft-neoforge-<mc>-3.3.3+<mc>.jar` for `1.21.11`, `26.1.2`, `26.2`, or `26.3`) to unlock animated 3D tabletops and freely switch between 2D and 3D (`/gc mode 2d|3d|auto` or Lobby toggle).
 5. **Bedrock Edition / Floodgate clients (optional)**: Place `gc-geyser-addon.jar` into Geyser's `extensions/` directory so Bedrock players automatically receive the required `gamecraft-bedrock.mcpack` and all 221 custom item icons. Floodgate/Bedrock players always use **3D tables + Cumulus Forms** (never Java-font 2D dialogs); see [Proxy and Geyser setup](proxy-and-geyser.md).
 6. Add the selected module IDs to `modules.enabled-games` in `plugins/GameCraft/config.yml` (`config-version: 4`, or download official modules directly from `manifest.xml` with `/gc update module all`):
 
@@ -65,7 +65,7 @@ GameCraft supports community-built `gamecraft-api` game modules with a strict op
 
 ### Roulette host settings
 
-Roulette ships as `roulette.jar` in the `feat/roulette` source distribution. Follow the [build guide](build.md), install the rebuilt Paper/Folia plugin or matching Fabric/NeoForge mod, and copy the module JAR into the platform's modules directory.
+Roulette ships as an official GameCraft module (`roulette.jar`) in **v3.3.3+** (download from GitHub Releases, run `/gc update module roulette`, or follow the [build guide](build.md)). Copy `roulette.jar` into the platform's modules directory:
 
 | Platform | Module directory | Server defaults |
 | --- | --- | --- |
@@ -103,7 +103,7 @@ The cash balance limits your stake even when the wager cap is higher. Bot risk c
 
 1. When your seat is active, select a chip and choose one or more bets on the 2D grid, 3D tabletop, or Bedrock form. Use **Undo last wager** if needed.
 2. Lock your wagers or pass. When the clock expires, the dealer locks the wagers already entered or passes an empty seat.
-3. The dealer spins once after all eligible seats finish and settles every wager. The highest bankroll wins after the final round, with a draw for tied leaders. Chips are virtual and reset each match.
+3. The dealer spins once after all eligible seats finish and settles every wager. In multiplayer or vs Computer tables, the highest bankroll wins after the final round (ties draw). In Solo play, finishing above your starting bankroll beats the house, breaking even draws, and finishing below awards the round to the Roulette Dealer. Chips are virtual and reset each match.
 
 | Winning bet | Net payout |
 | --- | --- |

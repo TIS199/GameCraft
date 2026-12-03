@@ -98,7 +98,7 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
         this.modules = new ModModuleManager(platform.configDir(), config, this, platform.logger());
         this.boards.attachDatabase(database);
         this.sessions.attach(modules, boards);
-        this.sessions.attachFeatures(database, this::onMultiplayerMatchStart, this::onMatchEnd);
+        this.sessions.attachFeatures(database, this::onMultiplayerMatchStart, this::onMatchEnd, this::onPlayerLeaveMatch);
     }
 
     /** Loads modules &amp; manifest immediately during SERVER_STARTING (before singleplayer/LAN clients connect). */
@@ -297,6 +297,18 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
                                 + "<#E9ECEF>Switched to private <#FFD43B>" + esc(gameName)
                                 + "</#FFD43B> match channel. Prefix with <#74C0FC>" + esc(globalPrefix)
                                 + "</#74C0FC> for global chat or use <#74C0FC>/gc chat</#74C0FC> to toggle.</#E9ECEF>");
+            });
+        }
+    }
+
+    private void onPlayerLeaveMatch(UUID playerId) {
+        if (playerId != null && matchChatEnabled.remove(playerId)) {
+            platform.runMainThread(() -> {
+                if (platform.isOnline(playerId)) {
+                    platform.sendChat(playerId,
+                            "<dark_gray>[</dark_gray><#63E6BE><bold>✦ Match Chat</bold></#63E6BE><dark_gray>]</dark_gray> "
+                                    + "<#ADB5BD>Returned to normal chat.</#ADB5BD>");
+                }
             });
         }
     }
@@ -1144,7 +1156,7 @@ public final class ModGameEngine implements GameCraftServices, AutoCloseable {
     public void openClientModDialog(UUID playerId) {
         List<String> body = List.of(
                 "<gradient:#74C0FC:#63E6BE><bold>🎲 Upgrade to 3D Tabletops!</bold></gradient>\n"
-                        + "<#E9ECEF>Vanilla Java clients can play all 9 official games (plus 3rd-party modules) in 2D right away. "
+                        + "<#E9ECEF>Vanilla Java clients can play all 10 official games (plus 3rd-party modules) in 2D right away. "
                         + "Install the optional Fabric or NeoForge GameCraft mod to unlock full animated 3D tables, pieces, cards & toasts — and switch freely between 2D and 3D!</#E9ECEF>");
         List<ModDialogSpec.ButtonSpec> buttons = new ArrayList<>();
         ManifestData data = manifestService.cached().orElse(null);

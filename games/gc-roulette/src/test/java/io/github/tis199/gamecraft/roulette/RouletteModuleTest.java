@@ -106,6 +106,60 @@ class RouletteModuleTest {
         }
     }
 
+    @Test
+    void soloLossAwardsVictoryToDealerAndBreakEvenDraws() {
+        try (Match loss = new Match(1, 1, Map.of("roulette-max-wager", "100"), 0)) {
+            loss.clickCurrent("bet:red");
+            loss.clickCurrent("confirm");
+            assertEquals(GameSessionState.FINISHED, loss.state());
+            assertNull(loss.winner);
+            assertEquals("Roulette Dealer", loss.winnerName);
+            assertTrue(loss.lastResult().contains("90 chips (-10)"));
+        }
+        try (Match push = new Match(1, 1, Map.of(), 17)) {
+            push.clickCurrent("confirm");
+            assertEquals(GameSessionState.FINISHED, push.state());
+            assertNull(push.winner);
+            assertNull(push.winnerName);
+        }
+    }
+
+    @Test
+    void bankruptHumanEndsMixedBotMatchWithoutForcingBotOnlyRounds() {
+        try (Match match = new Match(1, 3, Map.of("roulette-rounds", "5", "roulette-bankroll", "100",
+                "roulette-min-bet", "100", "roulette-max-wager", "100"), 0)) {
+            match.clickCurrent("bet:red");
+            match.clickCurrent("confirm");
+            assertEquals(GameSessionState.FINISHED, match.state());
+            assertEquals(1, match.spins, "Match should finish after round 1 once no human can place a minimum bet");
+        }
+    }
+
+    @Test
+    void readsBotDelayMsViaIntegerConfigPath() {
+        List<String> intKeysRead = new ArrayList<>();
+        RouletteModule module = new RouletteModule(() -> 0);
+        GameCraftServices stubServices = new GameCraftServices() {
+            @Override public GameScheduler scheduler() { return null; }
+            @Override public MenuService menus() { return null; }
+            @Override public FurnitureService furniture() { return null; }
+            @Override public StorageService storage() { return null; }
+            @Override public AiService ai() { return null; }
+            @Override public GameSessionManager sessions() { return null; }
+            @Override public GameBoardService boards() { return null; }
+        };
+        module.onLoad(new GameModuleContext(Path.of("."), new ModuleConfiguration() {
+            @Override public Optional<String> getString(String path) { return Optional.empty(); }
+            @Override public boolean getBoolean(String path, boolean fallback) { return fallback; }
+            @Override public int getInt(String path, int fallback) {
+                intKeysRead.add(path);
+                return path.equals("bot-delay-ms") ? 450 : fallback;
+            }
+            @Override public List<String> getStringList(String path) { return List.of(); }
+        }, stubServices));
+        assertTrue(intKeysRead.contains("bot-delay-ms"), "Roulette must read bot-delay-ms via getInt for Paper YAML compatibility");
+    }
+
     private record Board(UUID viewer, List<MenuOption> options) {
         boolean hasAction(String operation) {
             return options.stream().anyMatch(option -> matches(option, operation));
@@ -137,6 +191,7 @@ class RouletteModuleTest {
         private final RouletteModule module;
         private int spins;
         private UUID winner;
+        private String winnerName;
         private volatile GameSessionState state = GameSessionState.IN_PROGRESS;
         private final CompletableFuture<Void> finished = new CompletableFuture<>();
 
@@ -175,7 +230,11 @@ class RouletteModuleTest {
         @Override public void sendAction(GameAction action) {}
         @Override public void broadcastMessage(String message) {}
         @Override public void end(UUID winner) {
+            end(winner, null);
+        }
+        @Override public void end(UUID winner, String winnerDisplayName) {
             this.winner = winner;
+            this.winnerName = winnerDisplayName;
             state = GameSessionState.FINISHED;
             finished.complete(null);
         }

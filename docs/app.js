@@ -1,5 +1,5 @@
 (() => {
-  const RELEASE_BASE = "https://github.com/TIS199/GameCraft/releases/download/v3.3.2";
+  const RELEASE_BASE = "https://github.com/TIS199/GameCraft/releases/download/v3.3.3";
 
   const COMPARE_DATA = {
     chess: {
@@ -31,14 +31,14 @@
   const ECO_TABS = {
     paper: {
       title: "Paper / Folia Server Core (GameCraft.jar)",
-      desc: "Flagship zero-NMS server plugin for Paper & Folia 1.21.11–26.3. Vanilla Java players play all 9 official games (+ opt-in 3rd-party modules) in 2D Dialogs with 64 custom pixel-art icons; Fabric/NeoForge clients unlock 3D tabletops; Bedrock players play via Geyser Forms.",
+      desc: "Flagship zero-NMS server plugin for Paper & Folia 1.21.11–26.3. Vanilla Java players play all 10 official games (including Roulette & Blackjack + opt-in 3rd-party modules) in 2D Dialogs with 64 custom pixel-art icons; Fabric/NeoForge clients unlock 3D tabletops; Bedrock players play via Geyser Forms.",
       bullets: [
         "<strong>Zero Chest GUIs:</strong> Built on native Paper Dialogs, Brigadier commands, 64 custom pixel-art UI icons, and Folia region schedulers.",
         "<strong>9 Pure-Reflection Hooks:</strong> PlaceholderAPI, LuckPerms 5.x (live ContextCalculator), ViaVersion (down to 1.8.x), Multiverse-Core v4/v5, WorldGuard, DiscordSRV, VentureChat, BetterChat & Geyser/Floodgate.",
         "<strong>Hardened Storage &amp; 3rd-Party Gate:</strong> SQLite WAL or MariaDB leaderboards, plus opt-in 3rd-party modules (<code>modules.third-party.enabled: false</code> by default).",
         "<strong>Resource Pack Ready:</strong> Auto-serves <code>gamecraft-resource-pack.zip</code> via <code>manifest.xml</code> so vanilla 2D boards, 64 custom icons, and 249 country flags render crisply."
       ],
-      downloadUrl: "https://github.com/TIS199/GameCraft/releases/tag/v3.3.2",
+      downloadUrl: "https://github.com/TIS199/GameCraft/releases/tag/v3.3.3",
       downloadLabel: "Download Paper Core (GitHub Releases)",
       codeTitle: "plugins/GameCraft/config.yml",
       code: `modules:
@@ -52,6 +52,7 @@
     - solitaire
     - sudoku
     - blackjack
+    - roulette
   third-party:
     enabled: false   # Opt-in! Run /gc thirdparty enable to allow modules/third-party/*.jar
 
@@ -62,7 +63,7 @@ resource-pack:
   enabled: true
   source: manifest   # Auto-serves gamecraft-resource-pack.zip from GitHub Releases
 
-# In-game shortcut to download all 9 official game JARs:
+# In-game shortcut to download all 10 official game JARs:
 # /gc update module all`,
       callout: "Important for PaperMC: Vanilla Java players need gamecraft-resource-pack.zip for 2D boards, 64 custom emoji textures & country flags. It is prompted automatically via manifest.xml, or downloadable directly from GitHub Releases for custom hosting."
     },
@@ -70,48 +71,50 @@ resource-pack:
       title: "Fabric Universal Mod (Client+Server, Dedicated Server-Only, Singleplayer & LAN)",
       desc: "Zero-mixin universal JAR (environment: '*') for Minecraft 1.21.11, 26.1.2, 26.2, and 26.3. Works seamlessly across all 4 modes: 3D Client+Server, Dedicated Server-Only (vanilla guests play 2D), Singleplayer (even with cheats OFF), and Open to LAN.",
       bullets: [
-        "<strong>Requires Fabric Loader (>=0.18.4) + Fabric API:</strong> Bundles <code>mod-common</code>, <code>gamecraft-api</code>, <code>snakeyaml</code>, 217 3D models, 64 custom icons &amp; 249 flags via Jar-in-Jar.",
+        "<strong>Requires Fabric Loader (>=0.18.4) + Fabric API:</strong> Bundles <code>mod-common</code>, <code>gamecraft-api</code>, <code>snakeyaml</code>, 221 3D models, 64 custom icons &amp; 249 flags via Jar-in-Jar.",
         "<strong>3D Client Mode:</strong> Join any Paper, Fabric, or NeoForge GameCraft server — no game module JARs needed on the client.",
-        "<strong>Dedicated Server, Singleplayer &amp; LAN:</strong> Drop any of the 9 game JARs into <code>config/gamecraft/modules/</code> (or run <code>/gc update module all</code>). Vanilla clients still play in 2D!",
+        "<strong>Dedicated Server, Singleplayer &amp; LAN:</strong> Drop any of the 10 game JARs into <code>config/gamecraft/modules/</code> (or run <code>/gc update module all</code>). Vanilla clients still play in 2D!",
         "<strong>Opt-In 3rd-Party Modules &amp; Modded Ecosystem:</strong> Supports <code>modules.third-party.enabled</code> (default <code>false</code>), per-dimension policies, LuckPerms &amp; ViaFabric hooks."
       ],
-      downloadUrl: "https://github.com/TIS199/GameCraft/releases/tag/v3.3.2",
+      downloadUrl: "https://github.com/TIS199/GameCraft/releases/tag/v3.3.3",
       downloadLabel: "Download Fabric Mod (GitHub Releases)",
       codeTitle: "Fabric Server / Singleplayer Setup",
       code: `# 1. Put Fabric API + matching JAR in mods/:
-mods/gamecraft-fabric-1.21.11-3.3.2.1.21.11.jar
+mods/gamecraft-fabric-1.21.11-3.3.3+1.21.11.jar
 
 # 2. (Server / LAN / Singleplayer only) Drop game JARs into:
 config/gamecraft/modules/
   ├── chess.jar
   ├── uno.jar
   ├── blackjack.jar
+  ├── roulette.jar
   ├── ... (or run /gc update module all)
   └── third-party/   # Opt-in via /gc thirdparty enable
 
 # 3. Enable in config/gamecraft/config.yml and run /gc play!`,
-      callout: "Joining an existing GameCraft server as a 3D client? Just install Fabric API + this mod in .minecraft/mods/ — all 217 3D models, 64 custom icons, 2D boards, and 249 flags are already bundled inside!"
+      callout: "Joining an existing GameCraft server as a 3D client? Just install Fabric API + this mod in .minecraft/mods/ — all 221 3D models, 64 custom icons, 2D boards, and 249 flags are already bundled inside!"
     },
     neoforge: {
       title: "NeoForge Universal Mod (Client+Server, Dedicated Server-Only, Singleplayer & LAN)",
       desc: "Self-contained, zero-mixin universal NeoForge mod with strictly isolated client entrypoint for Minecraft 1.21.11, 26.1.2, 26.2, and 26.3 — requiring zero external library or API mods across all 4 deployment modes.",
       bullets: [
-        "<strong>Zero Extra Mod Dependencies:</strong> Only requires NeoForge matching your Minecraft version — all 217 models, 64 icons &amp; libraries are bundled via Jar-in-Jar (<code>GAMELIBRARY</code>).",
+        "<strong>Zero Extra Mod Dependencies:</strong> Only requires NeoForge matching your Minecraft version — all 221 models, 64 icons &amp; libraries are bundled via Jar-in-Jar (<code>GAMELIBRARY</code>).",
         "<strong>Safe .optional() Channels:</strong> Connects to Paper, Fabric, NeoForge, and completely vanilla servers without mismatched-channel kicks.",
         "<strong>Dedicated Server-Only, Singleplayer &amp; LAN:</strong> Boots cleanly on headless servers with zero client classloading; world owners get admin control even with cheats OFF.",
         "<strong>Opt-In 3rd-Party Modules &amp; Modded Dimensions:</strong> Full <code>/gc thirdparty</code> controls, custom dimension policies, LuckPerms/ViaVersion hooks, and zero telemetry."
       ],
-      downloadUrl: "https://github.com/TIS199/GameCraft/releases/tag/v3.3.2",
+      downloadUrl: "https://github.com/TIS199/GameCraft/releases/tag/v3.3.3",
       downloadLabel: "Download NeoForge Mod (GitHub Releases)",
       codeTitle: "NeoForge Server / Singleplayer Setup",
       code: `# 1. Put matching NeoForge JAR in mods/ (no extra API mod needed!):
-mods/gamecraft-neoforge-1.21.11-3.3.2.1.21.11.jar
+mods/gamecraft-neoforge-1.21.11-3.3.3+1.21.11.jar
 
 # 2. (Server / LAN / Singleplayer only) Drop game JARs into:
 config/gamecraft/modules/
   ├── chess.jar
   ├── uno.jar
   ├── blackjack.jar
+  ├── roulette.jar
   └── third-party/   # Opt-in via /gc thirdparty enable
 
 # 3. Run /gc play in-game and toggle 2D/3D anytime via /gc mode`,
@@ -126,7 +129,7 @@ config/gamecraft/modules/
         "<strong>Client-Spoof Protection + Optional HMAC:</strong> Strictly blocks non-backend connections on <code>gamecraft:proxy</code> and supports shared-secret HMAC-SHA256 signing.",
         "<strong>Shared Leaderboards:</strong> Pair with MariaDB on your Paper backends for unified network-wide ELO &amp; flags."
       ],
-      downloadUrl: "https://github.com/TIS199/GameCraft/releases/tag/v3.3.2",
+      downloadUrl: "https://github.com/TIS199/GameCraft/releases/tag/v3.3.3",
       downloadLabel: "Download Proxy Companion (GitHub Releases)",
       codeTitle: "Proxy + Backend Paper Configuration",
       code: `# 1. Drop gc-velocity.jar (Velocity 3.4+/4.x)
@@ -143,14 +146,14 @@ storage:
     },
     bedrock: {
       title: "Geyser & Floodgate Bedrock Cross-Play",
-      desc: "First-class Bedrock Edition support via gc-geyser-addon.jar (Geyser 2.11.2+). Bedrock players compete directly at the same tables as 2D and 3D Java players — including Blackjack and 3rd-party modules.",
+      desc: "First-class Bedrock Edition support via gc-geyser-addon.jar (Geyser 2.11.2+). Bedrock players compete directly at the same tables as 2D and 3D Java players — including Roulette, Blackjack, and 3rd-party modules.",
       bullets: [
         "<strong>One-File Setup:</strong> Drop <code>gc-geyser-addon.jar</code> into Geyser's <code>extensions/</code> folder (Spigot, Velocity, BungeeCord, or Standalone).",
-        "<strong>Auto-Pack &amp; 217 Custom Icons:</strong> Automatically extracts <code>gamecraft-bedrock.mcpack</code> (v1.2.0) and registers all 217 Geyser v2 custom items (+ optional <code>third-party/</code> packs).",
+        "<strong>Auto-Pack &amp; 221 Custom Icons:</strong> Automatically extracts <code>gamecraft-bedrock.mcpack</code> (v1.2.1) and registers all 221 Geyser v2 custom items (+ optional <code>third-party/</code> packs).",
         "<strong>Cumulus SimpleForm UI:</strong> Native touch/controller-friendly move menus with custom item icons + Hotbar Slot 3 quick reopen and clean emoji fallbacks.",
         "<strong>Zero Pack Conflicts:</strong> GameCraft automatically skips sending the Java .zip pack to Bedrock players."
       ],
-      downloadUrl: "https://github.com/TIS199/GameCraft/releases/tag/v3.3.2",
+      downloadUrl: "https://github.com/TIS199/GameCraft/releases/tag/v3.3.3",
       downloadLabel: "Download Geyser Addon (GitHub Releases)",
       codeTitle: "Geyser + Paper Bedrock Config",
       code: `# 1. Drop gc-geyser-addon.jar into Geyser's extensions/ folder
@@ -428,9 +431,9 @@ bedrock:
 
   function updateModDownloads() {
     const mc = modVerSelect.value;
-    fabricDlLink.href = `${RELEASE_BASE}/gamecraft-fabric-${mc}-3.3.2%2B${mc}.jar`;
+    fabricDlLink.href = `${RELEASE_BASE}/gamecraft-fabric-${mc}-3.3.3%2B${mc}.jar`;
     fabricDlLink.textContent = `Fabric ${mc} (.jar)`;
-    neoforgeDlLink.href = `${RELEASE_BASE}/gamecraft-neoforge-${mc}-3.3.2%2B${mc}.jar`;
+    neoforgeDlLink.href = `${RELEASE_BASE}/gamecraft-neoforge-${mc}-3.3.3%2B${mc}.jar`;
     neoforgeDlLink.textContent = `NeoForge ${mc} (.jar)`;
     javaNote.textContent = mc === "1.21.11" ? "Requires Java 21+" : "Requires Java 25";
   }

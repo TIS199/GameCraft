@@ -58,7 +58,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @Plugin(
         id = "gamecraft-velocity",
         name = "GameCraftVelocity",
-        version = "3.3.2",
+        version = "3.3.3",
         description = "Velocity cross-server room & status companion for GameCraft",
         authors = {"TIS199"}
 )

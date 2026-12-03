@@ -352,9 +352,9 @@ Before uploading your module to GitHub Releases, Modrinth, or Spigot/Hangar:
 Copy and adapt this snippet into your repository's `README.md` so server owners can install your game in 30 seconds:
 
 ````markdown
-## Installation (GameCraft 3.3.2+, API v1)
+## Installation (GameCraft 3.3.3+, API v1)
 
-Requires **GameCraft 3.3.2+** on **Paper/Folia**, **Fabric**, or **NeoForge** (the same single JAR works on all three!).
+Requires **GameCraft 3.3.3+** on **Paper/Folia**, **Fabric**, or **NeoForge** (the same single JAR works on all three!).
 
 ### Paper / Folia
 1. Download `connect-four.jar` from Releases.

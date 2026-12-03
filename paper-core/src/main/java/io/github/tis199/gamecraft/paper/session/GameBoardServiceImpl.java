@@ -335,7 +335,8 @@ public final class GameBoardServiceImpl implements GameBoardService, PluginMessa
         if (yourTurn) return snapshot.options();
         List<MenuOption> filtered = new java.util.ArrayList<>();
         for (MenuOption opt : snapshot.options()) {
-            if (opt.id().startsWith("play:") || opt.id().startsWith("hand:")) continue;
+            if (opt.id().startsWith("play:") || opt.id().startsWith("hand:")
+                    || ("roulette".equals(snapshot.gameId()) && opt.id().startsWith("r:"))) continue;
             filtered.add(opt);
         }
         if (hasPrivateHands(snapshot.gameId())) {

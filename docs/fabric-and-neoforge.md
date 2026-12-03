@@ -16,10 +16,10 @@ From `build/distributions/`, pick the universal JAR that matches your Minecraft 
 
 | Minecraft Version | Fabric Universal Mod (`mods/`) | NeoForge Universal Mod (`mods/`) | Java Runtime |
 | --- | --- | --- | --- |
-| `1.21.11` | `gamecraft-fabric-1.21.11-3.3.2+1.21.11.jar` | `gamecraft-neoforge-1.21.11-3.3.2+1.21.11.jar` | Java 21+ |
-| `26.1.2` | `gamecraft-fabric-26.1.2-3.3.2+26.1.2.jar` | `gamecraft-neoforge-26.1.2-3.3.2+26.1.2.jar` | Java 25 |
-| `26.2` | `gamecraft-fabric-26.2-3.3.2+26.2.jar` | `gamecraft-neoforge-26.2-3.3.2+26.2.jar` | Java 25 |
-| `26.3` | `gamecraft-fabric-26.3-3.3.2+26.3.jar` | `gamecraft-neoforge-26.3-3.3.2+26.3.jar` | Java 25 |
+| `1.21.11` | `gamecraft-fabric-1.21.11-3.3.3+1.21.11.jar` | `gamecraft-neoforge-1.21.11-3.3.3+1.21.11.jar` | Java 21+ |
+| `26.1.2` | `gamecraft-fabric-26.1.2-3.3.3+26.1.2.jar` | `gamecraft-neoforge-26.1.2-3.3.3+26.1.2.jar` | Java 25 |
+| `26.2` | `gamecraft-fabric-26.2-3.3.3+26.2.jar` | `gamecraft-neoforge-26.2-3.3.3+26.2.jar` | Java 25 |
+| `26.3` | `gamecraft-fabric-26.3-3.3.3+26.3.jar` | `gamecraft-neoforge-26.3-3.3.3+26.3.jar` | Java 25 |
 
 > **Dependencies**
 > - **Fabric**: Requires **Fabric Loader** (`>=0.18.4` for `1.21.11`, `>=0.19.x` for `26.x`) and **Fabric API** for the matching Minecraft version. `gamecraft-api`, `mod-common`, and `snakeyaml` are bundled via Jar-in-Jar (`META-INF/jars/`).

@@ -136,8 +136,11 @@ class ModCommonTest {
         ManifestData data = ManifestService.parseXml(xml);
         assertNotNull(data);
         assertFalse(data.latestCoreVersion().isBlank());
-        assertEquals(9, data.modules().size(), "manifest.xml should list all 9 official game modules");
+        assertEquals(10, data.modules().size(), "manifest.xml should list all 10 official game modules");
+        assertTrue(data.modules().stream().anyMatch(m -> "roulette".equals(m.id())), "manifest.xml should list roulette");
         assertFalse(data.clientMods().isEmpty(), "manifest.xml should list client mods");
+        assertTrue(data.clientMods().stream().allMatch(m -> m.url().contains("%2B")),
+                "manifest.xml clientMod URLs should use GitHub Releases %2B encoding");
         assertNotNull(data.javaResourcePack());
         assertNotNull(data.bedrockResourcePack());
         assertTrue(ManifestService.compareVersions("0.2.0", "0.1.0-SNAPSHOT") > 0);
@@ -691,7 +694,7 @@ class ModCommonTest {
         int copiedOfficial = 0;
         if (Files.isDirectory(gamesRoot)) {
             for (String dirName : List.of("gc-chess", "gc-checkers", "gc-ludo", "gc-chinese-checkers",
-                    "gc-monopoly", "gc-uno", "gc-solitaire", "gc-sudoku", "gc-blackjack")) {
+                    "gc-monopoly", "gc-uno", "gc-solitaire", "gc-sudoku", "gc-blackjack", "gc-roulette")) {
                 Path libs = gamesRoot.resolve(dirName).resolve("build").resolve("libs");
                 if (!Files.isDirectory(libs)) continue;
                 try (var stream = Files.list(libs)) {
@@ -792,6 +795,43 @@ class ModCommonTest {
         }
     }
 
+    @Test
+    void mixedHumanAndBotRouletteForfeitDetachesOnlyLeavingHuman(@TempDir Path tempDir) throws Exception {
+        Path modulesDir = tempDir.resolve("modules");
+        Files.createDirectories(modulesDir);
+        Path rouletteJar = Path.of(System.getProperty("gamecraft.rouletteJar", "../games/gc-roulette/build/libs/roulette.jar"));
+        assertTrue(Files.isRegularFile(rouletteJar), "roulette.jar must be built before mod-common tests: " + rouletteJar);
+        Files.copy(rouletteJar, modulesDir.resolve("roulette.jar"));
+
+        UUID worldId = UUID.randomUUID();
+        UUID hostId = UUID.randomUUID();
+        UUID guestId = UUID.randomUUID();
+        FakePlatform platform = new FakePlatform(tempDir, worldId);
+        platform.addPlayer(hostId, "TIS", true);
+        platform.addPlayer(guestId, "Alex", false);
+
+        try (ModGameEngine engine = new ModGameEngine(platform)) {
+            engine.start();
+            platform.clearCaptured();
+            String token = "roulette:default:default:default:default:default:default:default:true";
+            engine.launchGame(hostId, "roulette", "room", "medium", "4", "0", false, "unlimited", "auto-move", token);
+            engine.roomManager().invite(hostId, "Alex");
+            engine.roomManager().accept(guestId, "TIS");
+            engine.roomManager().start(hostId);
+            assertTrue(engine.sessionManager().inGame(hostId));
+            assertTrue(engine.sessionManager().inGame(guestId));
+
+            engine.sessionManager().forfeit(hostId);
+            assertFalse(engine.sessionManager().inGame(hostId), "Forfeiting human should be detached");
+            assertTrue(engine.sessionManager().inGame(guestId), "Remaining human should stay in mixed bot table");
+            assertTrue(platform.chats.stream().anyMatch(c -> c.contains("forfeited")),
+                    "Forfeit should be broadcast to remaining players");
+
+            engine.sessionManager().forfeit(guestId);
+            assertFalse(engine.sessionManager().inGame(guestId));
+        }
+    }
+
     private static void assertBlankErrorsAbsent(List<String> chats, String context) {
         for (String line : chats) {
             String plain = MiniMessageParser.plainText(line).trim();
@@ -811,7 +851,7 @@ class ModCommonTest {
         private io.github.tis199.gamecraft.api.GameCraftServices services;
 
         @Override public io.github.tis199.gamecraft.api.GameModuleDescriptor descriptor() {
-            return new io.github.tis199.gamecraft.api.GameModuleDescriptor("sudoku", "Sudoku", "3.3.2", 1, "Test Sudoku");
+            return new io.github.tis199.gamecraft.api.GameModuleDescriptor("sudoku", "Sudoku", "3.3.3", 1, "Test Sudoku");
         }
         @Override public int minPlayers() { return 1; }
         @Override public int maxPlayers() { return 4; }
@@ -860,7 +900,7 @@ class ModCommonTest {
         @Override public java.util.logging.Logger logger() { return logger; }
         @Override public String platformName() { return "Fabric"; }
         @Override public String mcVersion() { return "26.3"; }
-        @Override public String version() { return "3.3.2"; }
+        @Override public String version() { return "3.3.3"; }
         @Override public void runMainThread(Runnable task) { task.run(); }
         @Override public void runDelayedTicks(long delayTicks, Runnable task) { }
         @Override public boolean isOnline(UUID playerId) { return playerId != null && players.containsKey(playerId); }

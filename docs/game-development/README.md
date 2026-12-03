@@ -1,6 +1,6 @@
 # GameCraft 3rd-Party Game Module Developer Guide
 
-Welcome to the complete developer documentation for building **3rd-party game modules** on **GameCraft** (`API v1`, GameCraft `3.3.2+`).
+Welcome to the complete developer documentation for building **3rd-party game modules** on **GameCraft** (`API v1`, GameCraft `3.3.3+`).
 
 Paper, Fabric, and NeoForge load all 10 official games and custom third-party games through the same pure-Java Service Provider Interface (`gamecraft-api`). [Roulette](../../games/gc-roulette) is a source example of a round-based game with host settings and bot seats.
 
@@ -82,7 +82,7 @@ flowchart TD
 
 ### Key Architectural Rules
 
-1. **Zero Platform Dependencies**: Compile ONLY against `gamecraft-api-3.3.2.jar` (`compileOnly` in Gradle, `<scope>provided</scope>` in Maven) and standard Java 21 libraries. Never import `org.bukkit.*`, `io.papermc.*`, `net.minecraft.*`, `net.fabricmc.*`, or `net.neoforged.*`.
+1. **Zero Platform Dependencies**: Compile ONLY against `gamecraft-api-3.3.3.jar` (`compileOnly` in Gradle, `<scope>provided</scope>` in Maven) and standard Java 21 libraries. Never import `org.bukkit.*`, `io.papermc.*`, `net.minecraft.*`, `net.fabricmc.*`, or `net.neoforged.*`.
 2. **Never Shade `gamecraft-api`**: Packaging `io.github.tis199.gamecraft.api.*` inside your module JAR causes classloader split / `ClassCastException` errors when `ServiceLoader` instantiates your module.
 3. **Target Java 21 Bytecode (`--release 21`)**: Paper `1.21.11`, Fabric `1.21.11`, and NeoForge `1.21.11` run on Java 21, while `26.x` runs on Java 25. Compiling with `--release 21` guarantees your single JAR runs on **both** Java 21 and Java 25 servers.
 4. **Always Publish State via `GameBoardService`**: Use `services.boards().publish(...)` for gameplay state and actions — it is the single cross-platform rendering pipeline that works identically across Paper, Folia, Fabric, NeoForge, 2D Dialogs, 3D Tabletops, Bedrock Forms, and Legacy Chat.
